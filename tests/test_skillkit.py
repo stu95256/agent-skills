@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from skillkit import cli
+
+
+class SkillkitTests(unittest.TestCase):
+    def test_links_reject_existing_target_outside_plugin(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plugin = root / "plugin"
+            plugin.mkdir()
+            (root / "outside.md").write_text("exists", encoding="utf-8")
+            (plugin / "test.md").write_text("[outside](../outside.md)", encoding="utf-8")
+            self.assertIn("outside plugin", cli.validate_relative_links(plugin)[0])
+
+    def test_local_source_check_does_not_claim_upstream_checked(self):
+        with patch.object(cli, "sync_check", return_value=[]), redirect_stdout(StringIO()) as output:
+            self.assertEqual(0, cli.sources_main(["check", "--plugin", "frontend"]))
+        self.assertIn("upstream not checked", output.getvalue())
+
+    def test_catalog_rejects_missing_workflow_and_broken_agent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            agents = root / "com.github.copilot" / "agents"
+            agents.mkdir(parents=True)
+            (agents / "worker.agent.md").write_text("---\nname: Example Worker\ndescription: Worker\ntools: [agent]\nagents: []\nuser-invocable: true\n---\nBody\n", encoding="utf-8")
+            config = {"expected": {"workflows": ["missing-workflow"], "workers": ["Example Worker"]}}
+            errors = cli.validate_catalog(root, config, root)
+            self.assertTrue(any("Missing workflow" in error for error in errors))
+            self.assertTrue(any("Invalid worker permissions" in error for error in errors))
+
+    def test_remote_comparison_uses_pinned_commit_and_does_not_overwrite(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = root / "upstream"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.invalid"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+            (repo / "skills" / "sample").mkdir(parents=True)
+            (repo / "skills" / "sample" / "SKILL.md").write_text("upstream\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-qm", "fixture"], check=True)
+            revision = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            domain = root / "domain"
+            skill = domain / "skills" / "sample"
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_text("local\n", encoding="utf-8")
+            (domain / "sources.json").write_text(json.dumps({"sample": {"source": str(repo), "commit": revision, "path": "skills/sample", "license": "MIT", "local_adaptations": "fixture"}}), encoding="utf-8")
+            with patch.object(cli, "load_plugin", return_value=({}, domain)), redirect_stdout(StringIO()) as output:
+                self.assertEqual([], cli.sync_remote("test"))
+            self.assertIn("-upstream", output.getvalue())
+            self.assertIn("+local", output.getvalue())
+            self.assertEqual("local\n", (skill / "SKILL.md").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

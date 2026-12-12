@@ -1,0 +1,21 @@
+{
+  "staged-review-workflow": {
+    "overlays": [
+      "references/skill-routing.md"
+    ],
+    "skills": [
+      "code-review-and-quality"
+    ]
+  },
+  "branch-review-workflow": {
+    "skills": [
+      "staged-review-workflow",
+      "code-review-and-quality"
+    ]
+  },
+  "staged-commit-message": {
+    "overlays": [
+      "references/domain-profile.md"
+    ]
+  }
+}

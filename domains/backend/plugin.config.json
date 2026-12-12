@@ -1,0 +1,51 @@
+{
+  "name": "backend-skill",
+  "version": "0.1.0",
+  "description": "Backend skills, VS Code custom agents and instructions for staged/branch review workflows.",
+  "domain": {
+    "id": "backend",
+    "title": "Backend"
+  },
+  "shared": {
+    "skills": [
+      "staged-review-workflow",
+      "branch-review-workflow",
+      "staged-commit-message",
+      "azure-devops-create-pr"
+    ],
+    "agents": [
+      "review",
+      "reviewer",
+      "review-validator",
+      "security-reviewer"
+    ],
+    "commonAgents": [],
+    "instructions": [
+      "vscode-chat-coordination"
+    ]
+  },
+  "requiredExtension": {
+    "id": "agent-skills.review-dispatcher",
+    "path": "extensions/review-dispatcher",
+    "minVersion": "0.2.0"
+  },
+  "expected": {
+    "skills": 4,
+    "agents": 4,
+    "instructions": 1,
+    "workflows": [
+      "staged-review-workflow",
+      "branch-review-workflow",
+      "staged-commit-message"
+    ],
+    "coordinators": [
+      "Backend Review"
+    ],
+    "workers": [
+      "Backend Reviewer",
+      "Backend Security Reviewer",
+      "Backend Review Validator"
+    ],
+    "usageGuide": "docs/AGENT_USAGE_GUIDE.zh-TW.md"
+  }
+}

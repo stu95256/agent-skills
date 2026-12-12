@@ -1,0 +1,418 @@
+{
+  "ag-dev": {
+    "source": "https://github.com/ag-grid/skills",
+    "commit": "ef483f7f9e8cc9e5f359144d11317cd4094d5b8e",
+    "path": "skills/ag-dev",
+    "license": "MIT",
+    "purpose": "Use BEFORE writing or changing any code that touches AG Grid, AG Charts or AG Studio - including adding or configuring columns, themes, styling, …",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "ag-update": {
+    "source": "https://github.com/ag-grid/skills",
+    "commit": "ef483f7f9e8cc9e5f359144d11317cd4094d5b8e",
+    "path": "skills/ag-update",
+    "license": "MIT",
+    "purpose": "Update AG Grid, AG Charts and AG Studio dependencies to a newer version",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "ant-design": {
+    "source": "https://github.com/ant-design/antd-skill",
+    "commit": "local-2026-11-13; upstream e65d2d3da9a2a129885131f5aeffe2c9037f83cb",
+    "path": "skills/ant-design; retained skills/antd",
+    "license": "MIT",
+    "purpose": "Implement, debug, migrate, or review Ant Design projects with one entrypoint and an on-demand offline CLI reference.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "brainstorming": {
+    "source": "https://github.com/obra/superpowers",
+    "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/brainstorming",
+    "license": "MIT",
+    "purpose": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anythi…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "code-review-and-quality": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/code-review-and-quality",
+    "license": "MIT",
+    "purpose": "Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when …",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "context-engineering": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/context-engineering",
+    "license": "MIT",
+    "purpose": "Optimizes agent context setup. Use when starting a new session, when agent output quality degrades, when switching between tasks, or when you nee…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "design-system-patterns": {
+    "source": "https://github.com/wshobson/agents",
+    "commit": "local-2026-11-13; upstream 0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+    "path": "plugins/ui-design/skills/design-system-patterns; retained plugins/frontend-mobile-development/skills/tailwind-design-system",
+    "license": "MIT",
+    "purpose": "Create or evolve design-system foundations, including Tailwind CSS v4 system configuration; excludes routine page and component styling.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "dispatching-parallel-agents": {
+    "source": "adapted from https://github.com/obra/superpowers",
+    "commit": "local-2026-10-28; upstream 2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/dispatching-parallel-agents",
+    "license": "MIT",
+    "purpose": "Use when two or more independent tasks can run without shared mutable state.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "documentation-and-adrs": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/documentation-and-adrs",
+    "license": "MIT",
+    "purpose": "Records decisions and documentation. Use when you need to document an architecture decision (ADR) or the reasoning behind a design choice, when c…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "executing-plans": {
+    "source": "adapted from https://github.com/obra/superpowers",
+    "commit": "local-2026-10-28; upstream 2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/executing-plans",
+    "license": "MIT",
+    "purpose": "Use when a written implementation plan must be executed and verified in the current workspace.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "finishing-a-development-branch": {
+    "source": "https://github.com/obra/superpowers",
+    "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/finishing-a-development-branch",
+    "license": "MIT",
+    "purpose": "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "frontend-design": {
+    "source": "adapted from https://github.com/pbakaus/impeccable; retained Anthropic design guidance",
+    "commit": "local-2026-11-13; upstream 8409a564d1baee90b2dde4f7a8f06288838e3921; retained dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+    "path": ".github/skills/impeccable; retained skills/frontend-design",
+    "license": "Apache-2.0",
+    "purpose": "Choose or critique visual direction for explicit concepts, redesigns, critiques, or focused polish; excludes routine implementation.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "frontend-ui-engineering": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "local-2026-11-13; upstream aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/frontend-ui-engineering",
+    "license": "MIT",
+    "purpose": "Implement production UI from established requirements; visual direction and critique route separately to `frontend-design`.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "incremental-implementation": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/incremental-implementation",
+    "license": "MIT",
+    "purpose": "Delivers changes incrementally in thin, verifiable slices. Use when implementing any feature or change that touches more than one file, or when p…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "internationalization-i18n": {
+    "source": "adapted from https://github.com/i18next/i18next-cli; retained SecondSky references",
+    "commit": "local-2026-10-28; upstream 740a925c2a2b93e37c427bfd1a798708e68b7431; retained 88378361314f558fb719aec0af9fd898ab36f0b2",
+    "path": "skills/i18next-localization; retained plugins/internationalization-i18n/skills/internationalization-i18n",
+    "license": "MIT",
+    "purpose": "Set up and maintain localization with i18next, react-i18next and i18next-cli. Use for hardcoded UI strings, extraction, translation validation, n…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "javascript-testing-patterns": {
+    "source": "https://github.com/wshobson/agents",
+    "commit": "local-2026-10-28; upstream 0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+    "path": "plugins/javascript-typescript/skills/javascript-testing-patterns",
+    "license": "MIT",
+    "purpose": "Implement comprehensive testing strategies using Jest, Vitest, and Testing Library for unit tests, integration tests with mocking, fixtures, and …",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "openapi-typescript": {
+    "source": "project-curated",
+    "commit": "local-2026-10-28; upstream d46a319ae2efab30e135ba9b223a3cffd1a67eab",
+    "path": "skills/openapi-typescript; source docs docs/cli.md + docs/advanced.md",
+    "license": "MIT",
+    "purpose": "Generate and maintain deterministic TypeScript types from OpenAPI 3.x schemas with the openapi-typescript CLI. Use when an API schema changes, ge…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "performance-optimization": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "local-2026-10-28; upstream aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/performance-optimization",
+    "license": "MIT",
+    "purpose": "Optimizes application performance across frontend, backend, queries, and databases. Use when performance requirements exist, when you suspect per…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "planning-and-task-breakdown": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/planning-and-task-breakdown",
+    "license": "MIT",
+    "purpose": "Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task f…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "qa-test-planner": {
+    "source": "https://github.com/softaworks/agent-toolkit",
+    "commit": "local-2026-10-28; upstream 3027f20f3181758385a1bb8c022d4041dfb4de84",
+    "path": "skills/qa-test-planner",
+    "license": "MIT",
+    "purpose": "Generate comprehensive test plans, manual test cases, regression test suites, and bug reports for QA engineers. Includes Figma MCP integration fo…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "react-dev": {
+    "source": "https://github.com/softaworks/agent-toolkit",
+    "commit": "3027f20f3181758385a1bb8c022d4041dfb4de84",
+    "path": "skills/react-dev",
+    "license": "MIT",
+    "purpose": "This skill should be used when building React components with TypeScript, typing hooks, handling events, or when React TypeScript, React 19, Serv…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "react-doctor": {
+    "source": "https://github.com/millionco/react-doctor",
+    "commit": "local-2026-10-28; upstream 84ad0c8d0df7a3ab7d26946367fae3bc39c100d0",
+    "path": "skills/react-doctor",
+    "license": "Modified MIT",
+    "purpose": "Use when finishing a feature, fixing a bug, before committing React code, or when the user types `/doctor`, asks to scan, triage, or clean up Rea…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "react-hook-form-zod": {
+    "source": "adapted from https://github.com/supabase/supabase; retained SecondSky references",
+    "commit": "local-2026-10-28; upstream 167c633ed06da4da7b545f083b999fd7d8c669c5; retained 88378361314f558fb719aec0af9fd898ab36f0b2",
+    "path": ".agents/skills/react-hook-form; retained plugins/react-hook-form-zod/skills/react-hook-form-zod",
+    "license": "Apache-2.0 and MIT",
+    "purpose": "Build and debug React Hook Form forms with Zod. Use for subscriptions, server values, dirty/reset behavior, controlled and numeric fields, field …",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "react-router": {
+    "source": "https://github.com/remix-run/react-router",
+    "commit": "959182edd6fe3556cec3b52ec83178d99da29ceb",
+    "path": ".agents/skills/react-router",
+    "license": "MIT",
+    "purpose": "Build applications with React Router in Framework, Data, Declarative, and unstable RSC modes. Use when configuring routes, route modules, loaders…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "react-state-management": {
+    "source": "https://github.com/wshobson/agents",
+    "commit": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+    "path": "plugins/frontend-mobile-development/skills/react-state-management",
+    "license": "MIT",
+    "purpose": "Master modern React state management with Redux Toolkit, Zustand, Jotai, and React Query. Use when setting up global state, managing server state…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "react-useeffect": {
+    "source": "https://github.com/softaworks/agent-toolkit",
+    "commit": "3027f20f3181758385a1bb8c022d4041dfb4de84",
+    "path": "skills/react-useeffect",
+    "license": "MIT",
+    "purpose": "React useEffect best practices from official docs. Use when writing/reviewing useEffect, useState for derived values, data fetching, or state syn…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "receiving-code-review": {
+    "source": "https://github.com/obra/superpowers",
+    "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/receiving-code-review",
+    "license": "MIT",
+    "purpose": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requ…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "requesting-code-review": {
+    "source": "adapted from https://github.com/obra/superpowers",
+    "commit": "local-2026-10-28; upstream 2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/requesting-code-review",
+    "license": "MIT",
+    "purpose": "Use after implementation or before merge to obtain an independent review of an exact diff.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "responsive-design": {
+    "source": "https://github.com/wshobson/agents",
+    "commit": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+    "path": "plugins/ui-design/skills/responsive-design",
+    "license": "MIT",
+    "purpose": "Implement modern responsive layouts using container queries, fluid typography, CSS Grid, and mobile-first breakpoint strategies. Use when buildin…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "secpriv-code-review": {
+    "source": "https://github.com/facebookresearch/secpriv-skill",
+    "commit": "70e1269a988cb401ac838164b3db9434ffa9f4ea",
+    "path": "SKILL.md",
+    "license": "MIT",
+    "purpose": "Use when reviewing code, diffs, or PRs for both security weaknesses and privacy violations. Adapts Meta/Facebook Research SecPriv detector-valida…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "security-and-hardening": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "local-2026-10-28; upstream aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/security-and-hardening",
+    "license": "MIT",
+    "purpose": "Hardens code against vulnerabilities. Use when auditing an input handler for vulnerabilities, when handling user input, authentication, data stor…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "shadcn": {
+    "source": "https://github.com/shadcn-ui/ui",
+    "commit": "local-2026-10-28; upstream 96da9cc7f1aa10580a3741664e2a77c721206c00",
+    "path": "skills/shadcn",
+    "license": "MIT",
+    "purpose": "Manages shadcn components and projects — adding, searching, fixing, debugging, styling, and composing UI, including chat interfaces. Provides pro…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "skill-creator": {
+    "source": "adapted from https://github.com/anthropics/skills; retained Superpowers skill-testing method",
+    "commit": "local-2026-11-13; upstream dbd4588f9e1033efb41dad4bef2f7947c8993d44; retained 2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/skill-creator; retained skills/writing-skills",
+    "license": "Apache-2.0 and MIT",
+    "purpose": "Create, edit, evaluate, or consolidate VS Code Agent Skills with trigger-boundary testing.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "skill-scanner": {
+    "source": "https://github.com/getsentry/skills",
+    "commit": "d12f250460ffd961f549dbebf7eeb0cf4afd4c2e",
+    "path": "skills/skill-scanner",
+    "license": "Apache-2.0",
+    "purpose": "Scan agent skills for security issues. Use when asked to \"scan a skill\", \"audit a skill\", \"review skill security\", \"check skill for injection\", \"…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "source-driven-development": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/source-driven-development",
+    "license": "MIT",
+    "purpose": "Grounds every implementation decision in official documentation. Use when you want to verify an approach against the official docs before impleme…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "spec-driven-development": {
+    "source": "https://github.com/addyosmani/agent-skills",
+    "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/spec-driven-development",
+    "license": "MIT",
+    "purpose": "Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when drafting a…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "subagent-driven-development": {
+    "source": "adapted from https://github.com/obra/superpowers",
+    "commit": "local-2026-10-28; upstream 2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/subagent-driven-development",
+    "license": "MIT",
+    "purpose": "Use when an approved plan needs isolated implementation and review contexts.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "systematic-debugging": {
+    "source": "https://github.com/obra/superpowers",
+    "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/systematic-debugging",
+    "license": "MIT",
+    "purpose": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "test-driven-development": {
+    "source": "adapted from https://github.com/mattpocock/skills",
+    "commit": "local-2026-10-28; upstream 59db609eb1e18aaf59b63284d0e52255aff0c63c",
+    "path": "skills/engineering/tdd",
+    "license": "MIT",
+    "purpose": "Build or fix behavior test-first with focused red-green-refactor cycles. Use when the user requests TDD or a behavior change needs a reproducible…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "typescript-advanced-types": {
+    "source": "https://github.com/wshobson/agents",
+    "commit": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
+    "path": "plugins/javascript-typescript/skills/typescript-advanced-types",
+    "license": "MIT",
+    "purpose": "Master TypeScript's advanced type system including generics, conditional types, mapped types, template literals, and utility types for building t…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "typescript-code-reviewer": {
+    "source": "project-curated",
+    "commit": "local-2026-10-28",
+    "path": "skills/typescript-code-reviewer",
+    "license": "MIT",
+    "purpose": "Use when reviewing TypeScript or TSX code, PR diffs, or AI-generated frontend changes. Provides a TypeScript-focused reviewer workflow for type s…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "using-agent-skills": {
+    "source": "adapted from https://github.com/addyosmani/agent-skills",
+    "commit": "local-2026-10-28; upstream aeac41d4d005999432bb7312f7ff06383a91d59d",
+    "path": "skills/using-agent-skills",
+    "license": "MIT",
+    "purpose": "Use when choosing which installed frontend engineering skills apply to a task.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "using-git-worktrees": {
+    "source": "https://github.com/obra/superpowers",
+    "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/using-git-worktrees",
+    "license": "MIT",
+    "purpose": "Use when starting feature work that needs isolation from current workspace or before executing implementation plans - ensures an isolated workspa…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "using-vscode-chat": {
+    "source": "adapted from https://github.com/obra/superpowers",
+    "commit": "local-2026-10-28; upstream 2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/using-vscode-chat",
+    "license": "MIT",
+    "purpose": "Use when starting VS Code Chat work that should follow installed personal skills and agents.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "vercel-composition-patterns": {
+    "source": "https://github.com/vercel-labs/agent-skills",
+    "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+    "path": "skills/composition-patterns",
+    "license": "MIT",
+    "purpose": "React composition patterns that scale. Use when refactoring components with boolean prop proliferation, building flexible component libraries, or…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "vercel-react-best-practices": {
+    "source": "https://github.com/vercel-labs/agent-skills",
+    "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+    "path": "skills/react-best-practices",
+    "license": "MIT",
+    "purpose": "React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring …",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "vercel-react-view-transitions": {
+    "source": "https://github.com/vercel-labs/agent-skills",
+    "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+    "path": "skills/react-view-transitions",
+    "license": "MIT",
+    "purpose": "Guide for implementing smooth, native-feeling animations using React's View Transition API (`ViewTransition` component, `addTransitionType`, and …",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "verification-before-completion": {
+    "source": "https://github.com/obra/superpowers",
+    "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/verification-before-completion",
+    "license": "MIT",
+    "purpose": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confi…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "vitest": {
+    "source": "https://github.com/antfu/skills",
+    "commit": "local-2026-10-28; upstream 8886fe2d385d3644cbb47e46ae9cb1cf09307d3b",
+    "path": "skills/vitest",
+    "license": "MIT",
+    "purpose": "Vitest fast unit testing framework powered by Vite with Jest-compatible API. Use when writing tests, mocking, configuring coverage, or working wi…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "web-artifacts-builder": {
+    "source": "adapted from https://github.com/anthropics/skills",
+    "commit": "local-2026-10-28; upstream dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+    "path": "skills/web-artifacts-builder",
+    "license": "per-skill notice",
+    "purpose": "Build self-contained interactive HTML artifacts with React, Tailwind CSS, and shadcn/ui. Use for complex previews that need state, routing, or co…",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "web-design-guidelines": {
+    "source": "https://github.com/vercel-labs/agent-skills",
+    "commit": "local-2026-11-13; upstream 1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+    "path": "skills/web-design-guidelines",
+    "license": "MIT",
+    "purpose": "Audit existing UI code only when the user explicitly requests a UI, UX, accessibility, or design review.",
+    "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "writing-plans": {
+    "source": "https://github.com/obra/superpowers",
+    "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "path": "skills/writing-plans",
+    "license": "MIT",
+    "purpose": "Use when you have a spec or requirements for a multi-step task, before touching code",
+    "local_adaptations": "retained in domains/frontend/skills"
+  }
+}

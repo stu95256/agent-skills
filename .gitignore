@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.test-copilot/
+.test-sdd/
+.test-skill-creator/
+dist/
+node_modules/
+.venv/
+*.vsix
+/tools/base64-transfer/frontend-skill.7z
+/tools/base64-transfer/transfer.txt
+/tools/base64-transfer/frontend-skill.7z.sha256.txt

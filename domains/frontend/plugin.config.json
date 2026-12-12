@@ -1,0 +1,64 @@
+{
+  "name": "frontend-skill",
+  "version": "0.2.0",
+  "description": "Frontend skills, VS Code custom agents and instructions for implementation and staged/branch review workflows.",
+  "domain": {
+    "id": "frontend",
+    "title": "Frontend"
+  },
+  "shared": {
+    "skills": [
+      "staged-review-workflow",
+      "branch-review-workflow",
+      "staged-commit-message",
+      "azure-devops-create-pr"
+    ],
+    "agents": [
+      "review",
+      "reviewer",
+      "review-validator",
+      "security-reviewer",
+      "verifier",
+      "implementation",
+      "implementer"
+    ],
+    "commonAgents": [
+      "skill-description-optimizer",
+      "skill-trigger-evaluator",
+      "vscode-skill-creator"
+    ],
+    "instructions": [
+      "vscode-chat-coordination"
+    ]
+  },
+  "requiredExtension": {
+    "id": "agent-skills.review-dispatcher",
+    "path": "extensions/review-dispatcher",
+    "minVersion": "0.2.0"
+  },
+  "expected": {
+    "skills": 56,
+    "agents": 10,
+    "instructions": 2,
+    "workflows": [
+      "staged-review-workflow",
+      "branch-review-workflow",
+      "staged-commit-message"
+    ],
+    "coordinators": [
+      "Frontend Implementation",
+      "Frontend Review",
+      "VS Code Skill Creator"
+    ],
+    "workers": [
+      "Frontend Implementer",
+      "Frontend Verifier",
+      "Frontend Reviewer",
+      "Frontend Security Reviewer",
+      "Frontend Review Validator",
+      "Skill Trigger Evaluator",
+      "Skill Description Optimizer"
+    ],
+    "usageGuide": "docs/AGENT_USAGE_GUIDE.zh-TW.md"
+  }
+}

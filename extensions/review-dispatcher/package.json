@@ -1,0 +1,105 @@
+{
+  "name": "review-dispatcher",
+  "displayName": "Review Dispatcher",
+  "description": "Run a complete review stage through named Local subagents, with retries and file-backed results. Shared by the frontend and backend plugins.",
+  "version": "0.2.0",
+  "publisher": "agent-skills",
+  "repository": { "type": "git", "url": "https://github.com/stu95256/agent-skills.git", "directory": "extensions/review-dispatcher" },
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.109.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguageModelTool:reviewDispatcher_runStage",
+    "onLanguageModelTool:reviewDispatcher_environment"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies --allow-missing-repository --out review-dispatcher.vsix"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "reviewDispatcher.diagnostics",
+        "title": "Review Dispatcher: Show Diagnostics"
+      }
+    ],
+    "configuration": {
+      "title": "Review Dispatcher",
+      "properties": {
+        "reviewDispatcher.maxConcurrency": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "description": "0 launches all ready jobs. A positive value caps active attempts across stages in this extension host."
+        },
+        "reviewDispatcher.maxRetries": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 0,
+          "description": "Maximum retries per job after the first attempt. Default 20 means up to 21 total attempts."
+        },
+        "reviewDispatcher.model": {
+          "type": "string",
+          "default": "",
+          "description": "Explicit validator model in the form Model Name (vendor). A stage plan can override it. Inspection reviewers always use their agent-file model configuration; this setting does not override them."
+        }
+      }
+    },
+    "languageModelTools": [
+      {
+        "name": "reviewDispatcher_runStage",
+        "toolReferenceName": "runStage",
+        "displayName": "Run Review Stage",
+        "canBeReferencedInPrompt": true,
+        "modelDescription": "Execute a complete frozen staged/branch review stage from an external JSON plan. The extension launches named subagents directly and retries each failed job up to the configured maxRetries (default 20), with no per-attempt timeout. Each job retries independently after 60 seconds when its latest failure message contains Rate limit exceeded (case-insensitive), otherwise after 3 seconds. It persists every result and returns only the final manifest path and counts after all jobs settle. Read the manifest and its referenced task files in bounded chunks. Requires VS Code Local. Inspection workers use their agent-file model configuration; only validator jobs require an explicit plan/settings model. Never launch the same stage twice to poll it.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "planPath": {
+              "type": "string",
+              "description": "Absolute path to the stage plan outside the reviewed checkout and Git directories."
+            }
+          },
+          "required": [
+            "planPath"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "reviewDispatcher_environment",
+        "toolReferenceName": "environment",
+        "displayName": "Inspect Review Dispatcher",
+        "canBeReferencedInPrompt": true,
+        "modelDescription": "Check Local runSubagent availability, input schema, dispatcher settings, and available model names without starting workers. Use before preparing a review stage. Inspection workers use agent-file model preferences. The Chat picker and resolved worker models are not available through this API; select only the user's intended validator model.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/vscode": "^1.109.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^7.0.2"
+  }
+}
