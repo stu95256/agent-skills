@@ -18,6 +18,7 @@ export interface Artifact {
 export interface Job {
   id: string;
   agentName: string;
+  model?: string;
   description: string;
   promptPath: string;
   promptSha256: string;
@@ -115,6 +116,7 @@ export function parsePlan(text: string): Plan {
     if (!object(job) || !safeId(job.id) || ids.has(job.id)) throw new Error('Invalid or duplicate job ID');
     ids.add(job.id);
     if (!isWorkerName(job.agentName)) throw new Error('Worker is not allowlisted');
+    if (plan.kind === 'repair' && job.model !== undefined && !nonempty(job.model)) throw new Error(`Invalid repair model for job ${job.id}`);
     for (const key of ['description', 'promptPath']) if (!nonempty(job[key])) throw new Error(`Missing job ${key}`);
     if (typeof job.promptSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(job.promptSha256)) throw new Error('Invalid prompt SHA-256');
     if (!['primary', 'validator', 'auxiliary'].includes(String(job.resultKind))) throw new Error('Invalid result kind');

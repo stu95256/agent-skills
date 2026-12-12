@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { Artifact, DEFAULT_MAX_RETRIES, isValidatorName, parsePlan, WORKER_NAME_PATTERN } from './protocol.js';
+import { Artifact, DEFAULT_MAX_RETRIES, Job, nonempty, parsePlan, WORKER_NAME_PATTERN } from './protocol.js';
 import { Capacity, PreparedJob, runStage } from './scheduler.js';
 import { EvidenceStore, StageStore, contains, hash, resolvePath } from './store.js';
 import * as fs from 'node:fs/promises';
@@ -23,10 +23,32 @@ async function environment(): Promise<unknown> {
     vscodeVersion: vscode.version, extensionHost: vscode.env.remoteName ?? 'local',
     runSubagent: tool ? { name: tool.name, inputSchema: tool.inputSchema } : null,
     workerNamePattern: WORKER_NAME_PATTERN.source,
-    settings: { maxConcurrency: settings().get('maxConcurrency', 0), maxRetries: settings().get('maxRetries', DEFAULT_MAX_RETRIES), launchIntervalSeconds: settings().get('launchIntervalSeconds', 0), model: settings().get('model', '') },
+    settings: {
+      maxConcurrency: settings().get('maxConcurrency', 0),
+      maxRetries: settings().get('maxRetries', DEFAULT_MAX_RETRIES),
+      launchIntervalSeconds: settings().get('launchIntervalSeconds', 0),
+      primaryModel: settings().get('primaryModel', ''),
+      validationModel: settings().get('validationModel', ''),
+      model: settings().get('model', ''),
+    },
     models: models.map(model => ({ id: model.id, name: model.name, vendor: model.vendor, subagentModel: `${model.name} (${model.vendor})` })),
-    note: 'No worker was invoked. Verify named-worker discovery and reviewer model preferences in Chat Diagnostics. Inspection workers use their agent-file model configuration; only validator jobs require an explicit plan/settings model. The public tool API does not expose the Chat picker selection or the resolved worker model.',
+    note: 'Primary and validation use their respective Dispatcher model settings, then the shared model setting, then plan.model. Without a selection, reviewers use agent configuration and validators require an explicit model. Repairs select models per job. The public tool API does not expose the Chat picker selection or the resolved worker model.',
   };
+}
+
+async function validateModels(jobs: Job[], jobModel: (job: Job) => string | undefined, modelInputs: string): Promise<void> {
+  const requested = new Set<string>();
+  for (const job of jobs) {
+    const model = jobModel(job);
+    if (model !== undefined) requested.add(model);
+    else if (job.resultKind === 'validator') throw new Error(`Missing validator model for job ${job.id}. Set ${modelInputs} to an exact Model Name (vendor) from the environment tool.`);
+  }
+  if (!requested.size) return;
+  const models = await vscode.lm.selectChatModels({});
+  const available = new Set(models.map(model => `${model.name} (${model.vendor})`));
+  for (const model of requested) {
+    if (!available.has(model)) throw new Error(`Unavailable model "${model}". Check ${modelInputs} against the exact Model Name (vendor) from the environment tool.`);
+  }
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -62,18 +84,28 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!folders.some(folder => contains(folder, evidence.repo) || contains(evidence.repo, folder))) throw new Error('Reviewed repository must belong to the active trusted workspace');
       const planPath = await resolvePath(options.input.planPath);
       await evidence.checked(planPath);
-      // Leave inspection model selection to the named agent's frontmatter. An explicit
-      // runSubagent model takes precedence over that configuration, so never send one
-      // for reviewers, even when this stage also contains validators.
-      const hasValidators = plan.jobs.some(job => isValidatorName(job.agentName));
-      const model = hasValidators ? plan.model ?? settings().get<string>('model', '') : undefined;
-      if (hasValidators) {
-        const models = await vscode.lm.selectChatModels({});
-        if (!model || !models.some(candidate => `${candidate.name} (${candidate.vendor})` === model)) {
-          throw new Error('Set plan.model or reviewDispatcher.model to the exact intended validator Model Name (vendor) from the environment tool. No model fallback was used.');
-        }
+      const sharedModel = plan.kind === 'repair' ? undefined : settings().get<string>('model', '');
+      const sharedSelection = nonempty(sharedModel) ? sharedModel : undefined;
+      const legacyStage = plan.kind === 'final-manifest';
+      let modelInputs = 'reviewDispatcher.model or plan.model';
+      let model: string | undefined;
+      if (plan.kind === 'primary' || plan.kind === 'validation') {
+        const key = plan.kind === 'primary' ? 'primaryModel' : 'validationModel';
+        const stageModel = settings().get<string>(key, '');
+        model = nonempty(stageModel) ? stageModel : sharedSelection ?? plan.model;
+        modelInputs = `reviewDispatcher.${key}, reviewDispatcher.model, or plan.model`;
+      } else if (legacyStage && plan.jobs.some(job => job.resultKind === 'validator')) {
+        model = plan.model ?? sharedSelection;
       }
-      const jobModel = (job: typeof plan.jobs[number]) => isValidatorName(job.agentName) ? model : undefined;
+      const repairModels = new Map<string, string | undefined>();
+      const jobModel = (job: Job) => {
+        if (plan.kind === 'repair') return repairModels.get(job.id);
+        if (legacyStage && job.resultKind !== 'validator') return undefined;
+        return model;
+      };
+      if (plan.kind !== 'repair') {
+        await validateModels(plan.jobs, jobModel, modelInputs);
+      }
       // Freeze every packet before any worker launch. A changed or inaccessible packet is a preflight blocker.
       const prompts = await Promise.all(plan.jobs.map(async job => {
         const bytes = await evidence.read(job.promptPath);
@@ -90,7 +122,9 @@ export function activate(context: vscode.ExtensionContext): void {
       if (activeStages === 0 && !capacity.unsafe) capacity.limit = limit;
       if (capacity.unsafe) throw new Error('A previous invocation did not settle. Resolve it before dispatching more work.');
       const stage = await StageStore.create(evidence, plan, original, {
-        toolName: tool.name, model, modelPolicy: 'agent-configured-reviewers-explicit-validators', maxConcurrency: capacity.limit, maxRetries, launchIntervalSeconds, vscodeVersion: vscode.version,
+        toolName: tool.name, model,
+        modelPolicy: plan.kind === 'repair' ? 'repair-job-model' : legacyStage ? 'agent-configured-reviewers-explicit-validators' : 'extension-model-first',
+        maxConcurrency: capacity.limit, maxRetries, launchIntervalSeconds, vscodeVersion: vscode.version,
       });
       const prepared: PreparedJob[] = [];
       const controller = new AbortController();
@@ -101,7 +135,17 @@ export function activate(context: vscode.ExtensionContext): void {
       try {
         for (let i = 0; i < plan.jobs.length; i++) {
           const job = plan.jobs[i]!;
-          prepared.push({ job, prompt: prompts[i]!, journal: await stage.journal(job) });
+          const journal = await stage.journal(job);
+          prepared.push({ job, prompt: prompts[i]!, journal });
+          if (plan.kind === 'repair') {
+            const previous = journal.attempts.at(-1);
+            // Preserve agent-configured selection when the previous attempt omitted a model.
+            const inherited = previous ? previous.model : job.resultKind === 'validator' ? plan.model : undefined;
+            repairModels.set(job.id, job.model ?? inherited);
+          }
+        }
+        if (plan.kind === 'repair') {
+          await validateModels(plan.jobs, jobModel, 'jobs[].model or a recorded repair job model');
         }
         schedulerStarted = true;
         const results = await runStage(prepared, (job, prompt) => {

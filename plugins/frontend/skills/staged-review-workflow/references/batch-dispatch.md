@@ -4,7 +4,7 @@ Both review modes require the installed Review Dispatcher tools and named worker
 
 ## Prepare once
 
-Call `agent-skills.review-dispatcher/environment` (`reviewDispatcher_environment`) to check required capabilities, configured settings and available model names. Inspection workers use their installed agent configuration; do not duplicate reviewer model names in skills or plans. Validator jobs require the intended exact `Model Name (vendor)` in `plan.model` or `reviewDispatcher.model`. These values do not override inspection workers. Ask only if a required validator selection cannot be determined from the current request/configuration.
+Call `agent-skills.review-dispatcher/environment` (`reviewDispatcher_environment`) to verify that the required dispatch capability is available.
 
 The coordinator captures source/criteria and assembles complete prompts as usual. Create its evidence store outside the resolved checkout and Git/common directories, and put each UTF-8 prompt plus the stage plan inside that store. Compute the prompt SHA-256 over the exact saved bytes. Never pass reviewer content as a filesystem path without its actual readable frozen evidence.
 
@@ -40,7 +40,9 @@ Create one JSON plan with this shape (replace sample paths/identities and the ex
 }
 ```
 
-`jobs` contains all required independent seats. Workflow stage kinds are `primary`, `validation`, `repair`; do not submit `final-manifest` jobs. Final reconciliation is [local automation](automation.md). Result kinds remain `primary`, `validator`, `auxiliary`. Jobs bind packet/snapshot/scope; primary also binds reviewer/Skill; validators bind pass/batch/draft. Add generated coverage `input_id` to `expected`. Auxiliary uses its separate contract. Inspection-only plans need no model field.
+`jobs` contains all required independent seats. Workflow stage kinds are `primary`, `validation`, `repair`; do not submit `final-manifest` jobs. Final reconciliation is [local automation](automation.md). Result kinds remain `primary`, `validator`, `auxiliary`. Jobs bind packet/snapshot/scope; primary also binds reviewer/Skill; validators bind pass/batch/draft. Add generated coverage `input_id` to `expected`. Auxiliary uses its separate contract.
+
+Supply a model input only when the request or plan requires one. Use the plan's `model` for a stage or `jobs[].model` for an individual repair assignment. For a replacement with a new job ID, carry over the original job's explicit model when applicable. Use the exact name returned by the environment tool, and ask only if a required value is missing from the request and configuration.
 
 IDs use 1–96 ASCII letters/digits/underscores/hyphens, starting with a letter or digit. Keep the same `runId` for the pinned snapshot and unique `stageId` for each logical stage. Keep a job's ID through evidence corrections to retain assignment lineage. Only new independent seats get distinct job IDs. A run ID cannot be reused for a different repository/snapshot.
 
@@ -54,7 +56,7 @@ Call `agent-skills.review-dispatcher/runStage` (`reviewDispatcher_runStage`) exa
 
 Submit the plan once and wait for the tool response. The Extension owns worker execution. Do not replay the call while it is pending or to retrieve its results.
 
-Primary and semantic validation are separate stages. After primary aggregation run `review_finalize.py prepare`; coverage/claims share one validation stage. After corrections/auxiliary outcomes settle, run `review_finalize.py finalize` locally. The Extension retains the legacy stage enum for old plans; these workflows never use a final-manifest worker. Inspect blocked/degraded reviews or `valid=false` for bounded semantic repair.
+After primary aggregation, run `review_finalize.py prepare` and submit one validation stage for coverage and claims. Inspect blocked or degraded reviews and `valid=false` for bounded semantic repair. After corrections and auxiliary outcomes settle, run `review_finalize.py finalize` locally.
 
 ## Read the result
 

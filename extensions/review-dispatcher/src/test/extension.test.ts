@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import type * as vscode from 'vscode';
 import { hash } from '../store.js';
 
-test('Extension defers reviewer models to agent configuration, preserves validator selection, and returns only file references', async () => {
+test('Extension prioritizes stage model settings, selects repair models per job, and returns only file references', async () => {
   const root = await fs.mkdtemp(path.join(process.cwd(), '.dispatcher-test-'));
   assert.equal(path.dirname(root), process.cwd());
   const repo = path.join(root, 'repo'); const store = path.join(root, 'store');
@@ -17,7 +17,7 @@ test('Extension defers reviewer models to agent configuration, preserves validat
   class TextPart { constructor(readonly value: string) {} }
   class ToolResult { constructor(readonly content: unknown[]) {} }
   class TokenSource { token = {}; cancel() {} dispose() {} }
-  const config = new Map<string, unknown>([['maxConcurrency', 0], ['maxRetries', 20], ['model', 'Company BYOK (company)']]);
+  const config = new Map<string, unknown>([['maxConcurrency', 0], ['maxRetries', 20]]);
   const hostEnvironment: { remoteName?: string } = {};
   const fake = {
     version: '1.148.0', env: hostEnvironment,
@@ -27,7 +27,12 @@ test('Extension defers reviewer models to agent configuration, preserves validat
     workspace: { isTrusted: true, workspaceFolders: [{ uri: { scheme: 'file', fsPath: repo } }], getConfiguration() { return { get(key: string, fallback: unknown) { return config.get(key) ?? fallback; } }; } },
     lm: {
       tools: [{ name: 'runSubagent', inputSchema: { properties: { prompt: {}, description: {}, agentName: {}, model: {} } } }],
-      async selectChatModels() { return [{ id: 'company-model', name: 'Company BYOK', vendor: 'company' }]; },
+      async selectChatModels() {
+        return [
+          { id: 'company-model', name: 'Company BYOK', vendor: 'company' },
+          { id: 'other-model', name: 'Other BYOK', vendor: 'other' },
+        ];
+      },
       registerTool(name: string, tool: vscode.LanguageModelTool<unknown>) { registered.set(name, tool); return { dispose() {} }; },
       async invokeTool(name: string, options: { toolInvocationToken: unknown; input: Record<string, string> }) {
         calls.push({ name, token: options.toolInvocationToken, input: options.input });
@@ -74,7 +79,7 @@ test('Extension defers reviewer models to agent configuration, preserves validat
     const manifest = JSON.parse(bytes.toString('utf8'));
     assert.equal(manifest.counts.returned, 2);
     assert.equal(Object.hasOwn(manifest.execution, 'model'), false);
-    assert.equal(manifest.execution.modelPolicy, 'agent-configured-reviewers-explicit-validators');
+    assert.equal(manifest.execution.modelPolicy, 'extension-model-first');
     assert.equal(manifest.execution.maxRetries, 20);
     assert.equal(Object.hasOwn(manifest.execution, 'attemptTimeoutMinutes'), false);
     const firstJob = JSON.parse(await fs.readFile(manifest.jobs[0].result.path, 'utf8'));
@@ -85,55 +90,93 @@ test('Extension defers reviewer models to agent configuration, preserves validat
     await assert.rejects(async () => tool.invoke(options, cancellation), /EEXIST/);
     assert.equal(calls.length, 2);
     await assert.rejects(async () => tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation), /active Local Chat/);
-    // Neither a global setting nor a stage override may replace reviewer frontmatter.
-    config.set('model', 'Unknown model (wrong-provider)');
+    // A stage setting wins over the shared setting and the plan, even when invalid.
+    config.set('primaryModel', 'Unknown model (wrong-provider)');
+    config.set('model', 'Other BYOK (other)');
     hostEnvironment.remoteName = 'ssh-remote';
     fake.workspace.workspaceFolders[0]!.uri.scheme = 'vscode-remote';
     const remotePlan = JSON.parse(await fs.readFile(planPath, 'utf8'));
     remotePlan.runId = 'remote-run';
-    remotePlan.model = 'Unknown plan override (wrong-provider)';
+    remotePlan.model = 'Other BYOK (other)';
     await fs.writeFile(planPath, JSON.stringify(remotePlan));
+    await assert.rejects(async () => tool.invoke(options, cancellation), /Unavailable model "Unknown model/);
+    assert.equal(calls.length, 2);
+    config.set('primaryModel', 'Company BYOK (company)');
     await tool.invoke(options, cancellation);
     assert.equal(calls.length, 4);
-    for (const call of calls) assert.equal(Object.hasOwn(call.input, 'model'), false);
+    assert.deepEqual(calls.slice(2).map(call => call.input.model), ['Company BYOK (company)', 'Company BYOK (company)']);
 
+    config.delete('primaryModel');
+    await fs.writeFile(planPath, JSON.stringify({ ...remotePlan, runId: 'primary-shared-fallback', model: 'Company BYOK (company)' }));
+    await tool.invoke(options, cancellation);
+    assert.deepEqual(calls.slice(4).map(call => call.input.model), ['Other BYOK (other)', 'Other BYOK (other)']);
+
+    config.delete('model');
+    config.set('primaryModel', 'Company BYOK (company)');
     const expected = { packet_id: 'validator-packet', snapshot_id: 'snapshot', scope_id: 'scope', pass_id: 'coverage', batch_id: 'batch', draft_id: 'draft' };
     const validatorPrompt = JSON.stringify({ ...expected, valid: true, verdict_supported: true, checked_ids: [], unresolved_ids: [], inspected_raw_ids: [], inspected_evidence_ids: [], finding_checks: [], errors: [], missing_evidence: [] });
     const validatorPath = path.join(store, 'validator.txt'); await fs.writeFile(validatorPath, validatorPrompt);
     const validator = { id: 'validator', agentName: 'Frontend Review Validator', description: 'Validate frozen evidence', promptPath: validatorPath, promptSha256: hash(validatorPrompt), resultKind: 'validator', expected };
-    const validationPlan = { ...remotePlan, runId: 'validation-run', stageId: 'validation', kind: 'validation', jobs: [validator] };
+    const validationPlan = { ...remotePlan, stageId: 'validation', kind: 'validation', jobs: [validator] };
     delete validationPlan.model;
     await fs.writeFile(planPath, JSON.stringify(validationPlan));
-    await assert.rejects(async () => tool.invoke(options, cancellation), /No model fallback/);
-    config.delete('model');
-    await assert.rejects(async () => tool.invoke(options, cancellation), /No model fallback/);
-    assert.equal(calls.length, 4);
+    await assert.rejects(async () => tool.invoke(options, cancellation), /Missing validator model/);
+    assert.equal(calls.length, 6);
 
     config.set('model', 'Company BYOK (company)');
+    config.set('validationModel', 'Other BYOK (other)');
+    await fs.writeFile(planPath, JSON.stringify({ ...validationPlan, model: 'Company BYOK (company)' }));
     const validationResult = await tool.invoke(options, cancellation) as unknown as ToolResult;
     assert.equal(calls.at(-1)!.input.agentName, 'Frontend Review Validator');
-    assert.equal(calls.at(-1)!.input.model, 'Company BYOK (company)');
+    assert.equal(calls.at(-1)!.input.model, 'Other BYOK (other)');
     const validationRef = JSON.parse((validationResult.content[0] as TextPart).value);
     const validationManifest = JSON.parse(await fs.readFile(validationRef.manifest.path, 'utf8'));
-    assert.equal(validationManifest.execution.model, 'Company BYOK (company)');
+    assert.equal(validationManifest.execution.model, 'Other BYOK (other)');
     const validatorResult = JSON.parse(await fs.readFile(validationManifest.jobs[0].result.path, 'utf8'));
-    assert.equal(validatorResult.attempts[0].model, 'Company BYOK (company)');
+    assert.equal(validatorResult.attempts[0].model, 'Other BYOK (other)');
     assert.equal(validatorResult.attempts[0].modelSelection, 'explicit');
 
-    // The plan still overrides the configured validator model, including repair/final passes.
-    config.set('model', 'Unknown model (wrong-provider)');
-    await fs.writeFile(planPath, JSON.stringify({ ...validationPlan, runId: 'mixed-repair-run', kind: 'repair', model: 'Company BYOK (company)', jobs: [...jobs, validator] }));
-    const beforeMixed = calls.length;
-    await tool.invoke(options, cancellation);
-    const mixedCalls = calls.slice(beforeMixed);
-    assert.equal(mixedCalls.length, 3);
-    for (const call of mixedCalls) {
-      assert.equal(Object.hasOwn(call.input, 'model'), call.input.agentName === 'Frontend Review Validator');
-    }
     config.delete('model');
-    await fs.writeFile(planPath, JSON.stringify({ ...validationPlan, runId: 'no-setting-review', jobs }));
+    config.delete('validationModel');
+    await fs.writeFile(planPath, JSON.stringify({ ...validationPlan, runId: 'validation-plan-fallback', model: 'Company BYOK (company)' }));
     await tool.invoke(options, cancellation);
-    assert.equal(calls.length, beforeMixed + 5);
+    assert.equal(calls.at(-1)!.input.model, 'Company BYOK (company)');
+
+    // Repairs keep each job's prior model unless the repair job specifies one.
+    config.set('model', 'Unknown model (wrong-provider)');
+    config.set('primaryModel', 'Unknown primary model (wrong-provider)');
+    config.set('validationModel', 'Unknown validation model (wrong-provider)');
+    const repairJobs = await Promise.all([...jobs, validator].map(async job => {
+      const prompt = (await fs.readFile(job.promptPath, 'utf8')) + '\n';
+      const promptPath = `${job.promptPath}.repair`;
+      await fs.writeFile(promptPath, prompt);
+      return { ...job, promptPath, promptSha256: hash(prompt) };
+    }));
+    const repairOverride = { ...repairJobs[1]!, model: 'Other BYOK (other)' };
+    const repairPlan = {
+      ...validationPlan, stageId: 'repair', kind: 'repair', model: 'Unknown plan model (wrong-provider)',
+      jobs: [repairJobs[0], repairOverride, repairJobs[2]],
+    };
+    await fs.writeFile(planPath, JSON.stringify(repairPlan));
+    const beforeMixed = calls.length;
+    const repairResult = await tool.invoke(options, cancellation) as unknown as ToolResult;
+    assert.deepEqual(Object.fromEntries(calls.slice(beforeMixed).map(call => [call.input.agentName, call.input.model])), {
+      'Frontend Reviewer': 'Company BYOK (company)',
+      'Frontend Security Reviewer': 'Other BYOK (other)',
+      'Frontend Review Validator': 'Other BYOK (other)',
+    });
+    const repairRef = JSON.parse((repairResult.content[0] as TextPart).value);
+    const repairManifest = JSON.parse(await fs.readFile(repairRef.manifest.path, 'utf8'));
+    for (const job of repairManifest.jobs) {
+      const jobResult = JSON.parse(await fs.readFile(job.result.path, 'utf8'));
+      assert.equal(jobResult.attempts.length, 2);
+      const lastAttempt = jobResult.attempts.at(-1);
+      assert.equal(lastAttempt.model, calls.slice(beforeMixed).find(call => call.input.agentName === lastAttempt.agentName)!.input.model);
+    }
+
+    await fs.writeFile(planPath, JSON.stringify({ ...repairPlan, runId: 'run', jobs: [repairJobs[0]] }));
+    await tool.invoke(options, cancellation);
+    assert.equal(Object.hasOwn(calls.at(-1)!.input, 'model'), false);
   } finally {
     loader._load = original;
     await fs.rm(root, { recursive: true, force: true });

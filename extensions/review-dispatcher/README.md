@@ -38,11 +38,15 @@ The staged/branch skills use the dispatcher only for primary reviewers and seman
 |---|---|---|
 | `reviewDispatcher.maxConcurrency` | `0` | Launch all ready jobs; a positive integer caps active attempts across stages in this host |
 | `reviewDispatcher.maxRetries` | `20` | Maximum retries after the first attempt; `0` disables retries |
-| `reviewDispatcher.model` | empty | Explicit validator `Model Name (vendor)`; required for validator jobs unless supplied by the plan; does not override inspection workers |
+| `reviewDispatcher.primaryModel` | empty | Highest-priority `Model Name (vendor)` for the `primary` stage |
+| `reviewDispatcher.validationModel` | empty | Highest-priority `Model Name (vendor)` for the `validation` stage |
+| `reviewDispatcher.model` | empty | Shared fallback for either stage when its own setting is empty |
 
-Inspection workers (**<Domain> Reviewer** and **<Domain> Security Reviewer**) use the `model` preference in their installed agent files. The Extension omits the tool's `model` argument for those workers, including retries, repairs and auxiliary assignments; neither `plan.model` nor the global dispatcher setting overrides them. Model names belong in agent configuration, not review skills. VS Code resolves the agent's prioritized model list; verify that the configured model is available, since the host can fall back when no listed model resolves.
+For `primary` and `validation`, the Dispatcher checks the stage-specific setting first, then `reviewDispatcher.model`, then `plan.model`. With no selection, reviewer jobs use the installed agent configuration and validator jobs require an explicit model. An unavailable selected model fails preflight. Consider assigning the stronger reasoning model to validation, which checks the evidence for coverage and candidate findings.
 
-Run **Review Dispatcher: Show Diagnostics** or the `environment` Chat tool to list the actual schema and available model strings. **<Domain> Review Validator** retains its explicit selection: `plan.model` overrides `reviewDispatcher.model`, and an absent/unknown validator selection fails before dispatch. The public tool API exposes neither the Chat picker selection nor the resolved worker model. Attempt records distinguish `agent-configured` selection from an `explicit` model request; they do not claim to attest the model actually used by the host. Neither diagnostics nor the Extension configures provider credentials. Provider limits/random disconnections still apply.
+For `repair`, each job uses its own `model` or inherits the last attempt's selection for the same run and job ID. When replacing or splitting a job under a new ID, carry over its recorded explicit model in `jobs[].model`. A new reviewer job with no explicit model uses its agent configuration. For compatibility, a validator repair with no prior attempt or job model can use the repair plan's `model`.
+
+Run **Review Dispatcher: Show Diagnostics** or the `environment` Chat tool to list the actual schema and available model strings. Attempt records show whether the Extension requested an `explicit` model or deferred to the installed agent configuration. VS Code manages the Chat picker and the model actually resolved for workers.
 
 The default limit is 20 retries after the first attempt, configurable with `reviewDispatcher.maxRetries`. Retry waits are 60 seconds when the latest failure message contains `Rate limit exceeded` (case-insensitive), otherwise 3 seconds. The delay is selected per job from its latest failed attempt, using thrown error text or returned error text; raw-text rate-limit classification is persisted with the attempt. Each job retries independently while other jobs continue. There is no per-attempt timeout; a worker runs until it settles or the user cancels the stage. Cancellation waits up to five seconds for the API call to settle. An unsettled call interrupts the stage and preserves its active lock. There is no automatic resumption after VS Code/Extension termination or lock deletion. Output-panel progress never wakes the main agent early.
 
@@ -53,7 +57,7 @@ Successful results are reused only when the job ID, prompt bytes, named worker, 
 Unit tests use controlled tool handles and real filesystem/Git fixtures. They do not establish that a particular installed VS Code/Copilot/BYOK combination accepts programmatic delegation. Before a production review:
 
 1. Install the VSIX and catalog workers into the intended Local/remote host. Inspect Chat Diagnostics for the three exact worker names.
-2. Run the `environment` tool and confirm the reviewer model preference resolves to an available model. Confirm the returned Local schema includes `agentName`, `prompt`, `description`, `model`. Configure an explicit validator model separately before running validation stages.
+2. Run the `environment` tool and confirm the returned Local schema includes `agentName`, `prompt`, `description`, and `model`. Check that the Dispatcher setting, plan selection, or installed reviewer preference you intend to use matches an available model. Validation requires a Dispatcher setting or plan selection.
 3. Generate a disposable two-worker plan (use absolute paths and an external store):
 
    ```sh
