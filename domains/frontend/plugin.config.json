@@ -37,7 +37,7 @@
     "minVersion": "0.2.0"
   },
   "expected": {
-    "skills": 56,
+    "skills": 47,
     "agents": 10,
     "instructions": 2,
     "workflows": [

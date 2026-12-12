@@ -8,7 +8,6 @@
 
 - `code-review-and-quality`：通用 code review skill，含 `reference/typescript.md`。
 - `code-review-and-quality` / `requesting-code-review`：通用 review / pre-commit workflow。
-- `typescript-advanced-types`：TypeScript advanced type skill。
 
 但沒有一個 flat `skills/<name>/SKILL.md` 是「專門用來 reviewer TypeScript / TSX code」的 top-level skill。因此新增 `skills/typescript-code-reviewer/`。
 

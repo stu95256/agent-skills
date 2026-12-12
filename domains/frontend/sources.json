@@ -119,14 +119,6 @@
     "purpose": "Set up and maintain localization with i18next, react-i18next and i18next-cli. Use for hardcoded UI strings, extraction, translation validation, n…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
-  "javascript-testing-patterns": {
-    "source": "https://github.com/wshobson/agents",
-    "commit": "local-2026-10-28; upstream 0874a27b17a22e2b7c2e2bcd725768e0803cad06",
-    "path": "plugins/javascript-typescript/skills/javascript-testing-patterns",
-    "license": "MIT",
-    "purpose": "Implement comprehensive testing strategies using Jest, Vitest, and Testing Library for unit tests, integration tests with mocking, fixtures, and …",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
   "openapi-typescript": {
     "source": "project-curated",
     "commit": "local-2026-10-28; upstream d46a319ae2efab30e135ba9b223a3cffd1a67eab",
@@ -159,14 +151,6 @@
     "purpose": "Generate comprehensive test plans, manual test cases, regression test suites, and bug reports for QA engineers. Includes Figma MCP integration fo…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
-  "react-dev": {
-    "source": "https://github.com/softaworks/agent-toolkit",
-    "commit": "3027f20f3181758385a1bb8c022d4041dfb4de84",
-    "path": "skills/react-dev",
-    "license": "MIT",
-    "purpose": "This skill should be used when building React components with TypeScript, typing hooks, handling events, or when React TypeScript, React 19, Serv…",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
   "react-doctor": {
     "source": "https://github.com/millionco/react-doctor",
     "commit": "local-2026-10-28; upstream 84ad0c8d0df7a3ab7d26946367fae3bc39c100d0",
@@ -189,14 +173,6 @@
     "path": ".agents/skills/react-router",
     "license": "MIT",
     "purpose": "Build applications with React Router in Framework, Data, Declarative, and unstable RSC modes. Use when configuring routes, route modules, loaders…",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
-  "react-state-management": {
-    "source": "https://github.com/wshobson/agents",
-    "commit": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
-    "path": "plugins/frontend-mobile-development/skills/react-state-management",
-    "license": "MIT",
-    "purpose": "Master modern React state management with Redux Toolkit, Zustand, Jotai, and React Query. Use when setting up global state, managing server state…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
   "react-useeffect": {
@@ -223,14 +199,6 @@
     "purpose": "Use after implementation or before merge to obtain an independent review of an exact diff.",
     "local_adaptations": "retained in domains/frontend/skills"
   },
-  "responsive-design": {
-    "source": "https://github.com/wshobson/agents",
-    "commit": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
-    "path": "plugins/ui-design/skills/responsive-design",
-    "license": "MIT",
-    "purpose": "Implement modern responsive layouts using container queries, fluid typography, CSS Grid, and mobile-first breakpoint strategies. Use when buildin…",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
   "secpriv-code-review": {
     "source": "https://github.com/facebookresearch/secpriv-skill",
     "commit": "70e1269a988cb401ac838164b3db9434ffa9f4ea",
@@ -245,14 +213,6 @@
     "path": "skills/security-and-hardening",
     "license": "MIT",
     "purpose": "Hardens code against vulnerabilities. Use when auditing an input handler for vulnerabilities, when handling user input, authentication, data stor…",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
-  "shadcn": {
-    "source": "https://github.com/shadcn-ui/ui",
-    "commit": "local-2026-10-28; upstream 96da9cc7f1aa10580a3741664e2a77c721206c00",
-    "path": "skills/shadcn",
-    "license": "MIT",
-    "purpose": "Manages shadcn components and projects — adding, searching, fixing, debugging, styling, and composing UI, including chat interfaces. Provides pro…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
   "skill-creator": {
@@ -311,14 +271,6 @@
     "purpose": "Build or fix behavior test-first with focused red-green-refactor cycles. Use when the user requests TDD or a behavior change needs a reproducible…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
-  "typescript-advanced-types": {
-    "source": "https://github.com/wshobson/agents",
-    "commit": "0874a27b17a22e2b7c2e2bcd725768e0803cad06",
-    "path": "plugins/javascript-typescript/skills/typescript-advanced-types",
-    "license": "MIT",
-    "purpose": "Master TypeScript's advanced type system including generics, conditional types, mapped types, template literals, and utility types for building t…",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
   "typescript-code-reviewer": {
     "source": "project-curated",
     "commit": "local-2026-10-28",
@@ -359,22 +311,6 @@
     "purpose": "React composition patterns that scale. Use when refactoring components with boolean prop proliferation, building flexible component libraries, or…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
-  "vercel-react-best-practices": {
-    "source": "https://github.com/vercel-labs/agent-skills",
-    "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
-    "path": "skills/react-best-practices",
-    "license": "MIT",
-    "purpose": "React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring …",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
-  "vercel-react-view-transitions": {
-    "source": "https://github.com/vercel-labs/agent-skills",
-    "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
-    "path": "skills/react-view-transitions",
-    "license": "MIT",
-    "purpose": "Guide for implementing smooth, native-feeling animations using React's View Transition API (`ViewTransition` component, `addTransitionType`, and …",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
   "verification-before-completion": {
     "source": "https://github.com/obra/superpowers",
     "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
@@ -389,14 +325,6 @@
     "path": "skills/vitest",
     "license": "MIT",
     "purpose": "Vitest fast unit testing framework powered by Vite with Jest-compatible API. Use when writing tests, mocking, configuring coverage, or working wi…",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
-  "web-artifacts-builder": {
-    "source": "adapted from https://github.com/anthropics/skills",
-    "commit": "local-2026-10-28; upstream dbd4588f9e1033efb41dad4bef2f7947c8993d44",
-    "path": "skills/web-artifacts-builder",
-    "license": "per-skill notice",
-    "purpose": "Build self-contained interactive HTML artifacts with React, Tailwind CSS, and shadcn/ui. Use for complex previews that need state, routing, or co…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
   "web-design-guidelines": {

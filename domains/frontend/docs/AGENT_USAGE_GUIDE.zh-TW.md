@@ -179,7 +179,7 @@ flowchart TD
 
 | 變更證據 | 使用 SKILL | 新版審查重點 |
 |---|---|---|
-| TanStack Query／React Query hook、key factory、mutation 或 cache 操作，含專案 wrapper | [react-state-management](../skills/react-state-management/SKILL.md) | key 與輸入一致性、失效／refetch 範圍、mutation 等待與順序、取消／樂觀更新回復、cache 一致性及 lockfile 對應實作 |
+| TanStack Query／React Query hook、key factory、mutation 或 cache 操作，含專案 wrapper | [frontend-ui-engineering](../skills/frontend-ui-engineering/SKILL.md) | key 與輸入一致性、失效／refetch 範圍、mutation 等待與順序、取消／樂觀更新回復、cache 一致性及 lockfile 對應實作 |
 | 表單的 values、reset、subscription、submit 或 Zod schema | [react-hook-form-zod](../skills/react-hook-form-zod/SKILL.md) | dirty 欄位與背景刷新、儲存／取消後的基準、切換資料身分、數字空值與 input/output 型別、非同步送出 |
 | 翻譯 key、locale、格式或初始化 | [internationalization-i18n](../skills/internationalization-i18n/SKILL.md) | 保留現有框架及訊息格式，檢查 namespace、插值、複數、初始化與 server/client 邊界；CLI status 不代表譯文品質 |
 | 頁面層級、密度、版型或明確設計 critique | [frontend-design](../skills/frontend-design/SKILL.md) | 依 Persuade／Operate／Read／Experience 判斷；尊重既有 token、內容與核准設計，不以個人美感要求重做 |

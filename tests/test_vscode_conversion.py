@@ -90,7 +90,7 @@ class VSCodeConversionTests(unittest.TestCase):
             manifest = json.loads((out / "plugin.json").read_text(encoding="utf-8"))
             self.assertEqual("frontend-skill", manifest["name"])
             skills = sorted(path.name for path in (out / "skills").iterdir())
-            self.assertEqual(56, len(skills))
+            self.assertEqual(47, len(skills))
             self.assertTrue(all((out / "skills" / name / "SKILL.md").is_file() for name in skills))
             agents = list((out / "com.github.copilot" / "agents").glob("*.agent.md"))
             rules = list((out / "com.github.copilot" / "rules").glob("*.instructions.md"))

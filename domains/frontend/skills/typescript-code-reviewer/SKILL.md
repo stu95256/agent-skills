@@ -32,7 +32,7 @@ Use this skill when:
 Do not use this skill for:
 
 - Pure CSS/design-only review with no TypeScript changes.
-- Deep type-level library design where the main task is creating complex types rather than reviewing product code; use `typescript-advanced-types` first.
+- Deep type-level library design where the main task is creating complex types rather than reviewing product code; consult the project?s TypeScript conventions and version-specific documentation.
 - Unit/integration test authoring from scratch; use `vitest` first, then this skill for review.
 
 ## Review Inputs
