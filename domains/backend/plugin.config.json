@@ -8,6 +8,7 @@
   },
   "shared": {
     "skills": [
+      "code-review-and-quality",
       "staged-review-workflow",
       "branch-review-workflow",
       "staged-commit-message",
@@ -30,7 +31,7 @@
     "minVersion": "0.2.0"
   },
   "expected": {
-    "skills": 10,
+    "skills": 11,
     "agents": 4,
     "instructions": 1,
     "workflows": [

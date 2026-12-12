@@ -16,7 +16,7 @@ Read the [shared contract](../staged-review-workflow/references/review-contract.
 
 1. Run `review_snapshot.py branch` using [the automation contract](../staged-review-workflow/references/automation.md) and branch procedure. It resolves refs, optionally fetches an explicitly selected remote target, pins the three SHAs and captures changed blobs. Contribution is exclusively merge-base-to-source; target-only changes are integration context.
 2. Batch independent captures and reuse frozen bytes. Exclude index/worktree/untracked content. Acquire changed files, relevant package/config/caller context and only risk-required dependency source.
-3. Select baseline and evidenced specialists using [Skill routing](references/skill-routing.md). Prepare complete [seat packets](templates/subagent-prompt.md) and two independent completed seats per required cell.
+3. Select the [baseline Skill](../code-review-and-quality/SKILL.md) and evidenced specialists using [Skill routing](references/skill-routing.md). Prepare complete [seat packets](templates/subagent-prompt.md) and two independent completed seats per required cell.
 
 ## Review and finalize
 

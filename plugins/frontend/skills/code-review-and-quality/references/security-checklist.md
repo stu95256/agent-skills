@@ -1,8 +1,6 @@
 # Security Review Checklist
 
-- Identify trust boundaries, untrusted inputs, authorization decisions, and sensitive outputs.
-- Reject XSS, injection, path traversal, unsafe deserialization, SSRF, and open redirects with concrete evidence.
-- Check authentication and authorization separately; enforce access at the server or authoritative boundary.
-- Keep secrets out of client bundles, logs, errors, fixtures, and committed files.
-- Review dependencies, lifecycle scripts, integrity controls, and lockfile changes.
-- Report path, line, exploit or misuse path, impact, confidence, and the smallest safe correction.
+- Trace changed paths from untrusted sources to sensitive operations or outputs. Account for input handling, validation, encoding, and any upstream guards before concluding that a boundary is breached.
+- Check authentication and authorization separately. Verify privilege, resource ownership, and tenant boundaries where access is actually enforced, not only in callers or UI controls.
+- Trace secrets and sensitive data through responses, errors, logs, telemetry, caches, and persistence. Verify who can read the data and where changes broaden exposure or retention.
+- For dependency or build changes, check the resolved dependency, integrity settings, and which code executes with privileged access. Do not infer an affected path from a package or API name alone.

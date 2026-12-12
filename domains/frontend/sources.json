@@ -31,14 +31,6 @@
     "purpose": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anythi…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
-  "code-review-and-quality": {
-    "source": "https://github.com/addyosmani/agent-skills",
-    "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
-    "path": "skills/code-review-and-quality",
-    "license": "MIT",
-    "purpose": "Conducts multi-axis code review. Use before merging any change. Use when reviewing code written by yourself, another agent, or a human. Use when …",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
   "context-engineering": {
     "source": "https://github.com/addyosmani/agent-skills",
     "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",

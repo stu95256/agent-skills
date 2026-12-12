@@ -8,6 +8,7 @@
   },
   "shared": {
     "skills": [
+      "code-review-and-quality",
       "staged-review-workflow",
       "branch-review-workflow",
       "staged-commit-message",
