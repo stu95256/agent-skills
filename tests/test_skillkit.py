@@ -16,6 +16,26 @@ from skillkit import cli
 
 
 class SkillkitTests(unittest.TestCase):
+    def test_review_routing_names_match_installed_workers_in_both_modes(self):
+        modes = ("staged-review-workflow", "branch-review-workflow")
+        with tempfile.TemporaryDirectory() as temp:
+            for plugin in cli.plugin_names("all"):
+                with self.subTest(plugin=plugin):
+                    output = cli.build_plugin(plugin, Path(temp) / plugin)
+                    config, _ = cli.load_plugin(plugin)
+                    title = config["domain"]["title"]
+                    staged, branch = (
+                        (output / "skills" / mode / "references" / "skill-routing.md").read_text(encoding="utf-8")
+                        for mode in modes
+                    )
+                    self.assertEqual(staged, branch)
+                    self.assertNotIn("{{Domain}}", staged)
+                    self.assertNotIn("{{domain}}", staged)
+                    for role in ("Reviewer", "Security Reviewer", "Review Validator"):
+                        name = f"{title} {role}"
+                        self.assertIn(f"`{name}`", staged)
+                        self.assertIn(name, config["expected"]["workers"])
+
     def test_links_reject_existing_target_outside_plugin(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

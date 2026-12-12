@@ -4,6 +4,8 @@ Coordinator only: read after freezing the changed paths/hunks. Workers receive o
 
 Apply the [contract's selection rules](review-contract.md#selection-and-coverage): baseline once, specialists only for a specific changed-hunk risk and no generic substitute for missing criteria. An extension or installed dependency alone is insufficient. All selected checklists remain subordinate to [the finding gate](finding-gate.md).
 
+Use `Frontend Reviewer` for baseline and non-security specialist seats. Use `Frontend Security Reviewer` for the security specialist seats below, with distinct independent packets/angles. Use `Frontend Review Validator` only for semantic validation.
+
 | Diff evidence / question | Skill | Review emphasis |
 |---|---|---|
 | Type contract, assertion, unsafe narrowing, async error boundary | `typescript-code-reviewer` | Reachable type/runtime failure |
@@ -11,7 +13,7 @@ Apply the [contract's selection rules](review-contract.md#selection-and-coverage
 | Effect, subscription, cleanup, async synchronization | `react-useeffect` | Stale values, races and disposal |
 | TanStack Query / React Query hooks, query-key factories, query functions/options, mutations or QueryClient/cache operations | `frontend-ui-engineering` | Key identity and all query inputs; enabled/dependent queries; invalidation/refetch matching; mutation ordering and awaited completion; optimistic rollback, cancellation and cache consistency; locked-version semantics |
 | Changed render cost, bundle or server/client boundary | `performance-optimization` | Evidence of a performance regression |
-| Auth, permissions, untrusted data/HTML, secrets, storage, analytics | `secpriv-code-review` | Exploit/privacy path; dispatch {{Domain}} Security Reviewer |
+| Auth, permissions, untrusted data/HTML, secrets, storage, analytics | `secpriv-code-review` | Exploit/privacy path; dispatch Frontend Security Reviewer |
 | Surface hierarchy, dashboard density, new layout or explicit design critique | `frontend-design` | Choose Persuade/Operate/Read/Experience; preserve approved tokens, content and identity |
 | Changed UI affordance, copy, responsive or interaction behavior | `web-design-guidelines` | Concrete behavior against applicable project conventions |
 | Tailwind tokens, variants or theme scales | `design-system-patterns` | Load only its Tailwind v4 reference for token and utility composition |

@@ -125,18 +125,6 @@ def copy_rendered_tree(source: Path, destination: Path, domain_id: str, title: s
                 shutil.copy2(source_path, target)
 
 
-def overlay_skill(skill_root: Path, domain_root: Path, skill_name: str) -> None:
-    overlay = domain_root / "overlays" / skill_name
-    if not overlay.is_dir():
-        return
-    for source in overlay.rglob("*"):
-        if not source.is_file():
-            continue
-        target = skill_root / source.relative_to(overlay)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-
-
 def build_plugin(plugin: str, output: Path | None = None) -> Path:
     config, domain_root = load_plugin(plugin)
     domain = config["domain"]
@@ -234,7 +222,9 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
                     render_template(routing_overlay.read_text(encoding="utf-8"), domain_id, title),
                     encoding="utf-8",
                 )
-        overlay_skill(destination, domain_root, slug)
+        overlay = domain_root / "overlays" / slug
+        if overlay.is_dir():
+            copy_rendered_tree(overlay, destination, domain_id, title)
 
     agents_out = output / "com.github.copilot" / "agents"
     rules_out = output / "com.github.copilot" / "rules"

@@ -10,6 +10,8 @@ The shared [stage protocol](../../shared/skills/staged-review-workflow/reference
 
 Uninstall or disable `frontend-skill.frontend-review-dispatcher`, install the new `agent-skills.review-dispatcher` VSIX, rebuild and reinstall the domain plugin, then reload VS Code. Update custom agents and prompts from `frontend-skill.frontend-review-dispatcher/{environment,runStage}` to `agent-skills.review-dispatcher/{environment,runStage}`. The old tool IDs are not aliases. Run the live smoke check below in the intended host before relying on review dispatch.
 
+Both domain plugins require Dispatcher 0.2.0 or newer. Rebuild the VSIX before installing if it predates this version: an existing file with the same name may still expect the old frontend-only plan schema.
+
 Requires Node.js 22 or newer for development and VS Code 1.109 or newer with a Local `runSubagent` schema supporting `agentName` and `model`.
 
 ```sh

@@ -4,6 +4,8 @@ Coordinator only: read after freezing the changed paths/hunks. Workers receive o
 
 Apply the [contract's selection rules](review-contract.md#selection-and-coverage): baseline once, specialists only for a specific changed-hunk risk and no generic substitute for missing criteria. An extension or installed dependency alone is insufficient. All selected checklists remain subordinate to [the finding gate](finding-gate.md).
 
+Use `{{Domain}} Reviewer` for baseline and non-security specialist seats. Use `{{Domain}} Security Reviewer` for the security specialist seats below, with distinct independent packets/angles. Use `{{Domain}} Review Validator` only for semantic validation.
+
 | Diff evidence / question | Skill | Review emphasis |
 |---|---|---|
 | Type contract, assertion, unsafe narrowing, async error boundary | `typescript-code-reviewer` | Reachable type/runtime failure |
