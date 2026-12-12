@@ -50,7 +50,22 @@ export class Capacity {
   private active = 0;
   private readonly listeners = new Set<() => void>();
   unsafe = false;
-  constructor(readonly limit: number) {}
+  private lastLaunchAt = -Infinity;
+  constructor(public limit: number, private readonly now = () => performance.now()) {}
+  async launch(invoke: () => Handle, intervalMs: number, signal: AbortSignal, wait: (ms: number, signal: AbortSignal) => Promise<void>): Promise<Handle> {
+    while (true) {
+      if (signal.aborted) throw new Error('Stage cancelled before launch');
+      if (this.unsafe) throw new Error('An earlier invocation has an unknown outcome; reload after resolving it');
+      const now = this.now();
+      const remaining = intervalMs - (now - this.lastLaunchAt);
+      if (remaining <= 0) {
+        // Claim the launch and invoke synchronously so another job cannot take the same slot.
+        this.lastLaunchAt = now;
+        return invoke();
+      }
+      await wait(Math.min(Math.ceil(remaining), 2_147_483_647), signal);
+    }
+  }
   async acquire(signal: AbortSignal): Promise<() => void> {
     while (this.limit > 0 && this.active >= this.limit) {
       await new Promise<void>((resolve, reject) => {
@@ -76,6 +91,7 @@ export class Capacity {
 interface Options {
   model?: string | ((job: Job) => string | undefined);
   maxRetries: number;
+  launchIntervalMs?: number;
   cancellationGraceMs?: number;
   capacity: Capacity;
   signal: AbortSignal;
@@ -160,11 +176,10 @@ export async function runStage(prepared: PreparedJob[], invoke: Invoke, sink: Si
             options.progress?.(`${job.id}: attempt ${number}/${maxAttempts}`);
             let observed: Awaited<ReturnType<typeof observe>>;
             try {
-              observed = controller.signal.aborted
-                ? { status: 'cancelled', error: 'Stage cancelled before launch' }
-                : await observe(invoke(job, prompt), localOptions);
+              const handle = await options.capacity.launch(() => invoke(job, prompt), options.launchIntervalMs ?? 0, controller.signal, wait);
+              observed = await observe(handle, localOptions);
             }
-            catch (failure) { observed = { status: 'error', error: failure instanceof Error ? failure.message : String(failure) }; }
+            catch (failure) { observed = { status: controller.signal.aborted ? 'cancelled' : 'error', error: failure instanceof Error ? failure.message : String(failure) }; }
             attempt = { number, jobId: job.id, agentName: job.agentName, ...(model ? { model } : {}), modelSelection: model ? 'explicit' : 'agent-configured', resultKind: job.resultKind, expected: { ...job.expected }, promptSha256: job.promptSha256, status: observed.status, startedAt, endedAt: new Date().toISOString() };
             if (observed.error) attempt.error = observed.error;
             // Persist the exact tool-returned text before any parsing, including error text.

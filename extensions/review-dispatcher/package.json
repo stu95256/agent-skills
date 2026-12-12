@@ -1,105 +1,115 @@
 {
-  "name": "review-dispatcher",
-  "displayName": "Review Dispatcher",
-  "description": "Run a complete review stage through named Local subagents, with retries and file-backed results. Shared by the frontend and backend plugins.",
-  "version": "0.2.0",
-  "publisher": "agent-skills",
-  "repository": { "type": "git", "url": "https://github.com/stu95256/agent-skills.git", "directory": "extensions/review-dispatcher" },
-  "license": "MIT",
-  "engines": {
-    "vscode": "^1.109.0"
-  },
-  "categories": [
-    "AI",
-    "Other"
-  ],
-  "extensionKind": [
-    "workspace"
-  ],
-  "main": "./dist/extension.js",
-  "activationEvents": [
-    "onLanguageModelTool:reviewDispatcher_runStage",
-    "onLanguageModelTool:reviewDispatcher_environment"
-  ],
-  "capabilities": {
-    "untrustedWorkspaces": {
-      "supported": false
-    }
-  },
-  "scripts": {
-    "build": "tsc",
-    "test": "npm run build && node --test dist/test/*.test.js",
-    "vscode:prepublish": "npm run build",
-    "package": "vsce package --no-dependencies --allow-missing-repository --out review-dispatcher.vsix"
-  },
-  "contributes": {
-    "commands": [
-      {
-        "command": "reviewDispatcher.diagnostics",
-        "title": "Review Dispatcher: Show Diagnostics"
-      }
-    ],
-    "configuration": {
-      "title": "Review Dispatcher",
-      "properties": {
-        "reviewDispatcher.maxConcurrency": {
-          "type": "integer",
-          "default": 0,
-          "minimum": 0,
-          "description": "0 launches all ready jobs. A positive value caps active attempts across stages in this extension host."
-        },
-        "reviewDispatcher.maxRetries": {
-          "type": "integer",
-          "default": 20,
-          "minimum": 0,
-          "description": "Maximum retries per job after the first attempt. Default 20 means up to 21 total attempts."
-        },
-        "reviewDispatcher.model": {
-          "type": "string",
-          "default": "",
-          "description": "Explicit validator model in the form Model Name (vendor). A stage plan can override it. Inspection reviewers always use their agent-file model configuration; this setting does not override them."
-        }
-      }
+    "name": "review-dispatcher",
+    "displayName": "評審派送器",
+    "description": "透過具名的 Local 子代理執行完整評審階段，支援重試並將結果儲存至檔案。供前端與後端擴充功能共用。",
+    "version": "0.2.1",
+    "publisher": "agent-skills",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/stu95256/agent-skills.git",
+        "directory": "extensions/review-dispatcher"
     },
-    "languageModelTools": [
-      {
-        "name": "reviewDispatcher_runStage",
-        "toolReferenceName": "runStage",
-        "displayName": "Run Review Stage",
-        "canBeReferencedInPrompt": true,
-        "modelDescription": "Execute a complete frozen staged/branch review stage from an external JSON plan. The extension launches named subagents directly and retries each failed job up to the configured maxRetries (default 20), with no per-attempt timeout. Each job retries independently after 60 seconds when its latest failure message contains Rate limit exceeded (case-insensitive), otherwise after 3 seconds. It persists every result and returns only the final manifest path and counts after all jobs settle. Read the manifest and its referenced task files in bounded chunks. Requires VS Code Local. Inspection workers use their agent-file model configuration; only validator jobs require an explicit plan/settings model. Never launch the same stage twice to poll it.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "planPath": {
-              "type": "string",
-              "description": "Absolute path to the stage plan outside the reviewed checkout and Git directories."
+    "license": "MIT",
+    "engines": {
+        "vscode": "^1.109.0"
+    },
+    "categories": [
+        "AI",
+        "Other"
+    ],
+    "extensionKind": [
+        "workspace"
+    ],
+    "main": "./dist/extension.js",
+    "activationEvents": [
+        "onLanguageModelTool:reviewDispatcher_runStage",
+        "onLanguageModelTool:reviewDispatcher_environment"
+    ],
+    "capabilities": {
+        "untrustedWorkspaces": {
+            "supported": false
+        }
+    },
+    "scripts": {
+        "build": "tsc",
+        "test": "npm run build && node --test dist/test/*.test.js",
+        "vscode:prepublish": "npm run build",
+        "package": "vsce package --no-dependencies --allow-missing-repository --out review-dispatcher.vsix"
+    },
+    "contributes": {
+        "commands": [
+            {
+                "command": "reviewDispatcher.diagnostics",
+                "title": "評審派送器：顯示診斷資訊"
             }
-          },
-          "required": [
-            "planPath"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "reviewDispatcher_environment",
-        "toolReferenceName": "environment",
-        "displayName": "Inspect Review Dispatcher",
-        "canBeReferencedInPrompt": true,
-        "modelDescription": "Check Local runSubagent availability, input schema, dispatcher settings, and available model names without starting workers. Use before preparing a review stage. Inspection workers use agent-file model preferences. The Chat picker and resolved worker models are not available through this API; select only the user's intended validator model.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      }
-    ]
-  },
-  "devDependencies": {
-    "@types/node": "^22.20.7",
-    "@types/vscode": "^1.109.0",
-    "@vscode/vsce": "^4.1.1",
-    "typescript": "^7.0.2"
-  }
+        ],
+        "configuration": {
+            "title": "Review Dispatcher",
+            "properties": {
+                "reviewDispatcher.maxConcurrency": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "description": "設為 0 會啟動所有已就緒的工作；設為正數則限制此擴充功能主機中各階段同時進行的嘗試數。"
+                },
+                "reviewDispatcher.maxRetries": {
+                    "type": "integer",
+                    "default": 20,
+                    "minimum": 0,
+                    "description": "每項工作首次嘗試失敗後的最多重試次數。預設為 20，代表總嘗試次數最多為 21 次。"
+                },
+                "reviewDispatcher.launchIntervalSeconds": {
+                    "type": "number",
+                    "default": 0,
+                    "minimum": 0,
+                    "description": "啟動任兩個子代理（包含重試）之間的最短間隔秒數。設為 0 表示不延遲啟動。"
+                },
+                "reviewDispatcher.model": {
+                    "type": "string",
+                    "default": "",
+                    "description": "指定驗證器模型，格式為「模型名稱（供應商）」。階段計畫可覆寫此設定。檢查型評審一律使用其代理設定檔中的模型；此設定不會覆寫該模型。"
+                }
+            }
+        },
+        "languageModelTools": [
+            {
+                "name": "reviewDispatcher_runStage",
+                "toolReferenceName": "runStage",
+                "displayName": "Run Review Stage",
+                "canBeReferencedInPrompt": true,
+                "modelDescription": "根據外部 JSON 計畫執行完整且已凍結的分階段／分支評審。此擴充功能會直接啟動具名子代理，並依 maxRetries 設定重試失敗的工作（預設 20 次）；每次嘗試沒有逾時限制。若工作最近一次的失敗訊息包含 Rate limit exceeded（不區分大小寫），該工作會獨立等待 60 秒後重試，否則等待 3 秒。所有工作完成後會保存每項結果，並僅回傳最終清單檔路徑與數量。請分段讀取清單檔及其引用的任務檔。此工具需要 VS Code Local。檢查工作者使用其代理設定檔中的模型；只有驗證器工作需要在計畫或設定中明確指定模型。請勿為了輪詢而重複啟動同一評審階段。",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "planPath": {
+                            "type": "string",
+                            "description": "階段計畫的絕對路徑；計畫必須位於受評審的工作目錄與 Git 目錄之外。"
+                        }
+                    },
+                    "required": [
+                        "planPath"
+                    ],
+                    "additionalProperties": false
+                }
+            },
+            {
+                "name": "reviewDispatcher_environment",
+                "toolReferenceName": "environment",
+                "displayName": "Inspect Review Dispatcher",
+                "canBeReferencedInPrompt": true,
+                "modelDescription": "檢查 Local 的 runSubagent 是否可用、輸入結構、派送器設定及可用模型名稱，但不會啟動工作者。準備評審階段前請先使用此工具。檢查工作者會依代理設定檔中的模型偏好執行。此 API 無法取得聊天模型選擇器及實際解析出的工作者模型；請只選擇使用者指定的驗證器模型。",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": false
+                }
+            }
+        ]
+    },
+    "devDependencies": {
+        "@types/node": "^22.20.7",
+        "@types/vscode": "^1.109.0",
+        "@vscode/vsce": "^4.1.1",
+        "typescript": "^7.0.2"
+    }
 }

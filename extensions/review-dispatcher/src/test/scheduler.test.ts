@@ -338,3 +338,31 @@ test('plan rejects duplicate seats, inherited coordinators, wrong snapshots and 
   assert.throws(() => parsePlan(JSON.stringify({ ...plan, snapshotId: 'other' })), /snapshot/);
   assert.throws(() => parsePlan(JSON.stringify({ ...plan, jobs: [{ ...job('seat'), agentName: 'Frontend Review Validator' }] })), /mismatch/);
 });
+
+test('launch interval spaces actual invocations even when journal writes finish out of order', async () => {
+  let now = 0;
+  const slowJournal = deferred<void>();
+  const first = prepare('a');
+  const start = first.journal.start.bind(first.journal);
+  first.journal.start = async number => {
+    await slowJournal.promise;
+    now += 1900;
+    await start(number);
+  };
+  const launches: [string, number][] = [];
+  const invoke: Invoke = item => {
+    launches.push([item.id, now]);
+    return handle(Promise.resolve(response(item)));
+  };
+  const o = {
+    ...options(), capacity: new Capacity(0, () => now), launchIntervalMs: 2000,
+    wait: async (ms: number) => { now += ms; },
+  };
+  const sink = new MemorySink();
+  const slowStage = runStage([first], invoke, sink, o);
+  const ready = await runStage([prepare('b')], invoke, sink, o);
+  slowJournal.resolve();
+  const slow = await slowStage;
+  assert.deepEqual([ready[0]?.status, slow[0]?.status], ['returned', 'returned']);
+  assert.deepEqual(launches, [['b', 0], ['a', 2000]]);
+});

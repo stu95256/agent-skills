@@ -23,7 +23,7 @@ async function environment(): Promise<unknown> {
     vscodeVersion: vscode.version, extensionHost: vscode.env.remoteName ?? 'local',
     runSubagent: tool ? { name: tool.name, inputSchema: tool.inputSchema } : null,
     workerNamePattern: WORKER_NAME_PATTERN.source,
-    settings: { maxConcurrency: settings().get('maxConcurrency', 0), maxRetries: settings().get('maxRetries', DEFAULT_MAX_RETRIES), model: settings().get('model', '') },
+    settings: { maxConcurrency: settings().get('maxConcurrency', 0), maxRetries: settings().get('maxRetries', DEFAULT_MAX_RETRIES), launchIntervalSeconds: settings().get('launchIntervalSeconds', 0), model: settings().get('model', '') },
     models: models.map(model => ({ id: model.id, name: model.name, vendor: model.vendor, subagentModel: `${model.name} (${model.vendor})` })),
     note: 'No worker was invoked. Verify named-worker discovery and reviewer model preferences in Chat Diagnostics. Inspection workers use their agent-file model configuration; only validator jobs require an explicit plan/settings model. The public tool API does not expose the Chat picker selection or the resolved worker model.',
   };
@@ -32,7 +32,7 @@ async function environment(): Promise<unknown> {
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel('Review Dispatcher');
   context.subscriptions.push(output);
-  let capacity = new Capacity(settings().get<number>('maxConcurrency', 0));
+  const capacity = new Capacity(settings().get<number>('maxConcurrency', 0));
   let activeStages = 0;
 
   context.subscriptions.push(vscode.commands.registerCommand(`${PREFIX}.diagnostics`, async () => {
@@ -84,11 +84,13 @@ export function activate(context: vscode.ExtensionContext): void {
       }));
       const limit = settings().get<number>('maxConcurrency', 0);
       const maxRetries = settings().get<number>('maxRetries', DEFAULT_MAX_RETRIES);
+      const launchIntervalSeconds = settings().get<number>('launchIntervalSeconds', 0);
+      if (!Number.isFinite(launchIntervalSeconds * 1000) || launchIntervalSeconds < 0) throw new Error('Invalid launchIntervalSeconds setting');
       if (!Number.isInteger(limit) || limit < 0 || !Number.isSafeInteger(maxRetries) || maxRetries < 0 || maxRetries >= Number.MAX_SAFE_INTEGER) throw new Error('Invalid dispatcher concurrency or retry settings');
-      if (activeStages === 0 && capacity.limit !== limit && !capacity.unsafe) capacity = new Capacity(limit);
+      if (activeStages === 0 && !capacity.unsafe) capacity.limit = limit;
       if (capacity.unsafe) throw new Error('A previous invocation did not settle. Resolve it before dispatching more work.');
       const stage = await StageStore.create(evidence, plan, original, {
-        toolName: tool.name, model, modelPolicy: 'agent-configured-reviewers-explicit-validators', maxConcurrency: capacity.limit, maxRetries, vscodeVersion: vscode.version,
+        toolName: tool.name, model, modelPolicy: 'agent-configured-reviewers-explicit-validators', maxConcurrency: capacity.limit, maxRetries, launchIntervalSeconds, vscodeVersion: vscode.version,
       });
       const prepared: PreparedJob[] = [];
       const controller = new AbortController();
@@ -118,7 +120,7 @@ export function activate(context: vscode.ExtensionContext): void {
           }).finally(() => source.dispose());
           return { result, cancel: () => source.cancel() };
         }, evidence, {
-          signal: controller.signal, capacity, maxRetries, model: jobModel,
+          signal: controller.signal, capacity, maxRetries, launchIntervalMs: launchIntervalSeconds * 1000, model: jobModel,
           progress: message => output.appendLine(`[${plan.runId}/${plan.stageId}] ${message}`),
         });
         const interrupted = results.some(result => result.status === 'unknown' || result.status === 'cancelled');
