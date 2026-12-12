@@ -1,0 +1,6 @@
+{
+  "name": "backend-skill",
+  "version": "0.1.0",
+  "description": "Backend skills, VS Code custom agents and instructions for staged/branch review workflows.",
+  "type": "Agent Plugin"
+}

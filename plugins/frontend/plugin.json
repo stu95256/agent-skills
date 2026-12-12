@@ -1,0 +1,6 @@
+{
+  "name": "frontend-skill",
+  "version": "0.2.0",
+  "description": "Frontend skills, VS Code custom agents and instructions for implementation and staged/branch review workflows.",
+  "type": "Agent Plugin"
+}
