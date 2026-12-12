@@ -30,7 +30,7 @@
     "minVersion": "0.2.0"
   },
   "expected": {
-    "skills": 4,
+    "skills": 10,
     "agents": 4,
     "instructions": 1,
     "workflows": [

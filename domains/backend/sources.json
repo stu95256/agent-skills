@@ -1,1 +1,50 @@
-{}
+{
+  "spring-boot": {
+    "source": "project-curated",
+    "commit": "local-2026-12-12",
+    "path": "skills/spring-boot",
+    "license": "project-curated",
+    "purpose": "Spring Boot and Framework application development and review",
+    "local_adaptations": "Project-authored guidance grounded in linked official documentation; no upstream skill copied."
+  },
+  "spring-modulith-architecture": {
+    "source": "https://github.com/jabrena/plinth",
+    "commit": "f62baf1c56dde5afa63927cba5d03e067b5c53a6",
+    "path": "skills/305-frameworks-spring-boot-modulith",
+    "license": "Apache-2.0",
+    "purpose": "Modulith, jMolecules and ArchUnit architecture",
+    "local_adaptations": "Adapted module modeling, named interfaces and module tests; added registry failure checks. Kept jMolecules and ArchUnit guidance. Omitted fixed Maven/version prerequisites and unrelated examples."
+  },
+  "flamingock": {
+    "source": "project-curated",
+    "commit": "local-2026-12-12",
+    "path": "skills/flamingock",
+    "license": "project-curated",
+    "purpose": "Flamingock migration setup and changes",
+    "local_adaptations": "Project-authored guidance grounded in linked official documentation; no upstream skill copied."
+  },
+  "grpc-java": {
+    "source": "https://github.com/github/awesome-copilot",
+    "commit": "661f6a79af554bc8dde726805b757a35b3a6224a",
+    "path": "skills/protobuf-grpc-api-review",
+    "license": "MIT",
+    "purpose": "Java gRPC and Protocol Buffers",
+    "local_adaptations": "Adapted the contract-review entrypoint for Java and Spring; retained and refined the two upstream references. Preserves the enclosing review workflow and Java runtime guidance."
+  },
+  "mapstruct": {
+    "source": "project-curated",
+    "commit": "local-2026-12-12",
+    "path": "skills/mapstruct",
+    "license": "project-curated",
+    "purpose": "MapStruct mapper generation and updates",
+    "local_adaptations": "Project-authored guidance grounded in linked official documentation; no upstream skill copied."
+  },
+  "spring-data-mongodb": {
+    "source": "project-curated",
+    "commit": "local-2026-12-12",
+    "path": "skills/spring-data-mongodb",
+    "license": "project-curated",
+    "purpose": "Spring Data MongoDB persistence and transactions",
+    "local_adaptations": "Project-authored guidance grounded in linked official documentation; no upstream skill copied."
+  }
+}
