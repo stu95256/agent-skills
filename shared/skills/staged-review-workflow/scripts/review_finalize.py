@@ -143,6 +143,17 @@ def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(plan.get("limits", []), list) or any(not isinstance(x, str) or not x for x in plan.get("limits", [])):
         raise EvidenceError("limits must be a string array")
     snapshot = verify_snapshot(store, plan["snapshot"])
+    changed_paths = {file["path"] for file in snapshot["files"]}
+    required_gaps = plan.get("required_gaps", [])
+    if not isinstance(required_gaps, list) or any(
+        not isinstance(gap, dict)
+        or not isinstance(gap.get("path"), str)
+        or gap["path"] not in changed_paths
+        or not isinstance(gap.get("reason"), str)
+        or not gap["reason"].strip()
+        for gap in required_gaps
+    ):
+        raise EvidenceError("required_gaps must list captured changed paths with nonempty reasons")
     stage_refs = plan.get("stage_manifests")
     if not isinstance(stage_refs, list) or not stage_refs:
         raise EvidenceError("returned primary stage manifest is required")
@@ -194,12 +205,12 @@ def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     # File-level baseline cells cover all hunks in their file. Specialists may
     # use finer cells, but cannot silently remove a changed file from baseline.
     baseline_paths = {c.get("path") for c in cells.values() if c["skill_used"] == "code-review-and-quality"}
-    if baseline_paths != {f["path"] for f in snapshot["files"]}:
+    if baseline_paths != changed_paths:
         raise EvidenceError("baseline cells must cover exactly the changed paths")
     if snapshot["files"] and not cells:
         raise EvidenceError("missing required coverage cells")
     for cell in cells.values():
-        if not isinstance(cell.get("path"), str) or cell["path"] not in {f["path"] for f in snapshot["files"]}:
+        if not isinstance(cell.get("path"), str) or cell["path"] not in changed_paths:
             raise EvidenceError("required cell path is outside captured changes")
         file = next(f for f in snapshot["files"] if f["path"] == cell["path"])
         required_source = {snapshot["patch"]["id"]}
@@ -270,7 +281,7 @@ def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
         raise EvidenceError("explicit candidates array required")
     candidate_ids = string_ids([c.get("candidate_id") for c in candidates], "candidate IDs")
     bundles = []
-    errors = []
+    errors = [f"必要審查未完成：{gap['path']} — {gap['reason']}" for gap in required_gaps]
     mapped: set[tuple[str, str]] = set()
     for candidate in candidates:
         cid = candidate["candidate_id"]
@@ -316,6 +327,9 @@ def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     if not ready["preflight"]["mechanically_complete"]:
         errors.append("primary results fail mechanical completeness/quorum")
     cells = ready["cells"]
+    for cell_id in ready["preflight"]["coverage_gaps"]:
+        cell = cells[cell_id]
+        errors.append(f"必要審查席位不足：{cell['path']} — {cell['skill_used']}（{cell_id}）")
     required = {"coverage": set(cells), "claims": set(ready["candidate_ids"])}
     checked: dict[str, set[str]] = {"coverage": set(), "claims": set()}
     bundles = {b["candidate_id"]: b for b in ready["bundles"]}

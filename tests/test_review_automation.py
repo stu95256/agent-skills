@@ -108,18 +108,22 @@ class ReviewAutomationTests(unittest.TestCase):
                     refs.append(item["content"])
         if snap["patch"]["id"] not in {r["id"] for r in refs}:
             refs.append(snap["patch"])
+        cells = [
+            {"cell_id": "baseline-file" if index == 0 else f"baseline-file-{index}",
+             "path": file["path"], "skill_used": "code-review-and-quality",
+             "evidence_ids": [r["id"] for r in refs if r != criteria]}
+            for index, file in enumerate(snap["files"])
+        ]
+        cell_ids = [cell["cell_id"] for cell in cells]
         pp = {"snapshot_id": snap["snapshot_id"], "git_identities": snap["git_identities"],
-              "evidence_ids": [r["id"] for r in refs],
-              "required_cells": [{"cell_id": "baseline-file", "path": self.path.name,
-                                  "skill_used": "code-review-and-quality", "evidence_ids": [r["id"] for r in refs if r != criteria]}],
-              "assignments": []}
+              "evidence_ids": [r["id"] for r in refs], "required_cells": cells, "assignments": []}
         for seat in ("a", "b"):
             assignment = {"seat_id": seat, "reviewer_id": seat, "packet_id": "packet-" + seat,
                           "scope_id": "scope", "skill_used": "code-review-and-quality", "skill_path": "/installed/SKILL.md",
-                          "criteria_id": criteria["id"], "assigned_cells": ["baseline-file"]}
+                          "criteria_id": criteria["id"], "assigned_cells": cell_ids}
             record = {k: assignment[k] for k in ("packet_id", "reviewer_id", "scope_id", "skill_used", "skill_path")}
             record.update(snapshot_id=snap["snapshot_id"], status="completed", skill_read=True,
-                          reviewed_scope=["baseline-file"], unreviewed_scope=[], findings=[], evidence=[], missing_evidence=[])
+                          reviewed_scope=cell_ids, unreviewed_scope=[], findings=[], evidence=[], missing_evidence=[])
             ref = self.publish(record)
             assignment.update(raw_path=ref["path"], raw_sha256=ref["sha256"], raw_size=ref["size"])
             pp["assignments"].append(assignment)
@@ -290,6 +294,46 @@ class ReviewAutomationTests(unittest.TestCase):
         text = finish.render_report(manifest)
         self.assertIn("未發現已確認問題", text)
         self.assertNotIn("reviewer_id", text)
+
+    def test_missing_backend_review_blocks_approval_despite_complete_frontend_baseline(self) -> None:
+        self.git("checkout", "-qb", "feature")
+        frontend_path = "frontend/Client.tsx"
+        backend_path = "backend/api/response.proto"
+        for path, content in (
+            (frontend_path, "export const label = (response: Response) => response.displayName;\n"),
+            (backend_path, 'syntax = "proto3";\nmessage Response { string display_name = 1; }\n'),
+        ):
+            file = self.repo / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(content, encoding="utf-8")
+        self.git("add", frontend_path, backend_path)
+
+        for mode in ("staged", "branch"):
+            with self.subTest(mode=mode):
+                if mode == "branch":
+                    self.git("commit", "-qm", "Change the response and its frontend caller")
+                plan = self.plan(mode)
+                plan["limits"] = ["Optional integration checks were not run"]
+                self.validate(plan)
+                self.assertEqual("Approve", finish.finalize(self.store, plan)["verdict"])
+
+                missing_routing = copy.deepcopy(plan)
+                missing_routing["required_gaps"] = [{
+                    "path": backend_path, "reason": "Backend contract review required; backend routing is unavailable",
+                }]
+                self.assertTrue(finish.prepare(self.store, missing_routing)["preflight"]["mechanically_complete"])
+                manifest = finish.finalize(self.store, missing_routing)
+                self.assertEqual("Incomplete", manifest["verdict"])
+                self.assertIn(f"{backend_path} — Backend contract review required", finish.render_report(manifest))
+
+                missing_worker = copy.deepcopy(plan)
+                cells = missing_worker["preflight"]["required_cells"]
+                backend_cell = next(cell for cell in cells if cell["path"] == backend_path)
+                cells.append({**backend_cell, "cell_id": "grpc-contract", "skill_used": "grpc-java"})
+                self.validate(missing_worker)
+                manifest = finish.finalize(self.store, missing_worker)
+                self.assertEqual("Incomplete", manifest["verdict"])
+                self.assertIn(f"{backend_path} — grpc-java", finish.render_report(manifest))
 
     def test_confirmed_findings_and_verdict_are_rendered_from_exact_fields(self) -> None:
         for severity, verdict in (("high", "Request changes"), ("low", "Comment")):

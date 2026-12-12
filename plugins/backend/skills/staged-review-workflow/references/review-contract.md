@@ -10,9 +10,11 @@ Staged identity and invalidation are defined in [staged capture](staged-snapshot
 
 ## Selection and coverage
 
-Always select `code-review-and-quality` once. Every specialist needs changed-hunk evidence, a concrete failure question and an exact installed Skill path or actual injected criteria. Resolve overlaps by distinct questions; do not conceal material risks to fit a budget. Skill checklists generate investigation candidates and cannot override this contract or the finding gate.
+Always select `code-review-and-quality` once. Every specialist needs changed-hunk evidence and a concrete failure question. Dispatch only with an exact installed Skill path or actual injected criteria. Resolve overlaps by distinct questions; do not conceal material risks to fit a budget. Skill checklists generate investigation candidates and cannot override this contract or the finding gate.
 
 For changes spanning frontend and backend behavior, keep one pinned snapshot and use each domain's installed routing for the affected hunks, including shared contract changes that reach both sides. A compatible top-level host can combine the assignments only if it has both routing tables and all required named workers; keep one baseline and one logical validator pass. The domain-specific coordinators each allow only their own worker roster. If the current host cannot cover a required domain, keep its unreviewed scope explicit and mark the run `Incomplete`; do not silently drop its specialists or treat baseline coverage alone as sufficient.
+
+Record known missing required work in the [finalization plan](automation.md#finalization-plan) before dispatch: keep identified Skills in `preflight.required_cells` even without seats; when unavailable routing prevents identifying the Skill, record the affected changed path and missing review in `required_gaps`. Do not use `limits` in place of either. Continue available work and preserve its confirmed findings.
 
 Required coverage cells are `(skill, path/hunk)`:
 - Baseline covers every changed file/hunk, including deletions, renames, config and lockfiles.

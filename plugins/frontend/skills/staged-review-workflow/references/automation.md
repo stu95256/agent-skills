@@ -55,11 +55,14 @@ Save UTF-8 JSON in the external store. Shape below uses descriptive placeholders
   }],
   "validations": [],
   "auxiliary": [{"status": "skipped", "reason": "No identifiable Azure inputs"}],
-  "limits": ["<actual material evidence limits>"]
+  "required_gaps": [],
+  "limits": ["<non-blocking limitations>"]
 }
 ```
 
 Branch uses exactly its captured `source_sha`, `target_sha`, `merge_base_sha` map. Include at least two valid independent seats per cell; the shortened example has only one. Every changed path must have baseline cells covering all its hunks, even deleted/renamed/config/binary paths. Specialists retain their full risk coverage. Each cell's evidence includes snapshot patch and available complete before/after blobs. Each assignment's frozen `criteria_id` must be in `evidence`. Artifact paths are absolute and inside the external store.
+
+Freeze required scope before dispatch, independently of worker availability. For example, if a changed API contract needs backend specialist review but the worker or criteria are unavailable, keep that Skill/path in `preflight.required_cells` with its frozen source evidence, even if no assignment references it. Do not create placeholder jobs or remove the cell during aggregation. If backend routing itself is unavailable and the required Skill cannot be identified, record an entry in `required_gaps`: `{"path": "api/schema.proto", "reason": "Backend contract review required; backend routing is unavailable"}`. Use an actual changed path and explain the missing domain/risk and blocker. Each unresolved entry forces `Incomplete`; remove it only after the missing scope is represented by real coverage cells. Omit the field or use `[]` when there are no such gaps. `limits` stays informational and cannot represent a required review gap.
 
 Supply every returned stage manifest, including failures, in submission order. The program reads each frozen submitted plan, verifies prompt hashes, inventories every planned job and checks selected attempts against expected identities/raw/normalized artifacts. Repairs retain job IDs; latest outcomes replace the same lineage without creating seats. Include failed primary jobs as ineligible assignments, even if they lack raw paths; never omit a submitted job. Append validation-stage manifests after the validation barrier. A successful sibling cannot hide an omitted/failed child.
 

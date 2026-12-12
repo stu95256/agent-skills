@@ -16,7 +16,7 @@ Read the [shared contract](references/review-contract.md) and [runtime](referenc
 
 1. Run `review_snapshot.py staged` using [the automation contract](references/automation.md) and [staged snapshot capture](references/staged-snapshot.md). The program freezes HEAD/unborn identity, index and patch, checks consistency and captures changed blobs. Empty staged contribution has nothing to review.
 2. Select the [baseline Skill](../code-review-and-quality/SKILL.md) and evidenced specialists using [Skill routing](references/skill-routing.md). Capture shared context once from pinned base/index blobs, excluding unstaged/untracked content.
-3. Freeze complete seat packets using [the reviewer prompt](templates/subagent-prompt.md). Plan two independent completed seats per required Skill/file/hunk cell.
+3. Record all [required coverage and known gaps](references/automation.md#finalization-plan) before dispatch. Freeze [seat packets](templates/subagent-prompt.md), with two independent seats per required cell. Keep required cells even when no seats can be dispatched.
 
 ## Review and finalize
 
