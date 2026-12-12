@@ -60,9 +60,9 @@ After primary aggregation, run `review_finalize.py prepare` and submit one valid
 
 ## Read the result
 
-The tool returns `runId`, `stageId`, `state`, a `manifest` descriptor (`path`, `id`, `sha256`, `size`) and a read instruction. Retrieve/verify the manifest first, then each per-job result and its raw/normalized artifacts in bounded chunks. For large manifests, read slices of `jobs`.
+The tool returns `runId`, `stageId`, stage `state` (`settled` or `interrupted`), a `manifest` descriptor (`path`, `id`, `sha256`, `size`) and a read instruction. Retrieve/verify the manifest first, then each per-job result and its raw/normalized artifacts in bounded chunks. For large manifests, read slices of `jobs`.
 
-The manifest records every job, including failed/cancelled/unknown jobs, counts and the frozen plan reference. A `returned` response still requires the contract's evidence, coverage and validator gates before approval. Never exclude final failures from quorum, reporting or validator inputs.
+The manifest records every job and its status (`returned`, `failed`, `cancelled` or `unknown`), counts and the frozen plan reference. A `settled` stage can contain failed jobs. A `returned` job has a recorded result, but neither status implies review approval: the contract's evidence, coverage and validator gates still apply. Never exclude final failures from quorum, reporting or validator inputs.
 
 Use returned artifact paths and SHA-256/byte-length descriptors rather than reconstructing internal file locations. Normalized objects contain `record`, `transformations`, `raw_ref`. Keep returned artifacts unchanged and accessible through reporting/validation.
 
