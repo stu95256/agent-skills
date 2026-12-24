@@ -1,4 +1,6 @@
-# 離線技能文件清單
+# 前端技能維護指南
+
+## 離線技能文件清單
 
 2026-12-24 下載。路徑以 domains/frontend/skills/<技能>/offline/ 為準。每次封裝前及目標套件升版時，在可連網環境核對來源、版本與授權，審閱差異後更新快照。離線執行時只讀本機資料。
 
@@ -9,6 +11,16 @@
 | react-doctor | [playbook.md](https://www.react.doctor/prompts/react-doctor-agent.md) | 明確要求才讀。個別規則頁未收錄，掃描需預裝 CLI |
 | react-router | [8.5.5 套件](https://registry.npmjs.org/react-router/-/react-router-8.5.5.tgz) 的 docs 和 LICENSE.md | 優先使用專案套件文件，其他版本需從相符套件補齊 |
 | ag-dev | [AG Grid 37](https://www.ag-grid.com/llms.txt) | 僅收錄 React 的 9 頁文件，使用前核對專案已安裝版本 |
+
+## 前端專案版本與工具限制
+
+更新上游內容時，先核對專案的鎖定檔與已安裝套件，再同步修改技能描述、範例和參考文件。
+
+| 技能 | 更新時要核對的項目 |
+| --- | --- |
+| [ant-design](domains/frontend/skills/ant-design/SKILL.md) | 專案未安裝 Ant Design CLI。查閱已安裝的公開型別與對應版本的官方文件，使用專案既有的 lint、型別檢查與測試指令。 |
+| [vitest](domains/frontend/skills/vitest/SKILL.md) | 以 3.2.x 為準。依本機型別核對 test.projects、poolOptions、test.extend 和 bench 範例，更新時一併檢查 GENERATION.md 與 references。 |
+| [internationalization-i18n](domains/frontend/skills/internationalization-i18n/SKILL.md) | i18next-cli 適用範圍為 1.43.x 至 1.67.x。1.43.0 缺少 instrument 和 localize，1.67.0 提供兩者。先查本機指令與參數，缺少自動化功能時手動修改指定字串。 |
 
 ## 上游更新後的處理順序
 

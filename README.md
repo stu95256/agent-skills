@@ -56,7 +56,7 @@ The shared tool ID is `agent-skills.review-dispatcher/{environment,runStage}`. I
 
 ## Sources and manifests
 
-- [前端技能更新後的離線調整與 AG Grid 裁剪清單](./OFFLINE_SKILLS.md)
+- [前端技能維護指南（專案版本、工具限制與離線文件）](./FRONTEND_SKILL_MAINTENANCE.md)
 - Frontend upstream pins: [domains/frontend/sources.json](./domains/frontend/sources.json)
 - General update policy: [shared/docs/SKILL_SOURCE_POLICY.md](./shared/docs/SKILL_SOURCE_POLICY.md)
 - Project-curated registry: [shared/CURATED.md](./shared/CURATED.md)
