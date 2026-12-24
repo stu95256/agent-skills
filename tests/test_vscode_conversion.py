@@ -89,6 +89,8 @@ class VSCodeConversionTests(unittest.TestCase):
             cli.build_plugin("frontend", out)
             manifest = json.loads((out / "plugin.json").read_text(encoding="utf-8"))
             self.assertEqual("frontend-skill", manifest["name"])
+            self.assertEqual("https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", manifest["$schema"])
+            self.assertNotIn("type", manifest)
             skills = sorted(path.name for path in (out / "skills").iterdir())
             self.assertEqual(47, len(skills))
             self.assertTrue(all((out / "skills" / name / "SKILL.md").is_file() for name in skills))

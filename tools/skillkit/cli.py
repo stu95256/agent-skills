@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SHARED = ROOT / "shared"
 DOMAINS = ROOT / "domains"
 PLUGINS = ROOT / "plugins"
+PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 
 REMOVED_TERMS = {
     "playwright-cli",
@@ -138,10 +139,10 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
     output.mkdir(parents=True)
 
     manifest = {
+        "$schema": PLUGIN_SCHEMA,
         "name": config["name"],
         "version": config["version"],
         "description": config["description"],
-        "type": "Agent Plugin",
     }
     (output / "plugin.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
@@ -454,6 +455,10 @@ def validate_plugin(plugin: str) -> list[str]:
         errors.append("Missing plugin.json")
     else:
         manifest = read_json(manifest_path)
+        if manifest.get("$schema") != PLUGIN_SCHEMA:
+            errors.append("plugin.json must declare the Agent Plugins 1.0 schema")
+        if "type" in manifest:
+            errors.append("Agent Plugins 1.0 does not support a top-level type field")
         if manifest.get("name") != config["name"]:
             errors.append("plugin.json name differs from plugin.config.json")
 
