@@ -1,19 +1,21 @@
-## Summary
+## CLs
+-
 
-{{SUMMARY}}
+## Affected Areas
+- [ ] API
+- [ ] Config / environment variables
+- [ ] UI
+- [ ] Tests only
+- [ ] Docs only
 
-## Changes
+## Testing
+- [ ] Unit tests
+- [ ] E2E tests
+- [ ] Manual verification
+  - test report:
 
-{{CHANGES}}
+## Related Documentation
+-
 
-## SPECs
-
-{{SPECS}}
-
-## Work Items
-
-{{WORK_ITEMS}}
-
-## Validation
-
-{{VALIDATION}}
+## Screenshot
+-
