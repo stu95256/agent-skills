@@ -9,11 +9,11 @@
   },
   "ant-design": {
     "source": "https://github.com/ant-design/antd-skill",
-    "commit": "local-2026-11-13; upstream e65d2d3da9a2a129885131f5aeffe2c9037f83cb",
-    "path": "skills/ant-design; retained skills/antd",
+    "commit": "local-2026-12-24; upstream e65d2d3da9a2a129885131f5aeffe2c9037f83cb",
+    "path": "skills/ant-design",
     "license": "MIT",
-    "purpose": "Implement, debug, migrate, or review Ant Design projects with one entrypoint and an on-demand offline CLI reference.",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "purpose": "Implement, debug, migrate or review Ant Design using installed types and official component documentation.",
+    "local_adaptations": "Project has no Ant Design CLI. Use project checks."
   },
   "brainstorming": {
     "source": "https://github.com/obra/superpowers",
@@ -97,11 +97,11 @@
   },
   "internationalization-i18n": {
     "source": "adapted from https://github.com/i18next/i18next-cli; retained SecondSky references",
-    "commit": "local-2026-10-28; upstream 740a925c2a2b93e37c427bfd1a798708e68b7431; retained 88378361314f558fb719aec0af9fd898ab36f0b2",
+    "commit": "local-2026-12-24; upstream 740a925c2a2b93e37c427bfd1a798708e68b7431; retained 88378361314f558fb719aec0af9fd898ab36f0b2",
     "path": "skills/i18next-localization; retained plugins/internationalization-i18n/skills/internationalization-i18n",
     "license": "MIT",
-    "purpose": "Set up and maintain localization with i18next, react-i18next and i18next-cli. Use for hardcoded UI strings, extraction, translation validation, n…",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "purpose": "Localize UI and validate translations with i18next, react-i18next and project-pinned i18next-cli 1.43.x through 1.67.x.",
+    "local_adaptations": "Verify each command against the installed CLI help."
   },
   "openapi-typescript": {
     "source": "project-curated",
@@ -313,11 +313,11 @@
   },
   "vitest": {
     "source": "https://github.com/antfu/skills",
-    "commit": "local-2026-10-28; upstream 8886fe2d385d3644cbb47e46ae9cb1cf09307d3b",
+    "commit": "local-2026-12-24; upstream 8886fe2d385d3644cbb47e46ae9cb1cf09307d3b",
     "path": "skills/vitest",
     "license": "MIT",
-    "purpose": "Vitest fast unit testing framework powered by Vite with Jest-compatible API. Use when writing tests, mocking, configuring coverage, or working wi…",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "purpose": "Write and review Vitest 3.2.x tests, fixtures, mocks, coverage and configuration.",
+    "local_adaptations": "Use the v3 guide and installed types when refreshing references."
   },
   "web-design-guidelines": {
     "source": "https://github.com/vercel-labs/agent-skills",

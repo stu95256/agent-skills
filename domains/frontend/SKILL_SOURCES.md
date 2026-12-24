@@ -1,6 +1,6 @@
 # Skill Sources and Update Policy
 
-Updated: 2026-11-02
+Updated: 2026-12-24
 
 [`sources.json`](sources.json) is the per-skill source of truth; [`SKILLS_MANIFEST.md`](SKILLS_MANIFEST.md) is generated from it. The family table below is historical context. The current update procedure is in the [shared policy](../../shared/docs/SKILL_SOURCE_POLICY.md).
 
@@ -20,7 +20,7 @@ Updated: 2026-11-02
 | Sentry skill scanner | `skill-scanner` | https://github.com/getsentry/skills | `d12f250460ffd961f549dbebf7eeb0cf4afd4c2e` | Apache-2.0 |
 | SecondSky retained form/i18n references | `internationalization-i18n`, `react-hook-form-zod` | https://github.com/secondsky/claude-skills | `88378361314f558fb719aec0af9fd898ab36f0b2` | MIT |
 | Wshobson retained frontend skills | `design-system-patterns` (including retained Tailwind v4 references), `javascript-testing-patterns`, `react-state-management`, `responsive-design`, `typescript-advanced-types` | https://github.com/wshobson/agents | `0874a27b17a22e2b7c2e2bcd725768e0803cad06` | MIT |
-| Ant Design official | `ant-design` (including the retained offline CLI workflow) | https://github.com/ant-design/antd-skill | `e65d2d3da9a2a129885131f5aeffe2c9037f83cb` | MIT |
+| Ant Design official | `ant-design` | https://github.com/ant-design/antd-skill | `e65d2d3da9a2a129885131f5aeffe2c9037f83cb` | MIT |
 | Softaworks retained frontend skills | `qa-test-planner`, `react-dev`, `react-useeffect` | https://github.com/softaworks/agent-toolkit | `3027f20f3181758385a1bb8c022d4041dfb4de84` | MIT |
 | Meta SecPriv | `secpriv-code-review` | https://github.com/facebookresearch/secpriv-skill | `70e1269a988cb401ac838164b3db9434ffa9f4ea` | MIT |
 | OpenAPI TypeScript CLI source | tool used by project-curated `openapi-typescript` | https://github.com/openapi-ts/openapi-typescript | `d46a319ae2efab30e135ba9b223a3cffd1a67eab` | MIT |
@@ -53,14 +53,15 @@ Updated: 2026-11-02
 - Retained catalog: 56 Skills, 10 custom agents, 2 instruction files.
 - Shared upstream checklists are vendored inside their owning Skill so installation is self-contained.
 - Superpowers updates preserve stateless VS Code workers and local uncommitted review support; helper scripts adopt plan ownership, range guards, and explicit interpreter invocation.
-- Vitest references cover the installed major and Node/DOM unit/integration scope; beta examples require an explicit version check.
+- Ant Design projects lack @ant-design/cli. Keep installed declarations, official docs and project scripts as the lookup and verification paths during upstream refreshes.
+- Vitest targets 3.2.x. Check examples against https://v3.vitest.dev/ and installed declarations before importing generated updates. Keep poolOptions, before/after hooks and top-level bench examples.
 - Only source, type, build, unit/integration, and supplied diagnostic evidence are routed by the catalog.
 
 ## Cross-source replacements
 
 - TDD now follows Matt Pocock's focused public-interface tests and vertical slices; preserves authorized task boundaries and green refactoring, with no destructive restart rule.
 - RHF entrypoint and lifecycle guidance now follow Supabase; Studio-only components, lint policies and dependencies are excluded. Existing SecondSky schema, array and wizard references remain.
-- i18n workflow now follows the official i18next CLI skill with project-pinned commands and local files by default. Runtime, Intl, RTL and alternative framework guidance remains from SecondSky.
+- i18next-cli targets 1.43.x through 1.67.x. Check both endpoints for command and flag availability before documenting a shared command. The i18n workflow follows the official i18next CLI skill with project-pinned commands and local files by default. Runtime, Intl, RTL and alternative framework guidance remains from SecondSky.
 - Design entrypoint now follows Impeccable's surface modes and selected document playbooks. No launcher, hooks, extra agents, specialist audit workflow or live-page dependency is imported; retained Anthropic guidance keeps its license.
 - Dedicated audit/implementation packages excluded by the user are absent; their obsolete copies are not packaged. No animation-performance package is included.
 - Existing component labels, native controls, UI states and component-library behavior remain normal frontend examples; they do not select a specialist audit.

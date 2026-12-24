@@ -52,72 +52,6 @@ describe('slow tests', { timeout: 30_000 }, () => {
 })
 ```
 
-## Suite Modifiers
-
-### Skip Suites
-
-```ts
-describe.skip('skipped suite', () => {
-  test('wont run', () => {})
-})
-
-// Conditional
-describe.skipIf(process.env.CI)('not in CI', () => {})
-describe.runIf(!process.env.CI)('only local', () => {})
-```
-
-### Focus Suites
-
-```ts
-describe.only('only this suite runs', () => {
-  test('runs', () => {})
-})
-```
-
-### Todo Suites
-
-```ts
-describe.todo('implement later')
-```
-
-### Concurrent Suites
-
-```ts
-// All tests run in parallel
-describe.concurrent('parallel tests', () => {
-  test('test 1', async ({ expect }) => {})
-  test('test 2', async ({ expect }) => {})
-})
-```
-
-### Opt Out of Concurrency
-
-`describe.sequential` was **removed in v5**. Use `{ concurrent: false }` to opt a suite out of inherited/global concurrency:
-
-```ts
-describe.concurrent('parallel', () => {
-  test('concurrent 1', async () => {})
-
-  describe('must be sequential', { concurrent: false }, () => {
-    test('step 1', async () => {})
-    test('step 2', async () => {})
-  })
-})
-```
-
-### Shuffle Tests
-
-```ts
-describe.shuffle('random order', () => {
-  test('test 1', () => {})
-  test('test 2', () => {})
-  test('test 3', () => {})
-})
-
-// Or with option
-describe('random', { shuffle: true }, () => {})
-```
-
 ## Parameterized Suites
 
 ### describe.each
@@ -180,16 +114,6 @@ describe.skip.concurrent('skipped concurrent', () => {})
 describe.only.shuffle('only and shuffled', () => {})
 ```
 
-## Key Points
+## Grouping
 
-- Top-level tests belong to an implicit file suite
-- Nested suites inherit parent's options (timeout, retry, concurrency, etc.)
-- Hooks are scoped to their suite and nested suites
-- Use `describe.concurrent` with context's `expect` for snapshots
-- Shuffle order depends on `sequence.seed` config
-- `describe.sequential` was removed in v5 — use `{ concurrent: false }`
-
-<!--
-Source references:
-- https://vitest.dev/api/describe.html
--->
+Use describe.each for data-driven suites and describe.sequential to serialize a nested suite.

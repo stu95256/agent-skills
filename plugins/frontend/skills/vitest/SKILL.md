@@ -1,28 +1,15 @@
 ---
 name: vitest
-description: Use Vitest for Jest-compatible Vite tests, mocking, coverage, filtering, and fixtures.
+description: Use Vitest 3.2.x for Jest-compatible Vite tests, mocking, coverage, filtering, and fixtures.
 metadata:
   author: Anthony Fu
-  version: "2026.10.23"
+  version: "3.2.x"
   source: Generated from https://github.com/vitest-dev/vitest, scripts located at https://github.com/antfu/skills
 ---
 
-Vitest is a next-generation testing framework powered by Vite. It provides a Jest-compatible API with native ESM, TypeScript, and JSX support out of the box. Vitest shares the same config, transformers, resolvers, and plugins with your Vite app.
+# Vitest 3.2.x
 
-**Key Features:**
-- Vite-native: Uses Vite's transformation pipeline for fast HMR-like test updates
-- Jest-compatible: Drop-in replacement for most Jest test suites
-- Smart watch mode: Only reruns affected tests based on module graph
-- Native ESM, TypeScript, JSX support without configuration
-- Multi-threaded workers for parallel test execution
-- Built-in coverage via V8 or Istanbul
-- Snapshot testing, mocking, and spy utilities
-
-> The skill is based on Vitest 5.1.0-beta.1, generated at 2026-10-23.
-
-## Version and scope gate
-
-Inspect the installed Vitest, Vite and Node versions first. These references describe Vitest 5.1 beta; verify version-specific APIs against the installed major. For Vitest 3/4, use that version's official documentation instead of applying beta configuration. This catalog covers Node, jsdom and happy-dom unit/integration tests.
+Check the lockfile, project scripts and installed Vitest, Vite and Node versions. Use the [Vitest 3 guide](https://v3.vitest.dev/guide/) and installed declarations for patch-specific behavior. Scope covers Node, jsdom and happy-dom unit and integration tests.
 
 ## Core
 
@@ -33,7 +20,7 @@ Inspect the installed Vitest, Vite and Node versions first. These references des
 | Test API | test/it function, modifiers like skip, only, concurrent | [core-test-api](references/core-test-api.md) |
 | Describe API | describe/suite for grouping tests and nested suites | [core-describe](references/core-describe.md) |
 | Expect API | Assertions with toBe, toEqual, matchers and asymmetric matchers | [core-expect](references/core-expect.md) |
-| Hooks | beforeEach, afterEach, beforeAll, afterAll, aroundEach | [core-hooks](references/core-hooks.md) |
+| Hooks | beforeEach, afterEach, beforeAll, afterAll and cleanup | [core-hooks](references/core-hooks.md) |
 
 ## Features
 
@@ -44,10 +31,9 @@ Inspect the installed Vitest, Vite and Node versions first. These references des
 | Coverage | Code coverage with V8 or Istanbul providers | [features-coverage](references/features-coverage.md) |
 | Test Context | Test fixtures, context.expect, test.extend for custom fixtures | [features-context](references/features-context.md) |
 | Concurrency | Concurrent tests, parallel execution, sharding | [features-concurrency](references/features-concurrency.md) |
-| Filtering | Filter tests by name, file patterns, tags | [features-filtering](references/features-filtering.md) |
-| Test Tags | Label tests with tags to filter runs and apply shared options | [features-test-tags](references/features-test-tags.md) |
+| Filtering | Filter tests by name, file patterns and line numbers | [features-filtering](references/features-filtering.md) |
 | Reporters | Built-in reporters, default selection, CI/output config | [features-reporters](references/features-reporters.md) |
-| Benchmarking | Write benchmarks with the bench fixture (Tinybench) | [features-benchmarking](references/features-benchmarking.md) |
+| Benchmarking | Write benchmarks with the bench export (Tinybench) | [features-benchmarking](references/features-benchmarking.md) |
 
 ## Advanced
 

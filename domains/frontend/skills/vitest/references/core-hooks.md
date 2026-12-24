@@ -79,60 +79,6 @@ beforeAll(async () => {
 }, 30_000) // 30 second timeout
 ```
 
-## Around Hooks
-
-Wrap tests with setup/teardown context:
-
-```ts
-import { aroundEach, test } from 'vitest'
-
-// Wrap each test in database transaction
-aroundEach(async (runTest) => {
-  await db.beginTransaction()
-  await runTest() // Must be called!
-  await db.rollback()
-})
-
-test('insert user', async () => {
-  await db.insert({ name: 'Alice' })
-  // Automatically rolled back after test
-})
-```
-
-### aroundAll
-
-Wrap entire suite:
-
-```ts
-import { aroundAll, test } from 'vitest'
-
-aroundAll(async (runSuite) => {
-  console.log('before all tests')
-  await runSuite() // Must be called!
-  console.log('after all tests')
-})
-```
-
-### Multiple Around Hooks
-
-Nested like onion layers:
-
-```ts
-aroundEach(async (runTest) => {
-  console.log('outer before')
-  await runTest()
-  console.log('outer after')
-})
-
-aroundEach(async (runTest) => {
-  console.log('inner before')
-  await runTest()
-  console.log('inner after')
-})
-
-// Order: outer before → inner before → test → inner after → outer after
-```
-
 ## Test Hooks
 
 Inside test body:
@@ -186,29 +132,6 @@ test.concurrent('concurrent', ({ onTestFinished }) => {
 })
 ```
 
-## Extended Test Hooks
-
-With `test.extend`, hooks are type-aware and must be called on the extended `test`:
-
-```ts
-const test = base
-  .extend('db', { scope: 'file' }, async ({}, { onCleanup }) => {
-    const db = await createDb()
-    onCleanup(() => db.close())
-    return db
-  })
-
-// Test-level hooks see fixtures
-test.beforeEach(({ db }) => db.seed())
-test.afterEach(({ db }) => db.clear())
-
-// Suite-level hooks (4.1+) can access file/worker-scoped fixtures
-test.beforeAll(({ db }) => db.createUsers())
-test.aroundAll(async (runSuite, { db }) => db.transaction(runSuite))
-```
-
-Suite-level hooks (`beforeAll`/`afterAll`/`aroundAll`) only see **file/worker-scoped** fixtures, and the **global** `beforeAll`/`afterAll` cannot access custom fixtures — use `test.beforeAll` etc.
-
 ## Hook Execution Order
 
 Default order (stack):
@@ -230,15 +153,6 @@ defineConfig({
 })
 ```
 
-## Key Points
+## Cleanup
 
-- Hooks are not called during type checking
-- Return cleanup function from `before*` to avoid `after*` duplication
-- `aroundEach`/`aroundAll` must call `runTest()`/`runSuite()`
-- `onTestFinished` always runs, even if test fails
-- Use context hooks for concurrent tests
-
-<!--
-Source references:
-- https://vitest.dev/api/hooks.html
--->
+Use beforeEach and afterEach for per-test state. For concurrent tests register cleanup through the test context's onTestFinished callback so each test releases its own resources.

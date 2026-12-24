@@ -102,7 +102,7 @@ The prior isolated Git fixture verified unborn-HEAD cached diffs, worktree/index
 The four cross-source replacements remain unchanged. Their earlier focused checks were completed on 2026-10-28:
 
 - The actual server-backed form template compiled with strict TypeScript and passed DOM checks for dirty refresh, numeric parsing, awaited submission, saved baselines, Cancel and keyed record changes. Those checks exposed and verified the explicit reset preservation overrides.
-- The fixed i18next-cli 1.80.5 fixture verified prompt output, dry-run preservation, instrumentation, extraction, lint and translation status on Node 22.
+- A historical i18next-cli 1.80.5 fixture (outside the current 1.43.x through 1.67.x target) verified prompt output, dry-run preservation, instrumentation, extraction, lint and translation status on Node 22.
 - The shadcn coverage helper's missing/complete cases passed.
 - Static scanning and source syntax checks were performed during the earlier upgrade; no new scanner result or model-quality comparison is claimed for this deletion.
 

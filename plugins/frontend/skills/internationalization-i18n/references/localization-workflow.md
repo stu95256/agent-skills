@@ -8,7 +8,7 @@ For new setups, install the runtime and correct framework binding via the projec
 
 ## Preview
 
-Use the existing script or the pinned CLI:
+The 1.43.0 CLI lacks instrument and localize. Version 1.67.0 includes both. For any installed patch, confirm both instrument and --dry-run in local help before using the preview below. Otherwise wrap the selected strings manually.
 
 ```bash
 npx --no-install i18next-cli instrument --dry-run

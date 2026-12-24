@@ -5,27 +5,6 @@ description: Concurrent tests, parallel execution, and sharding
 
 # Concurrency & Parallelism
 
-## File Parallelism
-
-By default, Vitest runs test files in parallel across workers:
-
-```ts
-defineConfig({
-  test: {
-    // Run files in parallel (default: true)
-    fileParallelism: true,
-
-    // Max concurrent workers (v4: replaces maxThreads/maxForks; minWorkers removed)
-    maxWorkers: 4,
-
-    // Pool type: 'forks' (default), 'threads', 'vmForks', 'vmThreads'
-    pool: 'forks',
-  },
-})
-```
-
-> **v4 pool rework:** `poolOptions` was removed — all pool settings are now top-level. `singleThread`/`singleFork` become `maxWorkers: 1, isolate: false`. VM `memoryLimit` is `vmMemoryLimit`. These can now be set **per project**.
-
 ## Concurrent Tests
 
 Run tests within a file in parallel:
@@ -48,27 +27,6 @@ describe.concurrent('parallel suite', () => {
 ```
 
 **Important:** Use `{ expect }` from context for concurrent tests.
-
-## Opting Out of Concurrency
-
-`test.sequential`/`describe.sequential` were **removed in v5**. Use `{ concurrent: false }`:
-
-```ts
-describe.concurrent('mostly parallel', () => {
-  test('parallel 1', async () => {})
-
-  // Opt this test out of inherited concurrency
-  test('must run alone', { concurrent: false }, async () => {})
-})
-
-// Or an entire suite
-describe('sequential suite', { concurrent: false }, () => {
-  test('first', () => {})
-  test('second', () => {})
-})
-```
-
-Set `sequence.concurrent: true` to make all tests concurrent by default.
 
 ## Max Concurrency
 
@@ -181,23 +139,6 @@ describe.shuffle('random order', () => {
 })
 ```
 
-## Pools (v4)
-
-`poolOptions` was removed; pool settings are now top-level and can be set per project:
-
-```ts
-defineConfig({
-  test: {
-    pool: 'forks',     // 'forks' (default) | 'threads' | 'vmForks' | 'vmThreads'
-    maxWorkers: 8,
-    isolate: true,     // threads/forks only; vm* pools are always isolated
-    vmMemoryLimit: '512MB',
-  },
-})
-```
-
-For per-project parallelism/isolation settings, see [advanced-projects](advanced-projects.md).
-
 ## Bail on Failure
 
 Stop after first failure:
@@ -207,17 +148,6 @@ vitest --bail 1    # Stop after 1 failure
 vitest --bail      # Stop on first failure (same as --bail 1)
 ```
 
-## Key Points
+## Worker configuration
 
-- Files run in parallel by default (`pool: 'forks'`); tests within a file run sequentially unless `.concurrent`
-- `concurrent` only speeds up tests that **await** (I/O, timers); pure sync tests still block the thread
-- Always use context's `expect` in concurrent tests
-- Use `{ concurrent: false }` (not `.sequential`) to opt out
-- `maxWorkers` (not `maxThreads`/`maxForks`); `poolOptions` removed in v4
-- Sharding splits tests across CI machines; `--merge-reports` combines blob results
-
-<!--
-Source references:
-- https://vitest.dev/guide/parallelism.html
-- https://vitest.dev/guide/improving-performance.html
--->
+Use test.poolOptions.threads.singleThread for the threads pool or test.poolOptions.forks.singleFork for forks. Use test.concurrent with the local context expect for independent cases.
