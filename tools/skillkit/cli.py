@@ -483,9 +483,14 @@ def validate_plugin(plugin: str) -> list[str]:
     for runtime_root in (output / "skills", output / "com.github.copilot"):
         for path in runtime_root.rglob("*"):
             if path.is_file() and (path.suffix.lower() in {".md", ".json", ".jsonc"} or ("scripts" in path.parts and path.suffix.lower() in {".py", ".sh", ".js", ".cjs", ".mjs"})):
-                match = FORBIDDEN_RUNTIME.search(path.read_text(encoding="utf-8", errors="replace"))
-                if match:
+                content = path.read_text(encoding="utf-8", errors="replace")
+                for match in FORBIDDEN_RUNTIME.finditer(content):
+                    # Only this skill uses the workspace directory for PR artifacts.
+                    if (path == output / "skills" / "azure-devops-create-pr" / "SKILL.md"
+                            and content.startswith(".kilo/PR/", match.start())):
+                        continue
                     errors.append(f"Forbidden runtime term {match.group()!r}: {path.relative_to(output)}")
+                    break
 
     errors.extend(validate_relative_links(output))
     errors.extend(validate_catalog(output, config, domain_root))
