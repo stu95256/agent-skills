@@ -83,7 +83,7 @@ node_modules/react-router/docs/explanation/
 node_modules/react-router/docs/upgrading/
 ```
 
-When this skill references `react-router/docs/...`, read the matching file under `node_modules/react-router/docs/`. If the installed version does not include local docs, use the repo `docs/` directory when working inside the React Router repository; in a consuming app, fall back to version-matched website docs.
+When this skill references `react-router/docs/...`, read the matching file under `node_modules/react-router/docs/`. If the installed version does not include local docs, use the repo `docs/` directory when working inside the React Router repository; in a consuming app use `offline/8.5.5/docs/` for 8.5.5. For other versions verify against local types and report missing evidence. Never fetch website docs.
 
 Most docs include a mode marker near the top:
 

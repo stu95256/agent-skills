@@ -276,7 +276,7 @@ before retrying an uncertain upload. Never embed an unconfirmed URL.
 
 ### Update and verify
 
-Read the current description. Insert `![<bullet text>](<url>)` directly under
+Read the current description. Insert `![<bullet text>](https://example.org/image.png)` using the attachment URL directly under
 each matching bullet for successful uploads. Preserve all other content.
 Skip existing embeds and resolve ambiguous matches before editing. Prefer MCP
 `repo_pull_request_write` action `update`. If unsupported, PATCH

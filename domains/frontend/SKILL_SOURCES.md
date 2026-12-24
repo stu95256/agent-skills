@@ -13,7 +13,7 @@ Updated: 2026-11-02
 | Anthropic official and retained design guidance | `frontend-design`, `skill-creator`, `web-artifacts-builder` | https://github.com/anthropics/skills | `dbd4588f9e1033efb41dad4bef2f7947c8993d44` | per-skill notice |
 | Vercel Labs | `vercel-composition-patterns`, `vercel-react-best-practices`, `vercel-react-view-transitions`, `web-design-guidelines` | https://github.com/vercel-labs/agent-skills | `1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62` | MIT |
 | React Router official | `react-router` | https://github.com/remix-run/react-router | `959182edd6fe3556cec3b52ec83178d99da29ceb` | MIT |
-| AG Grid official | `ag-dev`, `ag-update` | https://github.com/ag-grid/skills | `ef483f7f9e8cc9e5f359144d11317cd4094d5b8e` | MIT |
+| AG Grid official | `ag-dev` | https://github.com/ag-grid/skills | `ef483f7f9e8cc9e5f359144d11317cd4094d5b8e` | MIT |
 | shadcn official | `shadcn` | https://github.com/shadcn-ui/ui | `96da9cc7f1aa10580a3741664e2a77c721206c00` | MIT |
 | Vitest maintainer | `vitest` | https://github.com/antfu/skills | `8886fe2d385d3644cbb47e46ae9cb1cf09307d3b` | MIT |
 | React Doctor | `react-doctor` | https://github.com/millionco/react-doctor | `84ad0c8d0df7a3ab7d26946367fae3bc39c100d0` | Modified MIT |

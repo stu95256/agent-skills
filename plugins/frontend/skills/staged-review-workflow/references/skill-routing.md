@@ -20,7 +20,6 @@ Use `Frontend Reviewer` for baseline and non-security specialist seats. Use `Fro
 | Actual shadcn registry/components/config | `design-system-patterns` | Installed version, component API and theme contract |
 | antd components, Form/Table/Modal, tokens | `ant-design` | Installed version and component behavior |
 | Grid row identity, columns, renderers or row models | `ag-dev` | Grid API, types and rendering behavior |
-| AG Grid/Charts dependency migration | `ag-update` | Migration compatibility; review criteria only |
 | RHF/Zod subscriptions, values, defaults, reset or submission | `react-hook-form-zod` | Input/output types; empty numeric values; dirty refresh; save/Cancel baseline; record identity; awaited submission |
 | Translation keys, locale resources, interpolation or i18n config | `internationalization-i18n` | Existing framework/message format; namespaces; plural/interpolation integrity; runtime init; client/server boundary |
 | Route loader/action/navigation or routing configuration | `react-router` | Determine version and mode from pinned package/config evidence |

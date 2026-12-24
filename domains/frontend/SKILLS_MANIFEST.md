@@ -4,8 +4,7 @@ Generated for `frontend-skill`.
 
 | Skill | Source | Revision | License | Purpose |
 |---|---|---|---|---|
-| `ag-dev` | https://github.com/ag-grid/skills | `ef483f7f9e8cc9e5f359144d11317cd4094d5b8e` | MIT | Use BEFORE writing or changing any code that touches AG Grid, AG Charts or AG Studio - including adding or configuring columns, themes, styling, … |
-| `ag-update` | https://github.com/ag-grid/skills | `ef483f7f9e8cc9e5f359144d11317cd4094d5b8e` | MIT | Update AG Grid, AG Charts and AG Studio dependencies to a newer version |
+| `ag-dev` | https://github.com/ag-grid/skills | `ef483f7f9e8cc9e5f359144d11317cd4094d5b8e` | MIT | Use before planning or changing AG Grid columns, themes, styling, cell renderers, data or row models. Verify APIs against the installed version. |
 | `ant-design` | https://github.com/ant-design/antd-skill | `local-2026-11-13; upstream e65d2d3da9a2a129885131f5aeffe2c9037f83cb` | MIT | Implement, debug, migrate, or review Ant Design projects with one entrypoint and an on-demand offline CLI reference. |
 | `brainstorming` | https://github.com/obra/superpowers | `2ce8aa15d05bd57213e6f746f953aafb7ded7a8b` | MIT | You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anythi… |
 | `context-engineering` | https://github.com/addyosmani/agent-skills | `aeac41d4d005999432bb7312f7ff06383a91d59d` | MIT | Optimizes agent context setup. Use when starting a new session, when agent output quality degrades, when switching between tasks, or when you nee… |

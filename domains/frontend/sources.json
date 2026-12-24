@@ -4,16 +4,8 @@
     "commit": "ef483f7f9e8cc9e5f359144d11317cd4094d5b8e",
     "path": "skills/ag-dev",
     "license": "MIT",
-    "purpose": "Use BEFORE writing or changing any code that touches AG Grid, AG Charts or AG Studio - including adding or configuring columns, themes, styling, …",
-    "local_adaptations": "retained in domains/frontend/skills"
-  },
-  "ag-update": {
-    "source": "https://github.com/ag-grid/skills",
-    "commit": "ef483f7f9e8cc9e5f359144d11317cd4094d5b8e",
-    "path": "skills/ag-update",
-    "license": "MIT",
-    "purpose": "Update AG Grid, AG Charts and AG Studio dependencies to a newer version",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "purpose": "Use before planning or changing AG Grid columns, themes, styling, cell renderers, data or row models. Verify APIs against the installed version.",
+    "local_adaptations": "AG Grid only, nine local React pages and offline grid index. See OFFLINE_SKILLS.md"
   },
   "ant-design": {
     "source": "https://github.com/ant-design/antd-skill",
@@ -149,7 +141,7 @@
     "path": "skills/react-doctor",
     "license": "Modified MIT",
     "purpose": "Use when finishing a feature, fixing a bug, before committing React code, or when the user types `/doctor`, asks to scan, triage, or clean up Rea…",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "local_adaptations": "Installed CLI only and optional offline/playbook.md. See OFFLINE_SKILLS.md"
   },
   "react-hook-form-zod": {
     "source": "adapted from https://github.com/supabase/supabase; retained SecondSky references",
@@ -165,7 +157,7 @@
     "path": ".agents/skills/react-router",
     "license": "MIT",
     "purpose": "Build applications with React Router in Framework, Data, Declarative, and unstable RSC modes. Use when configuring routes, route modules, loaders…",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "local_adaptations": "Installed docs first, version-matched offline/8.5.5/docs fallback. See OFFLINE_SKILLS.md"
   },
   "react-useeffect": {
     "source": "https://github.com/softaworks/agent-toolkit",
@@ -325,7 +317,7 @@
     "path": "skills/web-design-guidelines",
     "license": "MIT",
     "purpose": "Audit existing UI code only when the user explicitly requests a UI, UX, accessibility, or design review.",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "local_adaptations": "Read offline/command.md on every review. See OFFLINE_SKILLS.md"
   },
   "writing-plans": {
     "source": "https://github.com/obra/superpowers",
