@@ -295,6 +295,14 @@
     "purpose": "React composition patterns that scale. Use when refactoring components with boolean prop proliferation, building flexible component libraries, or…",
     "local_adaptations": "retained in domains/frontend/skills"
   },
+  "vercel-react-best-practices": {
+    "source": "https://github.com/vercel-labs/agent-skills",
+    "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+    "path": "skills/react-best-practices",
+    "license": "MIT",
+    "purpose": "React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React/Next.js code to ensure optimal performance patterns. Triggers on tasks involving React components, Next.js pages, data fetching, bundle optimization, or performance improvements.",
+    "local_adaptations": "Bundled rules and AGENTS.md only, installed SVGO only. See OFFLINE_SKILLS.md"
+  },
   "verification-before-completion": {
     "source": "https://github.com/obra/superpowers",
     "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",

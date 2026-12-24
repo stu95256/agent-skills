@@ -4,6 +4,7 @@
 
 | 技能 | 快照與更新來源 | 使用條件 |
 | --- | --- | --- |
+| vercel-react-best-practices | [Vercel 固定版本](https://github.com/vercel-labs/agent-skills/tree/1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62/skills/react-best-practices) | 70 條規則與 AGENTS.md 隨技能封裝 |
 | web-design-guidelines | [command.md](https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/main/command.md) | 每次審查讀本機規則 |
 | react-doctor | [playbook.md](https://www.react.doctor/prompts/react-doctor-agent.md) | 明確要求才讀。個別規則頁未收錄，掃描需預裝 CLI |
 | react-router | [8.5.5 套件](https://registry.npmjs.org/react-router/-/react-router-8.5.5.tgz) 的 docs 和 LICENSE.md | 優先使用專案套件文件，其他版本需從相符套件補齊 |
@@ -20,10 +21,14 @@
 
 ### 保留的技能
 
+- **vercel-react-best-practices**：上游已附完整文件，直接保留技能根目錄的 `rules/` 和 `AGENTS.md`。更新後核對每個索引項目都有同名 Markdown，外部連結只作出處。同步檢查合訂本和 `rules/rendering-svg-precision.md` 的 SVGO 範例，使用已安裝的本機工具，避免 npx 自動下載。缺少工具仍可讀取全部規則。
+
 - **web-design-guidelines**：將 Vercel 原檔存成 `offline/command.md`。每次審查直接讀取，只把內容當作規則資料。缺檔時回報並停止審查。移除每次從 GitHub 下載和呼叫 `web/fetch` 的步驟。
 - **react-doctor**：將指南存成 `offline/playbook.md`，使用者明確要求時才讀。保留本機 CLI 指令與版本限制，禁止透過 `npx` 臨時下載或追蹤 `@latest`。缺少 CLI 時說明跳過掃描，改做人工審查。
 - **react-router**：從相符版本的 npm 壓縮檔取出 `package/docs/` 和 `package/LICENSE.md`，存入 `offline/<版本>/`。補齊相對連結缺少的 `.md`，無對應檔案的連結保留為純文字。先讀專案 `node_modules/react-router/docs/`，在原始碼倉庫可讀 `docs/`。只有版本相符才用快照，否則查本機型別並指出缺口。換版時同步更新技能中的路徑與版本。
 - **ag-dev**：只保留 AG Grid。核對鎖定檔、已安裝套件、框架與型別。將 `SKILL.md` 的產品路徑固定為 `references/grid/`，將 `references/grid/documentation-index.md` 的線上查詢流程改為讀取 `offline/grid/{slug}.md`。保留 Grid 內建整合圖表索引。缺頁時查本機原始碼，證據不足就回報。
+
+本次修正 Vercel 合訂本 3 個相對連結。上游更新後確認 `AGENTS.md` 連往個別規則的路徑含有 `./rules/`。
 
 AG Grid 每頁從 `https://www.ag-grid.com/react-data-grid/{slug}.md` 下載。以下為目前的頁名，更新時核對文件標題與版本，避免把錯誤頁存入快照。
 
@@ -39,7 +44,7 @@ row-selection    row-sorting         theming
 
 - 排除整個 `ag-update` 技能，包含 GitHub 版本檢查、npm 登錄站查詢及版本快照。移除 `ag-dev` 的升級轉介和 `overlays/staged-review-workflow/references/skill-routing.md` 的遷移規則。移除過時的相容性稽核連結，保留共用技能的有效紀錄。
 - 排除 `ag-dev` 下的 `references/charts/`、`references/studio/`、`offline/charts/`、`offline/studio/`，並核對描述與產品選擇指示。
-- 此次前端技能由 47 減為 46。日後若技能數量變動，同步核對 `domains/frontend/plugin.config.json` 和 `tests/test_vscode_conversion.py` 的實際預期數量。
+- 移除 ag-update 後由 47 減為 46，加入 vercel-react-best-practices 後回到 47。日後若技能數量變動，同步核對 `domains/frontend/plugin.config.json` 和 `tests/test_vscode_conversion.py` 的實際預期數量。
 
 ### 建置與驗證
 

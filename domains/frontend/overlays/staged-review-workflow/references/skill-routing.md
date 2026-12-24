@@ -11,6 +11,7 @@ Use `{{Domain}} Reviewer` for baseline and non-security specialist seats. Use `{
 | Type contract, assertion, unsafe narrowing, async error boundary | `typescript-code-reviewer` | Reachable type/runtime failure |
 | State ownership, hook ordering, component contract | `frontend-ui-engineering` | Observable state/component behavior |
 | Effect, subscription, cleanup, async synchronization | `react-useeffect` | Stale values, races and disposal |
+| React and Next.js performance | `vercel-react-best-practices` | Request waterfalls, bundle size, rendering and re-renders using bundled rules |
 | TanStack Query / React Query hooks, query-key factories, query functions/options, mutations or QueryClient/cache operations | `frontend-ui-engineering` | Key identity and all query inputs; enabled/dependent queries; invalidation/refetch matching; mutation ordering and awaited completion; optimistic rollback, cancellation and cache consistency; locked-version semantics |
 | Changed render cost, bundle or server/client boundary | `performance-optimization` | Evidence of a performance regression |
 | Auth, permissions, untrusted data/HTML, secrets, storage, analytics | `secpriv-code-review` | Exploit/privacy path; dispatch {{Domain}} Security Reviewer |
