@@ -89,7 +89,6 @@ test('Extension prioritizes stage model settings, selects repair models per job,
     assert.equal(firstJob.attempts[0].modelSelection, 'agent-configured');
     await assert.rejects(async () => tool.invoke(options, cancellation), /EEXIST/);
     assert.equal(calls.length, 2);
-    await assert.rejects(async () => tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation), /active Local Chat/);
     // A stage setting wins over the shared setting and the plan, even when invalid.
     config.set('primaryModel', 'Unknown model (wrong-provider)');
     config.set('model', 'Other BYOK (other)');
@@ -110,6 +109,44 @@ test('Extension prioritizes stage model settings, selects repair models per job,
     await fs.writeFile(planPath, JSON.stringify({ ...remotePlan, runId: 'primary-shared-fallback', model: 'Company BYOK (company)' }));
     await tool.invoke(options, cancellation);
     assert.deepEqual(calls.slice(4).map(call => call.input.model), ['Other BYOK (other)', 'Other BYOK (other)']);
+
+    // Copilot SDK sessions may invoke the tool without a ChatRequest token.
+    await fs.writeFile(planPath, JSON.stringify({ ...remotePlan, runId: 'tokenless' }));
+    const sdk = require('../sdk.js') as typeof import('../sdk.js');
+    const agents: string[] = [];
+    let stopped = false;
+    sdk.connectSdk = async () => ({
+      models: ['sdk-model'],
+      client: {
+        async createSession(config: import('@github/copilot-sdk', { with: { 'resolution-mode': 'import' } }).SessionConfig) {
+          assert.equal(config.model, 'sdk-model');
+          assert.equal(config.agent, config.customAgents![0]!.name);
+          assert.ok(config.customAgents![0]!.prompt.length > 100);
+          agents.push(config.agent!);
+          return {
+            rpc: { agent: { async getCurrent() { return { agent: { name: config.agent } }; } } },
+            async sendAndWait({ prompt }: { prompt: string }) { return { data: { content: prompt } }; },
+            async disconnect() {},
+          };
+        },
+        async stop() { stopped = true; },
+      } as unknown as Awaited<ReturnType<typeof sdk.connectSdk>>['client'],
+    });
+    const tools = fake.lm.tools;
+    fake.lm.tools = [];
+    await assert.rejects(async () => tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation), /sdkModels/);
+    assert.equal(stopped, true);
+    stopped = false;
+    assert.equal(agents.length, 0);
+    config.set('sdkModels', { 'Other BYOK (other)': 'sdk-model' });
+    const tokenless = await tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation) as unknown as ToolResult;
+    fake.lm.tools = tools;
+    assert.equal(calls.length, 6);
+    assert.equal(stopped, true);
+    assert.deepEqual(agents.sort(), ['frontend-reviewer', 'frontend-security-reviewer']);
+    const tokenlessRef = JSON.parse((tokenless.content[0] as TextPart).value);
+    const tokenlessManifest = JSON.parse(await fs.readFile(tokenlessRef.manifest.path, 'utf8'));
+    assert.equal(tokenlessManifest.counts.returned, 2);
 
     config.delete('model');
     config.set('primaryModel', 'Company BYOK (company)');
