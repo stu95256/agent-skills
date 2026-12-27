@@ -1,6 +1,6 @@
-# Base64 repository transfer
+# Base64 plugin transfer
 
-This workflow packages the complete source and generated plugin layout for text-only transfer.
+This workflow packages only `extensions/` and `plugins/` for text-only transfer.
 
 On Windows:
 
@@ -22,4 +22,4 @@ printf '%s  %s\n' "$(tr -d '\r\n' < agent-skills.7z.sha256.txt)" agent-skills.7z
 7z x agent-skills.7z
 ```
 
-The archive contains `shared/`, `domains/`, `extensions/`, `tools/`, `scripts/`, `tests/`, `plugins/`, `README.md`, and `requirements-dev.txt`. Generated caches and `node_modules/` are excluded.
+The archive contains only `extensions/` and `plugins/`. Generated caches and `node_modules/` are excluded.
