@@ -46,5 +46,93 @@
     "license": "project-curated",
     "purpose": "Spring Data MongoDB persistence and transactions",
     "local_adaptations": "Project-authored guidance grounded in linked official documentation; no upstream skill copied."
+  },
+  "nats-jetstream": {
+    "source": "project-curated",
+    "commit": "local-2026-12-27",
+    "path": "skills/nats-jetstream",
+    "license": "project-curated",
+    "purpose": "NATS and JetStream messaging for Java (jnats) and Spring Boot",
+    "local_adaptations": "Project-authored Java/Spring JetStream guidance grounded in official NATS and jnats documentation; no upstream skill copied."
+  },
+  "javers-audit": {
+    "source": "project-curated",
+    "commit": "local-2026-12-27",
+    "path": "skills/javers-audit",
+    "license": "project-curated",
+    "purpose": "JaVers Java object auditing, diffing, and snapshot repositories",
+    "local_adaptations": "Project-authored guidance grounded in official JaVers documentation covering MongoDB/SQL repositories and Spring Boot 4 compatibility; no upstream skill copied."
+  },
+  "openapi-contract-first": {
+    "source": "https://github.com/github/awesome-copilot",
+    "commit": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+    "path": "skills/openapi-to-application-java-spring-boot",
+    "license": "MIT",
+    "purpose": "OpenAPI 3.x contract-first code generation and review for Java/Spring Boot",
+    "local_adaptations": "Adapted for Boot 4/Jackson 3 Maven and Gradle contract-first development and review; removed JPA/PostgreSQL defaults and external skill references; added references/openapi-contract-review.md."
+  },
+  "spring-integration-testing": {
+    "source": "https://github.com/github/awesome-copilot",
+    "commit": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+    "path": "skills/spring-boot-testing; skills/java-testcontainers",
+    "license": "MIT",
+    "purpose": "Spring Boot 4 slice and integration testing with Testcontainers 2.x",
+    "local_adaptations": "Consolidated Spring Boot 4 testing and Testcontainers 2.x guidance into SKILL.md and two curated references; omitted JPA-only/Instancio/coverage-quota bloat and added MongoDB/NATS container patterns."
+  },
+  "scheduled-tasks": {
+    "source": "https://github.com/rrezartprebreza/spring-boot-skills",
+    "commit": "e148bbe77c7a98305769e38abbe20002cee63c6f",
+    "path": "skills/spring-boot-4/scheduled-tasks",
+    "license": "MIT",
+    "purpose": "Spring Boot 4 @Scheduled jobs and ShedLock distributed locking",
+    "local_adaptations": "Removed upstream template/example links and added dedicated ShedLock guidance (MongoLockProvider/JdbcTemplateLockProvider, lockAtMostFor/lockAtLeastFor, LockAssert, clock skew, and proxy boundaries)."
+  },
+  "resilience-retry": {
+    "source": "https://github.com/rrezartprebreza/spring-boot-skills",
+    "commit": "e148bbe77c7a98305769e38abbe20002cee63c6f",
+    "path": "skills/spring-boot-4/resilience-retry",
+    "license": "MIT",
+    "purpose": "Spring Framework 7 / Boot 4 core @Retryable and @ConcurrencyLimit",
+    "local_adaptations": "Removed upstream template and verification matrix references; preserved Framework 7 core resilience rules, proxy/transaction boundaries, and deadline budgets."
+  },
+  "idempotency-patterns": {
+    "source": "https://github.com/rrezartprebreza/spring-boot-skills",
+    "commit": "e148bbe77c7a98305769e38abbe20002cee63c6f",
+    "path": "skills/spring-boot-4/idempotency-patterns",
+    "license": "MIT",
+    "purpose": "Storage-backed idempotency for HTTP, gRPC, and message consumers",
+    "local_adaptations": "Removed upstream SQL/Java example links; expanded storage-backed atomic claim guidance for both MongoDB unique indexes and SQL transactions, plus NATS JetStream consumer idempotency."
+  },
+  "spring-observability": {
+    "source": "https://github.com/github/awesome-copilot",
+    "commit": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+    "path": "skills/spring-observability",
+    "license": "MIT",
+    "purpose": "Spring Boot Actuator, Micrometer metrics, OpenTelemetry tracing, and logging",
+    "local_adaptations": "Retained and cleaned the five upstream references; removed optional BootUI/MCP installation promo and cross-references to unbundled skills; added NATS/gRPC trace propagation note."
+  },
+  "problem-details-rfc9457": {
+    "source": "https://github.com/rrezartprebreza/spring-boot-skills",
+    "commit": "e148bbe77c7a98305769e38abbe20002cee63c6f",
+    "path": "skills/spring-boot-4/problem-details-rfc9457",
+    "license": "MIT",
+    "purpose": "RFC 9457 Problem Details HTTP error handling in Spring Boot 4",
+    "local_adaptations": "Removed upstream template links; preserved MVC/WebFlux enablement, ResponseEntityExceptionHandler, filter-chain vs method-security boundaries, and safe 500 redaction."
+  },
+  "security-audit-logging": {
+    "source": "https://github.com/rrezartprebreza/spring-boot-skills",
+    "commit": "e148bbe77c7a98305769e38abbe20002cee63c6f",
+    "path": "skills/spring-boot-4/security-audit-logging",
+    "license": "MIT",
+    "purpose": "Security audit event logging, redaction, and durable delivery",
+    "local_adaptations": "Removed upstream template/example links and custom verdict labels to align with the enclosing staged/branch review finding gate; clarified boundary against spring-observability and javers-audit."
+  },
+  "api-contract-testing": {
+    "source": "https://github.com/rrezartprebreza/spring-boot-skills",
+    "commit": "e148bbe77c7a98305769e38abbe20002cee63c6f",
+    "path": "skills/spring-boot-4/api-contract-testing",
+    "license": "MIT",
+    "purpose": "Consumer/provider HTTP and messaging contract testing",
+    "local_adaptations": "Removed upstream fixture commands and example links; generalized build-tool invocation for Maven and Gradle and aligned with Boot 4 / Spring Cloud Contract 5.x or Pact."
   }
 }
