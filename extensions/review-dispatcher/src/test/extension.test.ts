@@ -19,12 +19,36 @@ test('Extension prioritizes stage model settings, selects repair models per job,
   class TokenSource { token = {}; cancel() {} dispose() {} }
   const config = new Map<string, unknown>([['maxConcurrency', 0], ['maxRetries', 20]]);
   const hostEnvironment: { remoteName?: string } = {};
+  const commands = new Map<string, () => Promise<void>>();
+  const choices: string[] = [];
   const fake = {
+    ConfigurationTarget: { Global: 1 },
     version: '1.148.0', env: hostEnvironment,
     LanguageModelTextPart: TextPart, LanguageModelToolResult: ToolResult, CancellationTokenSource: TokenSource,
-    commands: { registerCommand() { return { dispose() {} }; } },
-    window: { createOutputChannel() { return { appendLine() {}, show() {}, dispose() {} }; } },
-    workspace: { isTrusted: true, workspaceFolders: [{ uri: { scheme: 'file', fsPath: repo } }], getConfiguration() { return { get(key: string, fallback: unknown) { return config.get(key) ?? fallback; } }; } },
+    commands: { registerCommand(name: string, callback: () => Promise<void>) { commands.set(name, callback); return { dispose() {} }; } },
+    window: {
+      async showQuickPick(items: vscode.QuickPickItem[]) {
+        const choice = choices.shift();
+        if (!choice) return;
+        const item = items.find(item => item.label === choice);
+        assert.ok(item, choice);
+        return item;
+      },
+      createOutputChannel() { return { appendLine() {}, show() {}, dispose() {} }; },
+    },
+    workspace: {
+      isTrusted: true, workspaceFolders: [{ uri: { scheme: 'file', fsPath: repo } }],
+      getConfiguration() {
+        return {
+          get(key: string, fallback: unknown) { return config.get(key) ?? fallback; },
+          async update(key: string, value: unknown, target: number) {
+            assert.equal(target, 1);
+            if (value === undefined) config.delete(key);
+            else config.set(key, value);
+          },
+        };
+      },
+    },
     lm: {
       tools: [{ name: 'runSubagent', inputSchema: { properties: { prompt: {}, description: {}, agentName: {}, model: {} } } }],
       async selectChatModels() {
@@ -100,7 +124,12 @@ test('Extension prioritizes stage model settings, selects repair models per job,
     await fs.writeFile(planPath, JSON.stringify(remotePlan));
     await assert.rejects(async () => tool.invoke(options, cancellation), /Unavailable model "Unknown model/);
     assert.equal(calls.length, 2);
-    config.set('primaryModel', 'Company BYOK (company)');
+    const select = commands.get('reviewDispatcher.selectPrimary')!;
+    await select();
+    assert.equal(config.get('primaryModel'), 'Unknown model (wrong-provider)');
+    choices.push('Company BYOK (company)');
+    await select();
+    assert.equal(config.get('primaryModel'), 'Company BYOK (company)');
     await tool.invoke(options, cancellation);
     assert.equal(calls.length, 4);
     assert.deepEqual(calls.slice(2).map(call => call.input.model), ['Company BYOK (company)', 'Company BYOK (company)']);
@@ -116,10 +145,13 @@ test('Extension prioritizes stage model settings, selects repair models per job,
     const agents: string[] = [];
     let stopped = false;
     sdk.connectSdk = async () => ({
-      models: ['sdk-model'],
+      models: ['sdk-model', 'model-b'],
+      efforts: { 'sdk-model': ['high', 'low'], 'model-b': ['none', 'low', 'med', 'high', 'xhigh', 'max'] },
       client: {
         async createSession(config: import('@github/copilot-sdk', { with: { 'resolution-mode': 'import' } }).SessionConfig) {
           assert.equal(config.model, 'sdk-model');
+          assert.equal(config.reasoningEffort, 'high');
+          assert.equal(config.customAgents![0]!.reasoningEffort, 'high');
           assert.equal(config.agent, config.customAgents![0]!.name);
           assert.ok(config.customAgents![0]!.prompt.length > 100);
           agents.push(config.agent!);
@@ -138,7 +170,23 @@ test('Extension prioritizes stage model settings, selects repair models per job,
     assert.equal(stopped, true);
     stopped = false;
     assert.equal(agents.length, 0);
-    config.set('sdkModels', { 'Other BYOK (other)': 'sdk-model' });
+    const effort = commands.get('reviewDispatcher.selectEffort')!;
+    choices.push('model-b', 'none');
+    await effort();
+    choices.push('Other BYOK (other)', 'sdk-model', 'high');
+    await commands.get('reviewDispatcher.selectMapping')!();
+    assert.deepEqual(config.get('sdkModels'), { 'Other BYOK (other)': 'sdk-model' });
+    assert.deepEqual(config.get('sdkReasoningEfforts'), { 'model-b': 'none', 'sdk-model': 'high' });
+    choices.push('model-b', '使用模型預設值');
+    await effort();
+    assert.deepEqual(config.get('sdkReasoningEfforts'), { 'sdk-model': 'high' });
+    config.set('sdkReasoningEfforts', { 'sdk-model': 'max' });
+    await assert.rejects(async () => tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation), /sdk-model.*max/);
+    assert.equal(agents.length, 0);
+    choices.push('sdk-model', 'high');
+    await effort();
+    assert.equal(stopped, true);
+    stopped = false;
     const tokenless = await tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation) as unknown as ToolResult;
     fake.lm.tools = tools;
     assert.equal(calls.length, 6);

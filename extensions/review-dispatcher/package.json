@@ -2,7 +2,7 @@
     "name": "review-dispatcher",
     "displayName": "評審派送器",
     "description": "透過具名子代理執行完整評審階段，支援重試並將結果儲存至檔案。供前端與後端擴充功能共用。",
-    "version": "0.3.0",
+    "version": "0.7.0",
     "publisher": "agent-skills",
     "repository": {
         "type": "git",
@@ -39,8 +39,36 @@
     "contributes": {
         "commands": [
             {
+                "command": "reviewDispatcher.buildModelDropdowns",
+                "title": "評審派送器：產生原生模型下拉選單安裝檔"
+            },
+            {
+                "command": "reviewDispatcher.selectEffort",
+                "title": "評審派送器：選擇思考程度"
+            },
+            {
+                "command": "reviewDispatcher.selectModel",
+                "title": "評審派送器：選擇模型"
+            },
+            {
                 "command": "reviewDispatcher.diagnostics",
                 "title": "評審派送器：顯示診斷資訊"
+            },
+            {
+                "command": "reviewDispatcher.selectPrimary",
+                "title": "評審派送器：選擇初審模型"
+            },
+            {
+                "command": "reviewDispatcher.selectValidation",
+                "title": "評審派送器：選擇驗證模型"
+            },
+            {
+                "command": "reviewDispatcher.selectShared",
+                "title": "評審派送器：選擇備用模型"
+            },
+            {
+                "command": "reviewDispatcher.selectMapping",
+                "title": "評審派送器：設定 SDK 模型對應"
             }
         ],
         "configuration": {
@@ -67,17 +95,32 @@
                 "reviewDispatcher.primaryModel": {
                     "type": "string",
                     "default": "",
-                    "description": "指定 primary 初審階段的模型，格式為 Model Name (vendor)。"
+                    "enum": [""],
+                    "enumItemLabels": ["沿用共用備用模型"],
+                    "markdownDescription": "初審模型。[更新下拉清單](command:reviewDispatcher.buildModelDropdowns) · [即時選擇](command:reviewDispatcher.selectPrimary)"
                 },
                 "reviewDispatcher.validationModel": {
                     "type": "string",
                     "default": "",
-                    "description": "指定 validation 語意驗證階段的模型，格式為 Model Name (vendor)。建議選擇推理能力較強的模型，以核對審查覆蓋與候選問題。"
+                    "enum": [""],
+                    "enumItemLabels": ["沿用共用備用模型"],
+                    "markdownDescription": "語意驗證模型。[更新下拉清單](command:reviewDispatcher.buildModelDropdowns) · [即時選擇](command:reviewDispatcher.selectValidation)"
                 },
                 "reviewDispatcher.model": {
                     "type": "string",
                     "default": "",
-                    "description": "primary 與 validation 的共用備用模型，格式為 Model Name (vendor)。各階段的模型設定優先於此設定。"
+                    "enum": [""],
+                    "enumItemLabels": ["沿用計畫設定"],
+                    "markdownDescription": "初審與驗證共用的備用模型。[更新下拉清單](command:reviewDispatcher.buildModelDropdowns) · [即時選擇](command:reviewDispatcher.selectShared)"
+                },
+                "reviewDispatcher.sdkReasoningEfforts": {
+                    "type": "object",
+                    "scope": "machine",
+                    "default": {},
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "markdownDescription": "[選擇思考程度](command:reviewDispatcher.selectEffort) · 依 SDK 模型 ID 設定子代理思考程度。未指定時使用模型預設值。僅適用於 Copilot SDK 派送。"
                 },
                 "reviewDispatcher.sdkModels": {
                     "type": "object",
@@ -86,7 +129,7 @@
                     "additionalProperties": {
                         "type": "string"
                     },
-                    "description": "Map exact VS Code model labels or worker names (when no model was selected) to Copilot SDK model IDs."
+                    "markdownDescription": "[直接選擇](command:reviewDispatcher.selectMapping) · [模型設定](command:reviewDispatcher.selectModel) · 將 VS Code 模型或工作代理對應至 SDK 模型 ID。SDK 使用獨立的認證與模型清單。"
                 }
             }
         },
@@ -126,12 +169,14 @@
         ]
     },
     "devDependencies": {
+        "@types/adm-zip": "^0.5.8",
         "@types/node": "^22.20.7",
         "@types/vscode": "^1.109.0",
         "@vscode/vsce": "^4.1.1",
         "typescript": "^7.0.2"
     },
     "dependencies": {
-        "@github/copilot-sdk": "1.0.34"
+        "@github/copilot-sdk": "1.0.34",
+        "adm-zip": "0.6.1"
     }
 }

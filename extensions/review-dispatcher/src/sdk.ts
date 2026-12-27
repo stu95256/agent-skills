@@ -14,8 +14,11 @@ export async function connectSdk() {
     if (!(await client.getAuthStatus()).isAuthenticated) {
       throw new Error('Copilot SDK requires Copilot CLI authentication on the extension host. Run copilot login there.');
     }
-    const models = (await client.listModels()).map(model => model.id);
-    return { client, models };
+    const catalog = await client.listModels();
+    const efforts = Object.fromEntries(catalog.map(model => [
+      model.id, model.capabilities.supports.reasoningEffort ? [...new Set(model.supportedReasoningEfforts ?? [])] : [],
+    ]));
+    return { client, models: catalog.map(model => model.id), efforts };
   } catch (error) {
     await client.forceStop();
     throw error;
@@ -36,13 +39,15 @@ export function sdkModel(job: Job, selection: string | undefined, aliases: Recor
   return id;
 }
 
-export function launchSdk(client: CopilotClient, repo: string, store: string, job: Job, prompt: string, model: string) {
+export function launchSdk(client: CopilotClient, repo: string, store: string, job: Job, prompt: string, model: string, effort?: string) {
   const name = job.agentName.toLowerCase().replaceAll(' ', '-');
+  const reasoning = effort ? { reasoningEffort: effort } : {};
   const config: SessionConfig = {
     workingDirectory: repo,
     model,
     agent: name,
-    customAgents: [{ name, displayName: job.agentName, prompt: workers[job.agentName]!, tools, model }],
+    ...reasoning,
+    customAgents: [{ name, displayName: job.agentName, prompt: workers[job.agentName]!, tools, model, ...reasoning }],
     availableTools: tools,
     skipCustomInstructions: true,
     infiniteSessions: { enabled: false },

@@ -5,10 +5,110 @@ import { Capacity, PreparedJob, runStage } from './scheduler.js';
 import { EvidenceStore, StageStore, contains, hash, resolvePath } from './store.js';
 import * as fs from 'node:fs/promises';
 
+import { openModelPanel } from './modelPanel.js';
+import { modelKeys, withModelDropdowns } from './dropdowns.js';
 import * as sdk from './sdk.js';
 
 const PREFIX = 'reviewDispatcher';
 const settings = () => vscode.workspace.getConfiguration(PREFIX);
+
+async function buildModelDropdowns(context: vscode.ExtensionContext) {
+  const labels = (await vscode.lm.selectChatModels({})).map(model => `${model.name} (${model.vendor})`);
+  if (!labels.length) throw new Error('VS Code 尚未提供模型，請先啟用公司 BYOK 供應商。');
+  for (const key of modelKeys) {
+    const current = settings().get<string>(key, '');
+    if (current) labels.push(current);
+  }
+  const version = context.extension.packageJSON.version;
+  const filters = { 'VS Code Extension': ['vsix'] };
+  const [source] = await vscode.window.showOpenDialog({
+    title: `選擇評審派送器 ${version} 原始安裝檔，以加入本機模型名稱`, filters, canSelectMany: false,
+  }) ?? [];
+  if (!source) return;
+  const destination = await vscode.window.showSaveDialog({
+    defaultUri: vscode.Uri.joinPath(source, '..', 'review-dispatcher-local.vsix'), filters,
+    title: '儲存含公司模型名稱的本機安裝檔',
+  });
+  if (!destination) return;
+  if (source.toString().toLowerCase() === destination.toString().toLowerCase()) throw new Error('請另存新檔。');
+  const bytes = await vscode.workspace.fs.readFile(source);
+  const result = withModelDropdowns(Buffer.from(bytes), labels, version);
+  await vscode.workspace.fs.writeFile(destination, result);
+  await vscode.window.showInformationMessage(`已產生 ${destination.fsPath}。請使用「從 VSIX 安裝」安裝此檔案並重新載入視窗。`);
+}
+
+const effortSettings = () => settings().get<Record<string, string>>('sdkReasoningEfforts', {});
+
+async function pickEffort(id: string, levels: string[]) {
+  const current = effortSettings()[id];
+  const pick = await vscode.window.showQuickPick([
+    { label: '使用模型預設值', value: '', description: current ? '' : '目前使用' },
+    ...levels.map(label => ({ label, value: label, description: label === current ? '目前使用' : '' })),
+  ], { title: `${id} · 子代理思考程度`, placeHolder: levels.length ? '套用至所有使用此 SDK 模型的子代理' : '此模型未提供可選的思考程度' });
+  if (!pick) return false;
+  const updated = { ...effortSettings() };
+  if (pick.value) updated[id] = pick.value;
+  else delete updated[id];
+  await settings().update('sdkReasoningEfforts', updated, vscode.ConfigurationTarget.Global);
+  return true;
+}
+
+async function selectEffort() {
+  const backend = await sdk.connectSdk();
+  try {
+    const current = effortSettings();
+    const model = await vscode.window.showQuickPick(backend.models.map(label => ({
+      label, description: current[label] ?? '使用模型預設值',
+      detail: backend.efforts[label]?.join(' · ') || '未提供可選的思考程度',
+    })), { title: '選擇要調整思考程度的 Copilot SDK 模型' });
+    if (model) await pickEffort(model.label, backend.efforts[model.label] ?? []);
+  } finally {
+    await backend.client.stop();
+  }
+}
+
+async function chooseModel(key: string, title: string) {
+  const models = await vscode.lm.selectChatModels({});
+  const labels = [...new Set(models.map(model => `${model.name} (${model.vendor})`))].sort();
+  const target = vscode.ConfigurationTarget.Global;
+  if (key !== 'sdkModels') {
+    const current = settings().get<string>(key, '');
+    const pick = await vscode.window.showQuickPick([
+      ...labels.map(label => ({ label, value: label, description: label === current ? '目前使用' : '' })),
+      { label: '清除設定', value: '', description: '使用預設選擇順序' },
+    ], { title, placeHolder: labels.length ? '搜尋 VS Code 模型或供應商' : 'VS Code 尚未提供任何模型' });
+    if (!pick) return;
+    await settings().update(key, pick.value || undefined, target);
+    if (settings().get(key, '') !== pick.value) {
+      await vscode.window.showWarningMessage('已更新使用者設定，工作區設定優先。');
+    }
+    return;
+  }
+
+  const aliases = () => settings().get<Record<string, string>>('sdkModels', {});
+  const keys = new Set([...labels, ...sdk.sdkWorkers(), ...Object.keys(aliases())]);
+  const source = await vscode.window.showQuickPick(
+    [...keys].map(label => ({ label, description: aliases()[label] ?? '' })),
+    { title: '選擇 VS Code 模型或未指定模型的工作代理' },
+  );
+  if (!source) return;
+  const backend = await sdk.connectSdk();
+  try {
+    const pick = await vscode.window.showQuickPick([
+      ...backend.models.map(label => ({ label, value: label })),
+      { label: '清除對應', value: '' },
+    ], { title: `${source.label} → Copilot SDK`, placeHolder: '請確認公司允許使用此 SDK 模型' });
+    if (!pick) return;
+    if (pick.value && backend.efforts[pick.value]?.length &&
+        !await pickEffort(pick.value, backend.efforts[pick.value]!)) return;
+    const updated = { ...aliases() };
+    if (pick.value) updated[source.label] = pick.value;
+    else delete updated[source.label];
+    await settings().update(key, updated, target);
+  } finally {
+    await backend.client.stop();
+  }
+}
 
 function subagentTool(): vscode.LanguageModelToolInformation {
   const tool = vscode.lm.tools.find(candidate => candidate.name === 'runSubagent');
@@ -22,8 +122,8 @@ async function environment(inspectSdk = false): Promise<unknown> {
   let sdkStatus;
   if (inspectSdk) {
     try {
-      const { client, models } = await sdk.connectSdk();
-      sdkStatus = { models };
+      const { client, models, efforts } = await sdk.connectSdk();
+      sdkStatus = { models, efforts, sdkReasoningEfforts: effortSettings() };
       await client.stop();
     } catch (error) {
       sdkStatus = { error: error instanceof Error ? error.message : String(error) };
@@ -69,6 +169,24 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(output);
   const capacity = new Capacity(settings().get<number>('maxConcurrency', 0));
   let activeStages = 0;
+
+  for (const [name, command] of Object.entries({
+    buildModelDropdowns: () => buildModelDropdowns(context),
+    selectModel: () => openModelPanel(context),
+    selectPrimary: () => chooseModel('primaryModel', '初審'),
+    selectValidation: () => chooseModel('validationModel', '語意驗證'),
+    selectShared: () => chooseModel('model', '共用備用模型'),
+    selectMapping: () => chooseModel('sdkModels', 'Copilot SDK 模型對應'),
+    selectEffort,
+  })) {
+    context.subscriptions.push(vscode.commands.registerCommand(`${PREFIX}.${name}`, async () => {
+      try {
+        await command();
+      } catch (error) {
+        await vscode.window.showErrorMessage(`無法設定模型：${error instanceof Error ? error.message : String(error)}`);
+      }
+    }));
+  }
 
   context.subscriptions.push(vscode.commands.registerCommand(`${PREFIX}.diagnostics`, async () => {
     output.appendLine(JSON.stringify(await environment(true), null, 2)); output.show(true);
@@ -137,10 +255,20 @@ export function activate(context: vscode.ExtensionContext): void {
       const aliases = settings().get<Record<string, string>>('sdkModels', {});
       const backend = useSdk ? await sdk.connectSdk() : undefined;
       const resolved = new Map<string, string>();
+      const efforts = new Map<string, string>();
+      const configured = effortSettings();
       const resolveSdkModels = () => {
         if (!backend) return;
         for (const job of plan.jobs) {
-          resolved.set(job.id, sdk.sdkModel(job, jobModel(job), aliases, backend.models));
+          const id = sdk.sdkModel(job, jobModel(job), aliases, backend.models);
+          resolved.set(job.id, id);
+          if (Object.hasOwn(configured, id)) {
+            const effort = configured[id]!;
+            if (!backend.efforts[id]?.includes(effort)) {
+              throw new Error(`${id} 不支援思考程度 ${effort}，請執行「評審派送器：選擇思考程度」重新設定。`);
+            }
+            efforts.set(job.id, effort);
+          }
         }
       };
       try {
@@ -173,9 +301,10 @@ export function activate(context: vscode.ExtensionContext): void {
             else await validateModels(plan.jobs, jobModel, 'jobs[].model or a recorded repair job model');
           }
           if (backend) stage.execution.sdkModels = Object.fromEntries(resolved);
+          if (efforts.size) stage.execution.sdkReasoningEfforts = Object.fromEntries(efforts);
           schedulerStarted = true;
           const results = await runStage(prepared, (job, prompt) => {
-            if (backend) return sdk.launchSdk(backend.client, evidence.repo, evidence.root, job, prompt, resolved.get(job.id)!);
+            if (backend) return sdk.launchSdk(backend.client, evidence.repo, evidence.root, job, prompt, resolved.get(job.id)!, efforts.get(job.id));
             const source = new vscode.CancellationTokenSource();
             const selectedModel = jobModel(job);
             const result = Promise.resolve().then(() => vscode.lm.invokeTool(tool.name, {

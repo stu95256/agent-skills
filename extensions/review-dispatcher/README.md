@@ -30,7 +30,11 @@ Reload VS Code, select a Copilot SDK session or a native harness exposing `runSu
 
 Install the VSIX for your extension host platform. Authenticate Copilot CLI on that host with `copilot login`. Run the Dispatcher diagnostics command to see `sdkStatus.models` or the startup error. The SDK uses its own credentials and model catalog. VS Code BYOK settings and the parent Chat session are independent of the child sessions.
 
-Set **user** setting `reviewDispatcher.sdkModels` to a JSON object mapping exact VS Code model labels to SDK IDs, for example `{ "Company BYOK (company)": "gpt-5", "Frontend Reviewer": "gpt-5", "Frontend Security Reviewer": "gpt-5" }`. Replace the examples with IDs returned by diagnostics. An exact SDK ID works directly. For an unspecified reviewer model use the worker name as the mapping key. Validators require explicit selection. Missing mappings fail before launch.
+Run **評審派送器：選擇模型** to open three side-by-side dropdown groups for primary, validation and shared fallback. Changes save immediately to user settings. Workspace settings take priority. Use **直接選擇** on a stage setting to open only its model list.
+
+Run **評審派送器：選擇思考程度** to configure reasoning effort per SDK model ID across all workers and stages. The SDK mapping picker also prompts for effort when the model advertises levels. **使用模型預設值** removes the override. An explicit `none` is sent as advertised. Stale selections block dispatch before launch. The stage manifest records explicit levels by job in `execution.sdkReasoningEfforts`. Native VS Code Chat uses the host's reasoning settings.
+
+For tokenless runs choose **Copilot SDK 模型對應**, then a VS Code label or an unspecified reviewer's worker name, then an approved SDK ID. This writes `reviewDispatcher.sdkModels`. Mapping routes prompts to the selected SDK model. It does not transfer VS Code BYOK credentials. If your corporate model is only registered in VS Code, use native Chat for that model. Validators require explicit selection. Missing mappings fail before launch.
 
 The SDK build embeds the six frontend/backend worker prompts. Rebuild after changing these agents. Workers can view and search files. The permission handler approves only read requests within the repository or evidence store. Shell commands, edits and nested delegation are excluded. Each attempt waits up to one hour for its response. SDK sessions use the authenticated account's quota. Use a fresh smoke plan for each transport.
 
@@ -76,3 +80,7 @@ Unit tests use controlled tool handles and real filesystem/Git fixtures. They do
 5. Verify **<Domain> Reviewer** and **<Domain> Security Reviewer** each actually ran, model/provider selection matches, and both responses are persisted. Check that the tool response contains the manifest reference rather than either full response. Cancel a separate disposable smoke run to verify cancellation behavior in the installed host.
 
 If the installed host does not support the bridge, retain `Incomplete`/the interruption artifacts. Do not substitute direct main-agent dispatch or claim runtime verification from the automated tests. Keep smoke artifacts until inspection is complete; remove them manually when no invocation remains active.
+### Native Settings dropdowns
+
+Install the base VSIX and activate the corporate model provider. Run **評審派送器：產生原生模型下拉選單安裝檔** and select the original VSIX of the same version. Save the generated VSIX outside shared folders because its settings schema includes model labels and vendor names. Install it with **Extensions: Install from VSIX** and reload the window. In Settings search for `@ext:agent-skills.review-dispatcher`. Model, Primary Model and Validation Model now offer the captured models directly. Repeat after a catalog change or upgrade. The base package offers only the fallback entries until this step. Existing custom strings remain readable by the dispatcher.
+
