@@ -221,16 +221,40 @@ writing or uploading. Never overwrite a name. Pick a new slug on collision.
 
 Open the supplied URL with browser tools using the agreed test data. If login
 is required, ask the user to log in personally and wait. Never request or enter
-passwords. Avoid pages with secrets or unrelated personal data. Capture one PNG
-per bullet with an absolute path:
+passwords. Avoid pages with secrets or unrelated personal data. Before each
+capture, mark the target UI element(s) and highlight them with a temporary red
+outline (prefer capturing a surrounding `<area>` container or viewport so the
+red box appears in context; always clean up `data-pr-highlight` in `finally`).
+Capture one PNG per bullet with an absolute path:
 
 ```js
-await page.locator('<area>').screenshot({path:'<workspace>/.kilo/PR/<slug>.png'})
+const area = page.locator('<area>');
+const targets = page.locator('<target>');
+if (!(await targets.count())) throw new Error('No target matched');
+await targets.evaluateAll((els) => {
+  document.querySelectorAll('[data-pr-highlight]').forEach((el) => el.removeAttribute('data-pr-highlight'));
+  els.forEach((el) => el.setAttribute('data-pr-highlight', ''));
+});
+try {
+  const opts = {
+    path: '<workspace>/.kilo/PR/<slug>.png',
+    style: '[data-pr-highlight]{outline:3px solid #ff0000!important;outline-offset:-3px!important;}',
+  };
+  await area.screenshot(opts).catch(async () => {
+    await targets.first().scrollIntoViewIfNeeded();
+    await page.screenshot(opts);
+  });
+} finally {
+  await page.evaluate(() =>
+    document.querySelectorAll('[data-pr-highlight]').forEach((el) => el.removeAttribute('data-pr-highlight'))
+  );
+}
 ```
 
-If the element cannot be captured, use a viewport screenshot with the same
-absolute path. Inspect every image. Retake errors, spinners, empty states and
-incorrect regions. Skip unsafe or unresolved images for manual insertion.
+If the browser tool lacks `screenshot({style})`, inject an equivalent temporary
+`<style data-pr-highlight>` tag and remove it in `finally`. Inspect every
+image. Retake errors, spinners, empty states, incorrect regions, and missing or
+misplaced red outlines. Skip unsafe or unresolved images for manual insertion.
 
 ### Credentials and network
 
