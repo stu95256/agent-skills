@@ -82,6 +82,8 @@ class ReviewAutomationTests(unittest.TestCase):
             ref = {"path": assignment["raw_path"], "sha256": assignment["raw_sha256"],
                    "id": "sha256:" + assignment["raw_sha256"], "size": assignment["raw_size"]}
             expected = {k: assignment[k] for k in ("packet_id", "reviewer_id", "scope_id", "skill_used", "skill_path")}
+            if plan["preflight"].get("profile") == "light":
+                expected.update(review_profile="light", risk=assignment["risk"])
             inputs.append({"id": assignment["seat_id"], "raw": ref,
                            "expected": {**expected, "snapshot_id": self.captured["snapshot_id"]}})
         self.stage(plan, inputs, "primary")
@@ -91,7 +93,7 @@ class ReviewAutomationTests(unittest.TestCase):
         self.snapshot_ref = self.publish(self.captured)
         return self.captured
 
-    def plan(self, mode: str = "staged") -> dict:
+    def plan(self, mode: str = "staged", risk: str | None = None) -> dict:
         if mode == "staged":
             snap = self.staged()
         else:
@@ -117,13 +119,19 @@ class ReviewAutomationTests(unittest.TestCase):
         cell_ids = [cell["cell_id"] for cell in cells]
         pp = {"snapshot_id": snap["snapshot_id"], "git_identities": snap["git_identities"],
               "evidence_ids": [r["id"] for r in refs], "required_cells": cells, "assignments": []}
-        for seat in ("a", "b"):
+        if risk:
+            pp["profile"] = "light"
+        for seat in (("a",) if risk else ("a", "b")):
             assignment = {"seat_id": seat, "reviewer_id": seat, "packet_id": "packet-" + seat,
                           "scope_id": "scope", "skill_used": "code-review-and-quality", "skill_path": "/installed/SKILL.md",
                           "criteria_id": criteria["id"], "assigned_cells": cell_ids}
             record = {k: assignment[k] for k in ("packet_id", "reviewer_id", "scope_id", "skill_used", "skill_path")}
             record.update(snapshot_id=snap["snapshot_id"], status="completed", skill_read=True,
                           reviewed_scope=cell_ids, unreviewed_scope=[], findings=[], evidence=[], missing_evidence=[])
+            if risk:
+                assignment["risk"] = risk
+                record.update(review_profile="light", risk=risk,
+                              inspections={k: "checked before and after in the change" for k in cell_ids})
             ref = self.publish(record)
             assignment.update(raw_path=ref["path"], raw_sha256=ref["sha256"], raw_size=ref["size"])
             pp["assignments"].append(assignment)
@@ -135,7 +143,7 @@ class ReviewAutomationTests(unittest.TestCase):
     def validate(self, plan: dict) -> None:
         ready = finish.prepare(self.store, plan)
         raw_ids = list(ready["accepted"].values())
-        ids = list(ready["cells"])
+        ids = ready["preflight"]["coverage_ids"]
         expected = dict(packet_id="coverage-packet", snapshot_id=self.captured["snapshot_id"],
                         scope_id="scope", pass_id="pass", batch_id="coverage", draft_id="draft")
         record = {**expected, "valid": True, "verdict_supported": False, "checked_ids": ids,
@@ -143,7 +151,7 @@ class ReviewAutomationTests(unittest.TestCase):
                   "inspected_evidence_ids": plan["preflight"]["evidence_ids"], "finding_checks": [],
                   "errors": [], "missing_evidence": [], "input_id": ready["coverage_input_id"]}
         plan["validations"] = [{"job_id": "coverage", "kind": "coverage", "expected": expected,
-                                "required_ids": ids, "raw": self.publish(record)}]
+                                "required_ids": ids, "raw": self.publish(record)}] if ids else []
         if ready["bundles"]:
             expected = {**expected, "packet_id": "claims-packet", "batch_id": "claims"}
             finding_checks = [{"finding_id": b["candidate_id"], "bundle_id": b["bundle_id"], "decision": "confirmed",
@@ -292,8 +300,70 @@ class ReviewAutomationTests(unittest.TestCase):
         self.assertEqual(1, len(plan["validations"]))
         self.assertTrue(all(r["finding_ids"] == [] for r in manifest["raw_finding_inventory"]))
         text = finish.render_report(manifest)
+        self.assertIn("Deep", text)
         self.assertIn("未發現已確認問題", text)
         self.assertNotIn("reviewer_id", text)
+
+    def test_light_routine_skips_coverage_but_every_claim_needs_a_validator(self) -> None:
+        plan = self.plan(risk="routine")
+        manifest = finish.finalize(self.store, plan)
+        self.assertEqual("Approve", manifest["verdict"])
+        self.assertIn("輕量（Light）", finish.render_report(manifest))
+        self.add_finding(plan)
+        self.assertEqual("Incomplete", finish.finalize(self.store, plan)["verdict"])
+        self.validate(plan)
+        self.assertEqual(["claims"], [v["kind"] for v in plan["validations"]])
+        self.assertEqual("Request changes", finish.finalize(self.store, plan)["verdict"])
+        self.path.write_text("different index\n", encoding="utf-8")
+        self.git("add", ".")
+        self.assertEqual("Incomplete", finish.finalize(self.store, plan)["verdict"])
+
+    def test_light_branch_requires_high_risk_coverage_and_binds_profile(self) -> None:
+        self.git("checkout", "-qb", "topic")
+        self.git("commit", "-qm", "topic")
+        plan = self.plan("branch", risk="high")
+        self.assertEqual("Incomplete", finish.finalize(self.store, plan)["verdict"])
+        self.validate(plan)
+        self.assertEqual("Approve", finish.finalize(self.store, plan)["verdict"])
+        plan["preflight"]["assignments"][0]["risk"] = "routine"
+        with self.assertRaisesRegex(evidence.EvidenceError, "risk differs"):
+            finish.prepare(self.store, plan)
+        plan["preflight"]["profile"] = "deep"
+        with self.assertRaisesRegex(evidence.EvidenceError, "profile differs"):
+            finish.prepare(self.store, plan)
+
+    def test_repair_cannot_lower_risk_or_relax_legacy_jobs(self) -> None:
+        routine = {"resultKind": "primary", "agentName": "Frontend Reviewer",
+                   "expected": {"review_profile": "light", "risk": "routine"}}
+        high = {**routine, "expected": {**routine["expected"], "risk": "high"}}
+        finish.check_primary_policy(routine, high)
+        with self.assertRaisesRegex(evidence.EvidenceError, "lowered review risk"):
+            finish.check_primary_policy(high, routine)
+        with self.assertRaisesRegex(evidence.EvidenceError, "changed review profile"):
+            finish.check_primary_policy({**routine, "expected": {}}, routine)
+        with self.assertRaisesRegex(evidence.EvidenceError, "security review"):
+            finish.check_primary_policy(routine, {**routine, "agentName": "Backend Security Reviewer"})
+
+    def test_snapshot_view_selects_pinned_caller_even_after_local_fix(self) -> None:
+        caller = self.repo / "caller.ts"
+        caller.write_bytes(b"allowed(10, 10)\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "caller")
+        self.path.write_bytes(b"n < limit\n")
+        self.git("add", ".")
+        self.path.write_bytes(b"n <= limit\n")
+        snap = self.staged()
+        caller.write_bytes(b"allowed(9, 10)\n")
+        self.git("add", ".")
+        summary = snapshot.view(self.store, snap, [])
+        self.assertNotIn("new_entries", summary)
+        self.assertEqual([self.path.name], [f["path"] for f in summary["files"]])
+        files = snapshot.view(self.store, snap, [self.path.name, "caller.ts"])["files"]
+        self.assertEqual(b"n < limit\n", self.store.verify_descriptor(files[0]["new"]["content"]))
+        self.assertEqual(b"allowed(10, 10)\n", self.store.verify_descriptor(files[1]["new"]["content"]))
+        with self.assertRaises(snapshot.SnapshotError):
+            snapshot.view(self.store, snap, ["absent.ts"])
+        self.assertFalse(snapshot.recheck(self.store, snap))
 
     def test_missing_backend_review_blocks_approval_despite_complete_frontend_baseline(self) -> None:
         self.git("checkout", "-qb", "feature")

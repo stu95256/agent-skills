@@ -61,6 +61,63 @@ class ReviewPreflightTests(unittest.TestCase):
         self.assertEqual(before, {p: p.read_bytes() for p in self.base.iterdir()})
         self.assertNotIn("verdict", result)
 
+    def test_omitted_profile_has_the_same_quorum_and_coverage_as_deep(self) -> None:
+        self.plan["assignments"].pop()
+        default = self.check()
+        self.assertEqual("deep", default["profile"])
+        self.assertEqual(2, default["required_seats"])
+        self.assertEqual(["a", "b"], default["coverage_ids"])
+        self.assertFalse(default["mechanically_complete"])
+        self.plan["profile"] = "deep"
+        self.assertEqual(default, self.check())
+
+    def test_light_aliases_preserve_exact_packet_identity(self) -> None:
+        self.plan["assignments"].pop()
+        self.plan["assignments"][0]["risk"] = "high"
+        record = self.records["one"]
+        record.update(risk="high", inspections={"a": "caller guard", "b": "limit inclusive"})
+        for spelling in ("light", "輕量", "standard"):
+            self.plan["profile"] = record["review_profile"] = spelling
+            self.publish("one")
+            result = self.check()
+            self.assertTrue(result["mechanically_complete"])
+            self.assertEqual("light", result["profile"])
+            self.assertEqual(1, result["required_seats"])
+            self.assertEqual(["a", "b"], result["coverage_ids"])
+        self.plan["profile"] = "light"
+        self.assertFalse(self.check()["mechanically_complete"])
+
+    def test_light_requires_traces_for_exact_cells_and_preserves_missing_scope(self) -> None:
+        self.plan["profile"] = "light"
+        self.plan["assignments"].pop()
+        a = self.plan["assignments"][0]
+        with self.assertRaises(precheck.PreflightError):
+            self.check()
+        a["risk"] = "routine"
+        r = self.records["one"]
+        r.update(review_profile="light", risk="routine")
+        for bad in (None, {}, {"a": "caller"}, {"a": "caller", "b": " "}, {"a": "caller", "b": "limit", "c": "extra"}):
+            r["inspections"] = bad
+            self.publish("one")
+            self.assertFalse(self.check()["mechanically_complete"])
+        r["inspections"] = {"a": "caller guard", "b": "limit inclusive"}
+        self.publish("one")
+        self.assertTrue(self.check()["mechanically_complete"])
+        self.assertEqual([], self.check()["coverage_ids"])
+        a["assigned_cells"] = r["reviewed_scope"] = ["a"]
+        del r["inspections"]["b"]
+        self.publish("one")
+        self.assertEqual(["b"], self.check()["coverage_gaps"])
+        a["risk"] = r["risk"] = "high"
+        self.publish("one")
+        self.assertEqual(["a"], self.check()["coverage_ids"])
+
+    def test_quick_and_unknown_profiles_cannot_produce_an_approval_plan(self) -> None:
+        for profile in ("quick", "lite", "", None, [], True):
+            self.plan["profile"] = profile
+            with self.assertRaises(precheck.PreflightError):
+                self.check()
+
     def test_disjoint_assignments_do_not_satisfy_redundant_coverage(self) -> None:
         for seat, cell in (("one", "a"), ("two", "b")):
             assignment = next(a for a in self.plan["assignments"] if a["seat_id"] == seat)

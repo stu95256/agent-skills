@@ -136,42 +136,27 @@ docs/tasks/TASK-123.md
 
 請在最上層 Agent picker 選擇 `Frontend Review`，或由目前最上層 agent 直接使用 review Skill；不要先把 coordinator 派成 subagent，再要求它派 reviewer。這套流程不需要開啟巢狀委派。
 
-### 這次 SKILL 升級後的流程
+### 選擇審查強度
 
-兩種 mode 共用[審查契約](../../../shared/skills/staged-review-workflow/references/review-contract.md)，各自保留 Git 範圍與 reviewer 數量。Agent 會自行讀取契約，使用者不需要額外附加。先安裝 [Frontend Review Dispatcher Extension](../../../extensions/review-dispatcher/README.md)。檢查模型只需設定在 [Frontend Reviewer](../../../shared/agents/domain/reviewer.agent.md) 與 [Frontend Security Reviewer](../../../shared/agents/domain/security-reviewer.agent.md) 的 `model` 欄位；Extension 不傳入模型覆寫，交由 VS Code 套用具名 agent 設定，skill 不重複指定。驗證階段沿用原本的 stage plan／Extension 模型設定。Main agent 每個階段只呼叫一次批次工具，由 Extension 程式直接派出具名 worker；不再由 main agent 大量逐個派工。
+預設使用 Deep。指定 `light` 或 `輕量` 可使用輕量模式。兩種 Git 範圍都支援以下三種強度。
 
-```mermaid
-flowchart TD
-    A[指定 mode 與 Git 範圍] --> B[固定快照與相依設定]
-    B --> C[依變更證據選 SKILL 與風險]
-    C --> D[建立每個檔案及 hunk 的覆蓋表]
-    D --> E[Extension 一次啟動所有就緒 reviewer]
-    E --> F[核對 schema、快照與實際覆蓋]
-    F --> G[合併 finding 並判定影響]
-    G --> H[Validator 檢查覆蓋及結論]
-    H --> I{必要門檻完整?}
-    I -->|是| J[回報快照、結論與 findings]
-    I -->|否| K[Incomplete 並保留已確認 findings]
-```
+| 強度 | 每個技能與範圍的審查人數 | 獨立驗證 | 請求範例 |
+|---|---|---|---|
+| Deep（預設） | 至少兩人，各自獨立 | 所有候選問題及全部覆蓋範圍 | `/staged-review-workflow` |
+| 輕量（Light） | 至少一人 | 每項候選問題，高風險與拆分重派範圍另驗覆蓋 | `/branch-review-workflow light target master` |
+| Quick | 由目前的 agent 直接檢查 | 自行反證，無正式核准 | `Quick staged review` |
 
-| 項目 | Staged | Branch |
-|---|---|---|
-| 審查內容 | 固定的 cached diff 與 index blobs | 固定 merge-base → source 的 committed diff |
-| 每個選定 SKILL／風險範圍 | 至少兩個獨立完成的 reviewer | 至少兩個獨立完成的 reviewer |
-| Aggregation validator | 一次有效 pass | 一次有效 pass |
-| 審查中版本改變 | HEAD／index 改變則 Incomplete，另開新回合 | 繼續審查已固定 SHA，明確回報版本 |
+Quick 免裝 Extension。Deep 與輕量模式需要 [Review Dispatcher](../../../extensions/review-dispatcher/README.md) 及具名 worker。需要多人審查但無法派工時會回報 `Incomplete`。舊版未指定強度的執行計畫沿用 Deep 門檻。
 
-人數與覆蓋必須同時達標。例如 A 只看表單、B 只看翻譯，不代表兩個檔案都被審查兩次。大型 diff 會分組，每組仍須達到該 mode 的獨立審查門檻。重試取代舊 attempt；看過其他 reviewer 結論的仲裁 pass 不補入獨立人數。
+Staged 只讀固定的 index 變更，發布前重查 HEAD 及 index。Branch 從固定的 merge base 審到 source，排除所有未提交內容。詳見[審查契約](../../../shared/skills/staged-review-workflow/references/review-contract.md)。
 
 兩種 mode 共用逐項證據門檻：SKILL checklist 只產生待查候選，不會因為有 assertion、大檔案、重複分支或缺少測試就直接認定有 bug。每個 finding 都要指出預期契約、可達觸發條件、錯誤結果及本次變更造成的前後差異，並檢查呼叫端、上游驗證、guard 與套件版本是否已排除該情境。Validator 會逐項回報 confirmed／rejected／unresolved；所有必要 pass 都確認的問題才會進入最終報告。缺少關鍵證據或仍有爭議時標示 Incomplete；完整檢查後零 findings 是有效結果。具體可達的條件式 bug 仍保留，靜態證據充分時不要求一定執行測試。參考來源與後續誤報評估案例見[review precision references](../../../shared/skills/staged-review-workflow/references/review-precision.md)。
 
 具體新增的重複 helper／key 或已建立的 repo 慣例違規，可附上既有實作、語意適用性及引入位置，列為 Low／nit（非阻擋），不必虛構 runtime bug。個人風格偏好仍不列入。涉及第三方套件行為時，必須讀取與固定 lockfile 套件實例、patch、export 條件一致的實作原始碼，不能只靠最新版文件或記憶。
 
-預設一次派出該階段所有就緒任務，可另設併發上限。呼叫失敗、隨機中斷、空結果或無法解析的回覆，由 Extension 等待 60 秒後重試，每個任務總共最多 5 次（包含第一次）。每次執行上限預設 15 分鐘，可調整；超時先取消並等待呼叫結束，未確認結束時中斷階段，不重複派工。成功任務不重跑，重試不增加 reviewer 人數。缺證或 validator 語意否決則在階段結束後交由 main agent 補正，不盲目原樣重試。
+Deep 與輕量模式的每個階段由 Extension 批次派工，重試不增加獨立審查人數。若輕量模式只有一般風險且沒有候選問題，會直接由本機程式執行最後檢查與產生報告。派工與重試設定見 [Dispatcher 說明](../../../extensions/review-dispatcher/README.md)。
 
-每次嘗試的完整輸出／錯誤會立即分檔寫入 repository 外的 evidence store。全階段任務回傳或達失敗上限後，工具只回傳 manifest 位置、雜湊與階段狀態；main agent 先讀索引，再分批讀取所有任務結果，包含失敗項目。主要審查、coverage／claims 驗證、最終 manifest 各有階段邊界；不把大量輸出合併傳回 Chat。必要席次或驗證缺失仍為 `Incomplete`，保留已確認 findings。詳細規則見[批次派工協定](../../../shared/skills/staged-review-workflow/references/batch-dispatch.md)與[執行與證據傳輸契約](../../../shared/skills/staged-review-workflow/references/runtime-and-evidence.md)。
-
-另有一個可容許失敗的 Azure description worker：由 coordinator 透過已啟用的 Azure DevOps MCP 唯讀擷取可辨識的 PR、相關 work item description，再交給 worker 與固定程式碼比對。可在請求中提供 PR／work item 連結或 ID；不需為此開啟 MCP。MCP 未啟用、找不到唯一 PR 或重試後仍失敗時揭露跳過，不會因此讓已完成的 code review 變成 Incomplete。Staged 與遠端 PR 提交不同時只做部分比對，description 觀察與 code findings 分開呈現。自訂 MCP server 名稱需在 coordinator 的工具選擇啟用實際 namespace。
+Deep 與輕量模式支援選用的 Azure description worker：由 coordinator 透過已啟用的 Azure DevOps MCP 唯讀擷取可辨識的 PR、相關 work item description，再交給 worker 與固定程式碼比對。可在請求中提供 PR／work item 連結或 ID；不需為此開啟 MCP。MCP 未啟用、找不到唯一 PR 或重試後仍失敗時揭露跳過，不會因此讓已完成的 code review 變成 Incomplete。Staged 與遠端 PR 提交不同時只做部分比對，description 觀察與 code findings 分開呈現。自訂 MCP server 名稱需在 coordinator 的工具選擇啟用實際 namespace。
 
 ### 升級後的 SKILL 選用
 
@@ -179,7 +164,8 @@ flowchart TD
 
 | 變更證據 | 使用 SKILL | 新版審查重點 |
 |---|---|---|
-| TanStack Query／React Query hook、key factory、mutation 或 cache 操作，含專案 wrapper | [frontend-ui-engineering](../skills/frontend-ui-engineering/SKILL.md) | key 與輸入一致性、失效／refetch 範圍、mutation 等待與順序、取消／樂觀更新回復、cache 一致性及 lockfile 對應實作 |
+| TanStack Query／React Query hook、key factory、mutation 或 cache 操作，含專案 wrapper | [query-cache-review](../overlays/staged-review-workflow/references/query-cache-review.md) | key 與輸入一致性、失效／refetch 範圍、mutation 等待與順序、取消／樂觀更新回復、cache 一致性及 lockfile 對應實作 |
+| OpenAPI schema、產生的型別或工具設定變更 | [openapi-typescript](../skills/openapi-typescript/SKILL.md) | 比對 schema、實際宣告與呼叫端，不重新產生檔案 |
 | 表單的 values、reset、subscription、submit 或 Zod schema | [react-hook-form-zod](../skills/react-hook-form-zod/SKILL.md) | dirty 欄位與背景刷新、儲存／取消後的基準、切換資料身分、數字空值與 input/output 型別、非同步送出 |
 | 翻譯 key、locale、格式或初始化 | [internationalization-i18n](../skills/internationalization-i18n/SKILL.md) | 保留現有框架及訊息格式，檢查 namespace、插值、複數、初始化與 server/client 邊界；CLI status 不代表譯文品質 |
 | 頁面層級、密度、版型或明確設計 critique | [frontend-design](../skills/frontend-design/SKILL.md) | 依 Persuade／Operate／Read／Experience 判斷；尊重既有 token、內容與核准設計，不以個人美感要求重做 |

@@ -186,7 +186,6 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
             raise ValueError(f"Duplicate skill slug '{slug}' in plugin '{plugin}'")
         slugs.add(slug)
         destination = skills_out / slug
-        copy_rendered_tree(source, destination, domain_id, title)
         if slug in {"staged-review-workflow", "branch-review-workflow"}:
             review_core = SHARED / "review-core" / "references"
             if review_core.is_dir():
@@ -202,27 +201,13 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
             staged_support = SHARED / "skills" / "staged-review-workflow"
             for support_dir in ("references", "scripts", "templates"):
                 source_dir = staged_support / support_dir
-                target_dir = destination / support_dir
                 if source_dir.is_dir():
-                    for source_file in source_dir.rglob("*"):
-                        if not source_file.is_file():
-                            continue
-                        relative = source_file.relative_to(source_dir)
-                        target = target_dir / relative
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        if source_file.suffix in {".md", ".txt", ".json"}:
-                            target.write_text(
-                                render_template(source_file.read_text(encoding="utf-8"), domain_id, title),
-                                encoding="utf-8",
-                            )
-                        else:
-                            shutil.copy2(source_file, target)
-            routing_overlay = domain_root / "overlays" / "staged-review-workflow" / "references" / "skill-routing.md"
-            if routing_overlay.is_file():
-                (destination / "references" / "skill-routing.md").write_text(
-                    render_template(routing_overlay.read_text(encoding="utf-8"), domain_id, title),
-                    encoding="utf-8",
-                )
+                    copy_rendered_tree(source_dir, destination / support_dir, domain_id, title)
+            shared_overlay = domain_root / "overlays" / "staged-review-workflow"
+            if shared_overlay.is_dir():
+                copy_rendered_tree(shared_overlay, destination, domain_id, title)
+        # Mode-specific adapters override shared support. Apply the domain last.
+        copy_rendered_tree(source, destination, domain_id, title)
         overlay = domain_root / "overlays" / slug
         if overlay.is_dir():
             copy_rendered_tree(overlay, destination, domain_id, title)

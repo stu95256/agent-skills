@@ -8,7 +8,7 @@ import sys
 from typing import Any
 
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
-from review_preflight import load_object, normalize, preflight, string_ids
+from review_preflight import load_object, normalize, preflight, profile_name, string_ids
 from review_snapshot import recheck, verify_snapshot
 
 
@@ -18,6 +18,21 @@ def content_id(value: Any) -> str:
 
 def read_record(store: EvidenceStore, ref: dict[str, Any]) -> dict[str, Any]:
     return normalize(store.verify_descriptor(ref))[0]
+
+
+def check_primary_policy(previous: dict[str, Any], current: dict[str, Any]) -> None:
+    """Retries can escalate a risk but cannot discard a required coverage check."""
+    if current.get("resultKind") != "primary":
+        return
+    before = previous.get("expected", {})
+    after = current["expected"]
+    if before.get("review_profile", "deep") != after.get("review_profile", "deep"):
+        raise EvidenceError("repair changed review profile")
+    if profile_name(after.get("review_profile", "deep")) == "light":
+        if before.get("risk") == "high" and after.get("risk") != "high":
+            raise EvidenceError("repair lowered review risk")
+        if current["agentName"].endswith(" Security Reviewer") and after.get("risk") != "high":
+            raise EvidenceError("security review requires high risk")
 
 
 def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id: str) -> dict[str, Any]:
@@ -46,6 +61,7 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
         if len(planned) != len(plan["jobs"]) or len(returned) != len(manifest["jobs"]) or set(planned) != set(returned):
             raise EvidenceError("stage manifest omits/duplicates planned jobs")
         for jid, job in planned.items():
+            check_primary_policy(jobs[jid]["job"] if jid in jobs else job, job)
             prompt_path = Path(job["promptPath"])
             store.check_path(prompt_path)
             if not prompt_path.is_absolute() or digest(prompt_path.read_bytes()) != job["promptSha256"]:
@@ -69,6 +85,8 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
                     raise EvidenceError("stage normalized result differs from original raw bytes")
             history = dict(jobs.get(jid, {}).get("raw_history", {}))
             for prior in outcome["attempts"]:
+                if prior.get("resultKind") == "primary" and "expected" in prior:
+                    check_primary_policy(prior, job)
                 if prior.get("status") != "returned" or prior.get("resultKind") not in {"primary", "auxiliary"}:
                     continue
                 record = read_record(store, prior["raw"])
@@ -188,6 +206,13 @@ def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
         if (job.get("resultKind") != "primary" or job.get("expected", {}).get("snapshot_id") != snapshot["snapshot_id"]
                 or any(not job.get("expected", {}).get(k) or assignment.get(k) != job["expected"][k] for k in bound_fields)):
             raise EvidenceError("primary assignment differs from submitted stage job")
+        # Never reinterpret a frozen two-seat job as a lower-cost review.
+        expected = job["expected"]
+        if expected.get("review_profile", "deep") != pp.get("profile", "deep"):
+            raise EvidenceError("review profile differs from submitted stage job")
+        if profile_name(pp.get("profile", "deep")) == "light":
+            if expected.get("risk") != assignment.get("risk"):
+                raise EvidenceError("review risk differs from submitted stage job")
         if execution["status"] == "returned":
             for prefix in ("raw", "normalized"):
                 ref = execution["attempt"][prefix]
@@ -330,7 +355,7 @@ def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     for cell_id in ready["preflight"]["coverage_gaps"]:
         cell = cells[cell_id]
         errors.append(f"必要審查席位不足：{cell['path']} — {cell['skill_used']}（{cell_id}）")
-    required = {"coverage": set(cells), "claims": set(ready["candidate_ids"])}
+    required = {"coverage": set(ready["preflight"]["coverage_ids"]), "claims": set(ready["candidate_ids"])}
     checked: dict[str, set[str]] = {"coverage": set(), "claims": set()}
     bundles = {b["candidate_id"]: b for b in ready["bundles"]}
     confirmed: dict[str, dict[str, Any]] = {}
@@ -426,6 +451,7 @@ def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
         "Request changes" if any(f["severity"] in {"critical", "high"} and f["is_blocking"] for f in confirmed.values()) else
         "Comment" if confirmed else "Approve")
     return {"schema": "review-final-manifest-v1", "snapshot_id": ready["snapshot"]["snapshot_id"],
+            "profile": ready["preflight"]["profile"], "coverage_ids": ready["preflight"]["coverage_ids"],
             "snapshot": plan["snapshot"], "mode": ready["snapshot"]["mode"],
             "git_identities": ready["snapshot"]["git_identities"], "refs": ready["snapshot"]["refs"],
             "target_freshness": ready["snapshot"]["target_freshness"], "repo": str(store.repo),
@@ -438,8 +464,12 @@ def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
 
 def render_report(manifest: dict[str, Any]) -> str:
     mode = "暫存區" if manifest["mode"] == "staged" else "分支"
-    lines = [f"# 前端{mode}審查報告", "", f"審查快照：`{manifest['snapshot_id']}`", "",
+    profile = profile_name(manifest.get("profile", "deep"))
+    label = "Deep" if profile == "deep" else "輕量（Light）"
+    lines = [f"# {mode}審查報告 · {label}", "", f"審查快照：`{manifest['snapshot_id']}`", "",
              f"結果：**{manifest['verdict']}**", ""]
+    if profile == "light":
+        lines += ["每個範圍至少需一位審查者，僅高風險或重新分派的範圍另驗覆蓋。所有候選問題均須獨立驗證。", ""]
     for key, value in manifest["git_identities"].items():
         lines.append(f"- {key}：`{value}`")
     if manifest["mode"] == "branch":
@@ -491,7 +521,10 @@ def main(argv: list[str] | None = None) -> int:
             ready = prepare(store, plan)
             payload = {"coverage_input_id": ready["coverage_input_id"], "bundles": ready["bundles"],
                        "preflight": ready["preflight"]}
-            output = {"validation_inputs": store.publish(canonical_json(payload)), **{k: payload[k] for k in ("coverage_input_id",)}}
+            output = {"validation_inputs": store.publish(canonical_json(payload)),
+                      "coverage_input_id": ready["coverage_input_id"],
+                      "coverage_ids": ready["preflight"]["coverage_ids"], "claim_ids": ready["candidate_ids"],
+                      "mechanically_complete": ready["preflight"]["mechanically_complete"]}
             code = 0
         else:
             manifest = finalize(store, plan)

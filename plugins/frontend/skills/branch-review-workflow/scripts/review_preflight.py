@@ -57,9 +57,21 @@ def string_ids(value: Any, label: str) -> list[str]:
 
 
 IDENTITY_FIELDS = ("packet_id", "reviewer_id", "scope_id", "skill_used", "skill_path")
+SEATS = {"deep": 2, "light": 1}
+
+
+def profile_name(value: Any) -> str:
+    # Preserve the original spelling in frozen packets and compare echoes exactly.
+    # Only the policy and report use the current name.
+    if value in ("standard", "輕量"):
+        return "light"
+    if not isinstance(value, str) or value not in SEATS:
+        raise PreflightError("profile must be deep or light")
+    return value
 
 
 def validate_plan(plan: dict[str, Any]) -> dict[str, str]:
+    profile = profile_name(plan.get("profile", "deep"))
     if not isinstance(plan.get("snapshot_id"), str) or not plan["snapshot_id"]:
         raise PreflightError("snapshot_id is required")
     cells = plan.get("required_cells")
@@ -78,6 +90,8 @@ def validate_plan(plan: dict[str, Any]) -> dict[str, str]:
     for assignment in assignments:
         if not isinstance(assignment, dict):
             raise PreflightError("assignment must be an object")
+        if profile == "light" and assignment.get("risk") not in ("routine", "high"):
+            raise PreflightError("light assignments require routine or high risk")
         for key in (*IDENTITY_FIELDS, "seat_id"):
             if not isinstance(assignment.get(key), str) or not assignment[key]:
                 raise PreflightError(f"assignment requires {key}")
@@ -130,6 +144,13 @@ def check_response(record: dict[str, Any], assignment: dict[str, Any], plan: dic
         errors.append("scope arrays do not partition the assignment")
     if unreviewed:
         errors.append("unreviewed assigned cells")
+    if profile_name(plan.get("profile", "deep")) == "light":
+        if record.get("review_profile") != plan["profile"] or record.get("risk") != assignment["risk"]:
+            errors.append("review profile or risk differs from assignment")
+        traces = record.get("inspections")
+        if (not isinstance(traces, dict) or set(traces) != set(reviewed)
+                or any(not isinstance(v, str) or not v.strip() for v in traces.values())):
+            errors.append("light requires an inspection trace for every reviewed cell")
     findings = record.get("findings")
     if not isinstance(findings, list) or any(not isinstance(f, dict) for f in findings):
         raise PreflightError("explicit findings array is required")
@@ -189,8 +210,14 @@ def preflight(plan: dict[str, Any], base: Path) -> dict[str, Any]:
         except (OSError, UnicodeError, ValueError, RecursionError) as exc:
             result["errors"] = [str(exc)]
         results.append(result)
-    gaps = [cell for cell, ids in seats.items() if len(ids) < 2]
+    profile = profile_name(plan.get("profile", "deep"))
+    gaps = [cell for cell, ids in seats.items() if len(ids) < SEATS[profile]]
+    coverage_ids = set(skills) if profile == "deep" else {
+        cell for a in plan["assignments"] if a.get("risk") == "high" or "retired" in a
+        for cell in a["assigned_cells"]
+    }
     return {
+        "profile": profile, "required_seats": SEATS[profile], "coverage_ids": sorted(coverage_ids),
         "snapshot_id": plan["snapshot_id"], "records": results,
         "raw_finding_inventory": [
             {"raw_id": "sha256:" + r["raw_sha256"],

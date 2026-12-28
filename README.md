@@ -50,9 +50,15 @@ Do not copy plugins into `~/.copilot` or install them as a second personal custo
 
 ## Review Dispatcher
 
-Staged and branch review workflows use [extensions/review-dispatcher](./extensions/review-dispatcher/README.md).
+Choose **Frontend Review** or **Backend Review** and ask for `staged review` or `branch review topic into master`. Both default to Deep. To request a lighter pass, use `light staged review`, `輕量 branch review topic into main` or `quick staged review`. All profiles use Git and Python 3.10+ to inspect frozen index or commit data.
 
-The shared tool ID is `agent-skills.review-dispatcher/{environment,runStage}`. It is optional for plugin installation but required for staged/branch review.
+| Profile | Primary review | Independent checks |
+|---|---|---|
+| Deep (default) | Two independent reviewers per skill and scope | Every candidate and all coverage |
+| Light (explicit `light` or `輕量`) | One reviewer per skill and scope | Every candidate, plus high-risk or reassigned coverage |
+| Quick (explicit) | One direct pass, no extension | Self-check only, no formal approval |
+
+Deep and Light require the [Review Dispatcher](./extensions/review-dispatcher/README.md) tools `agent-skills.review-dispatcher/{environment,runStage}`. Missing required capability leaves the review incomplete. Existing plans without a profile retain Deep requirements. See [evaluation instructions](shared/docs/REVIEW_EVALUATION.md) for blind regression cases and scoring.
 
 ## Sources and manifests
 

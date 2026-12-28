@@ -29,6 +29,12 @@ class SkillkitTests(unittest.TestCase):
                         for mode in modes
                     )
                     self.assertEqual(staged, branch)
+                    branch_dir = output / "skills" / modes[1]
+                    for rel in ("templates/subagent-prompt.md", "templates/final-report.md", "references/research-notes.md"):
+                        source = ROOT / "shared" / "skills" / modes[1] / rel
+                        self.assertEqual((branch_dir / rel).read_text(encoding="utf-8"),
+                                         cli.render_template(source.read_text(encoding="utf-8"), plugin, title))
+                    self.assertTrue((branch_dir / "scripts/review_snapshot.py").is_file())
                     self.assertNotIn("{{Domain}}", staged)
                     self.assertNotIn("{{domain}}", staged)
                     for role in ("Reviewer", "Security Reviewer", "Review Validator"):

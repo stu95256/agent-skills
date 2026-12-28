@@ -19,7 +19,7 @@ plugins/<domain>/
     └── rules/                 # frontend: 2；backend: 1
 ```
 
-在 VS Code 開啟 **Chat: Open Customizations** → Plugins → **Install Plugin from Source**，選擇 `plugins/frontend/` 或 `plugins/backend/`；停用或移除 plugin 即可整組關閉。若之前曾安裝到全域，請先檢查並移除本 catalog 的重複項目。Plugin 不會安裝 Review Dispatcher Extension，需另外安裝。Backend 尚無專屬 skills；下方 Frontend Implementation 與 Skill Creator 的步驟只適用 frontend。
+在 VS Code 開啟 **Chat: Open Customizations** → Plugins → **Install Plugin from Source**，選擇 `plugins/frontend/` 或 `plugins/backend/`；停用或移除 plugin 即可整組關閉。若之前曾安裝到全域，請先檢查並移除本 catalog 的重複項目。使用 Deep 或輕量模式審查時請另裝 Review Dispatcher Extension。明確指定 Quick 可直接審查，不產生正式核准。下方 Frontend Implementation 與 Skill Creator 的步驟只適用 frontend。
 
 不能只看到檔案存在就視為載入成功；請以 Open Customizations／Diagnostics 的實際來源為準。`com.github.copilot/rules` 在非 Copilot client（例如 Codex）不一定會被當成 Instructions。
 
@@ -55,7 +55,7 @@ BYOK Provider 與模型設定仍屬於目前的 VS Code Profile；不屬於 plug
 1. 重新載入 VS Code 視窗。
 2. 新建 **Local** session，選取已設定的 BYOK 模型；執行 **Chat: Open Customizations**，確認 Skills、Agents、Instructions 均出現且來源路徑正確。
 3. 在 Chat 視窗開啟 **Diagnostics**，確認沒有 invalid name、frontmatter 或 missing resource 錯誤。
-4. Review coordinator 需先安裝 [Review Dispatcher](https://github.com/stu95256/agent-skills/blob/main/extensions/review-dispatcher/README.md)，在 Tools 選單啟用其 `environment`／`runStage`，並為 validator 設定預期模型。其他 coordinator 啟用 `agent/runSubagent`。
+4. 使用預設的 Deep 或指定輕量模式（`light`）時需先安裝 [Review Dispatcher](https://github.com/stu95256/agent-skills/blob/main/extensions/review-dispatcher/README.md)，在 Tools 選單啟用其 `environment`／`runStage`，並為 validator 設定預期模型。其他 coordinator 啟用 `agent/runSubagent`。
 5. Frontend 的 picker 入口為 **Frontend Implementation**、**Frontend Review**、**VS Code Skill Creator**；backend 只有 **Backend Review**（其他個人 Agent 不受影響）。
 6. 選取該域的 Review coordinator，依 Extension 的 live smoke 程序確認實際 worker 派送。
 7. 執行 Repository validator：
@@ -89,7 +89,7 @@ agents:
   - Frontend Reviewer
 ```
 
-Review main agent 透過 `agent-skills.review-dispatcher/runStage` 每階段提交一次計畫，由 Extension 直接呼叫 Local subagent。預設最多重試 20 次；一般失敗等待 3 秒，rate limit 等待 60 秒，單次呼叫沒有逾時。結果分檔保存到 checkout 外，全階段結束只回傳 manifest 位置。詳見[批次派工協定](../skills/staged-review-workflow/references/batch-dispatch.md)。
+Deep 與輕量模式的審查主代理 透過 `agent-skills.review-dispatcher/runStage` 每階段提交一次計畫，由 Extension 直接呼叫 Local subagent。預設最多重試 20 次；一般失敗等待 3 秒，rate limit 等待 60 秒，單次呼叫沒有逾時。結果分檔保存到 checkout 外，全階段結束只回傳 manifest 位置。詳見[批次派工協定](../skills/staged-review-workflow/references/batch-dispatch.md)。
 
 其他 coordinator 仍以 `#tool:agent/runSubagent` 直接呼叫工具。Extension 的後端呼叫和這些直接呼叫都使用 `agentName` 指定 worker、`description` 簡述工作、`prompt` 提供完整任務；review Extension 另明確提供預期 `model`。`agents` 中的名稱區分大小寫，必須與 worker 的 `name` 完全一致。省略 `agentName` 會繼承目前 agent，不能當成嚴格 review 的匿名備援。Local 呼叫為 stateless one-shot；原生 Copilot 的 `task` 不是這個 API 的別名。
 

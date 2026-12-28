@@ -1,51 +1,30 @@
-# Research Notes: Staged Review Workflow
+# Branch Review Workflow — Research Notes
 
-Research date: 2026-05-29
+## Design basis
 
-Historical source notes; operational rules were revised on 2026-10-29 in the [shared review contract](review-contract.md). The contract is authoritative for snapshot identity, current routing, coverage cells and validation. The external sources below were not re-researched in that follow-up.
+This workflow adapts the project's `staged-review-workflow` from index-based review to commit/ref-based pre-merge review.
 
-## Goal
+Key Git semantics used:
 
-Create a backend-focused review workflow for already staged changes (`git diff --cached`) that uses many independent sub-agents, requires at least two sub-agents for every selected review skill, records each reviewer result, and produces a consolidated report with path, severity, and recommended fix.
+- `git merge-base <target> <source>` identifies the common ancestor used to isolate source-branch contribution.
+- `git diff <merge-base> <source>` is equivalent in intent to the common `git diff <target>...<source>` review range while making the pinned merge base explicit.
+- `git diff <target>..<source>` compares endpoint trees and can include effects from target-only changes when histories diverged, so it is not used as the branch-contribution definition.
+- Refs are resolved to immutable commit SHAs before dispatch so moving branches cannot silently change reviewer scope.
+- `git show <sha>:<path>` supplies branch-specific file context without checkout.
+- `git merge-tree` may provide optional conflict/integration evidence without changing the working tree, but it is not treated as proof that a future merge will succeed.
 
-Unit test recommendations are intentionally excluded by user requirement.
+Workflow/quality sources:
 
-## External Sources Checked
+- Existing local `staged-review-workflow` for skill selection, real-sub-agent quorum, explicit semantic records with retained raw evidence, validation, aggregation, no-unit-test policy, and concise Chinese findings-only output. See the current [runtime protocol](../../staged-review-workflow/references/runtime-and-evidence.md) for returned-evidence acceptance and bounded semantic repair.
+- Git documentation concepts: revisions, merge-base, diff ranges, diff rename detection, and merge-tree.
+- GitHub code-review conventions for reviewing `base...head` changes before merge.
+- Local `code-review-and-quality`, `typescript-code-reviewer`, `secpriv-code-review`, and the stack-specific skills routed by the domain profile.
 
-| Source | URL | Relevant workflow idea used |
-|---|---|---|
-| Anthropic Claude Code subagents docs | https://docs.anthropic.com/en/docs/claude-code/sub-agents | Use specialized sub-agents such as code reviewers with independent context; sub-agents can be configured for code quality/security/best-practice review and used proactively after code changes. |
-| GitHub Docs: reviewing proposed changes in a pull request | https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/reviewing-proposed-changes-in-a-pull-request | Understand the purpose of the change, review changed files, track viewed/progress state, then submit a summary with approve/request-changes style verdict. |
-| Google Engineering Practices: The Standard of Code Review | https://google.github.io/eng-practices/review/reviewer/standard.html | Prefer approving changes that improve overall code health even if not perfect; review should optimize code health and maintainability. |
-| Google Engineering Practices: What to look for in a code review | https://google.github.io/eng-practices/review/reviewer/looking-for.html | Review design, functionality, complexity, naming, comments, style, consistency, and documentation; this workflow intentionally excludes unit-test advice per project requirement. |
-| Google Engineering Practices: How to write code review comments | https://google.github.io/eng-practices/review/reviewer/comments.html | Comments should explain why an issue matters and provide guidance without rewriting the solution for the author. |
-| SmartBear code review best practices | https://smartbear.com/learn/code-review/best-practices-for-peer-code-review/ | Findings need to be logged/tracked so review defects do not disappear in discussion. This maps to the reviewer ledger and consolidated findings table. |
-| Local staged skill: `code-review-and-quality` | `skills/code-review-and-quality/SKILL.md` | Coordinator should gather minimal shared context, launch independent review passes, wait for results, then merge findings by severity and preserve residual risk. |
-| Local staged skill: `secpriv-code-review` | `skills/secpriv-code-review/SKILL.md` | Security/privacy review benefits from detector-validator methodology, high-confidence findings, and explicit structured output. |
+## Deliberate decisions
 
-## Workflow Decisions
-
-1. **Staged diff as source of truth**
-   - Use `git diff --cached --name-only`, `git diff --cached --stat`, and `git diff --cached`.
-   - Do not review unstaged changes.
-
-2. **Two sub-agents per selected skill**
-   - One reviewer pass can miss issues or overfit to a viewpoint.
-   - The workflow requires at least two independent passes for every selected skill.
-   - The two reviewers get the same diff but different angle prompts.
-
-3. **Backend-specific conditional routing**
-   - Core review skills always run.
-   - React, hooks, design, forms, data grid, i18n, routing, Tailwind and Ant Design criteria are selected only for concrete risks in the captured diff. Excluded specialist workflows are not routed.
-
-4. **Structured records**
-   - Prefer compact JSON with explicit reviewer identity, snapshot/scope, Skill provenance, actual coverage and findings; optional counts/markers do not gate coverage.
-   - The coordinator reads the returned manifest and evidence, then builds the reviewer ledger before summarizing findings. Current acceptance and handoff rules are in the [runtime protocol](runtime-and-evidence.md).
-
-5. **No unit-test-only advice**
-   - Reviewers must not recommend adding unit tests or increasing coverage. Actual defects in changed assertions/mocks that conceal a behavior error remain reviewable.
-   - If a reviewer returns a unit-test-only finding, the coordinator drops it.
-
-6. **Final report shape**
-   - User receives severity-grouped findings.
-   - Each finding includes path, line if available, issue, why it matters, and recommended fix.
+1. Default target is `master` because that is the user's requested merge destination, while allowing an explicit target override.
+2. A freshly fetched `origin/master` is preferred when available; freshness status is recorded when fetch cannot run.
+3. Dirty working trees do not block branch review because the review packet is commit-SHA-based, but all uncommitted state is explicitly out of scope.
+4. The workflow never checks out the source branch, making it safe to review local or remote refs without disturbing the user's current worktree.
+5. Findings must be attributable to the source contribution or its interaction with the pinned target; target-only defects are excluded.
+6. The final report includes source and target short SHAs so the user can identify the reviewed snapshot without exposing reviewer internals.

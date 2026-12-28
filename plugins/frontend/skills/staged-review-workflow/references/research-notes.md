@@ -1,5 +1,7 @@
 # Research Notes: Staged Review Workflow
 
+Historical design notes. The two-reviewer policy describes Deep. Follow the [current profile contract](review-contract.md) for new runs.
+
 Research date: 2026-05-29
 
 Historical source notes; operational rules were revised on 2026-10-29 in the [shared review contract](review-contract.md). The contract is authoritative for snapshot identity, current routing, coverage cells and validation. The external sources below were not re-researched in that follow-up.

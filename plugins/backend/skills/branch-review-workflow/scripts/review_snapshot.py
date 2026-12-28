@@ -282,25 +282,70 @@ def recheck(store: EvidenceStore, snapshot: dict[str, Any]) -> bool:
             and digest(cap.git("ls-files", "--stage", "-z")) == snapshot["git_identities"]["index_sha256"])
 
 
+def view(store: EvidenceStore, snapshot: dict[str, Any], paths: list[str]) -> dict[str, Any]:
+    """Keep full tree maps and receipts out of the reviewer's context window."""
+    result = {k: snapshot[k] for k in ("snapshot_id", "mode", "state", "git_identities", "target_freshness")}
+    if not paths:
+        result.update(patch=snapshot["patch"], files=[
+            {k: f[k] for k in ("status", "old_path", "path")} for f in snapshot["files"]
+        ])
+        return result
+    changed = {f["path"]: f for f in snapshot["files"]}
+    files = []
+    cap = Capture(store)
+    blobs = {}
+    for path in dict.fromkeys(paths):
+        if path in changed:
+            files.append(changed[path])
+            continue
+        # Unchanged caller/config paths must use frozen IDs even if HEAD or
+        # the index moved. Never resolve them against a live working file.
+        item = {"path": path}
+        for side in ("base", "new"):
+            entry = snapshot[side + "_entries"].get(path)
+            item[side] = entry
+            if entry and entry["mode"] != "160000":
+                oid = entry["blob"]
+                if oid not in blobs:
+                    data = cap.git("cat-file", "blob", oid)
+                    blobs[oid] = {"content": store.publish(data), "receipt": cap.receipts[-1]}
+                item[side] = {**entry, **blobs[oid]}
+        if not item["base"] and not item["new"]:
+            raise SnapshotError(f"path absent from both pinned trees: {path}")
+        files.append(item)
+    return {**result, "files": files}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("staged", "branch", "recheck"))
+    parser.add_argument("command", choices=("staged", "branch", "view", "recheck"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--store", required=True, type=Path)
     parser.add_argument("--source")
     parser.add_argument("--target", default="master")
     parser.add_argument("--fetch-remote")
-    parser.add_argument("--snapshot", type=Path, help="JSON artifact descriptor returned by capture")
+    parser.add_argument("--snapshot", help="Capture's snapshot.id or a JSON descriptor file")
+    parser.add_argument("--path", action="append", default=[], help="Return frozen descriptors for a changed or context path")
     options = parser.parse_args(argv)
     try:
         store = EvidenceStore(options.repo, options.store)
-        if options.command == "recheck":
+        if options.path and options.command != "view":
+            raise SnapshotError("--path applies only to view")
+        if options.command in ("view", "recheck"):
             if options.snapshot is None:
-                raise SnapshotError("--snapshot descriptor file is required")
-            snapshot = verify_snapshot(store, load_object(options.snapshot.read_text(encoding="utf-8-sig")))
-            valid = recheck(store, snapshot)
-            result = {"snapshot_id": snapshot["snapshot_id"], "valid": valid}
-            code = 0 if valid else 1
+                raise SnapshotError("--snapshot is required")
+            if options.snapshot.startswith("sha256:"):
+                ref = store.descriptor(store.get(options.snapshot))
+            else:
+                ref = load_object(Path(options.snapshot).read_text(encoding="utf-8-sig"))
+            snapshot = verify_snapshot(store, ref)
+            if options.command == "view":
+                result = view(store, snapshot, options.path)
+                code = 0
+            else:
+                valid = recheck(store, snapshot)
+                result = {"snapshot_id": snapshot["snapshot_id"], "valid": valid}
+                code = 0 if valid else 1
         else:
             snapshot = capture_snapshot(store, options.command, options.source, options.target, options.fetch_remote)
             result = {"snapshot": store.publish(canonical_json(snapshot)), "snapshot_id": snapshot["snapshot_id"], "state": snapshot["state"]}

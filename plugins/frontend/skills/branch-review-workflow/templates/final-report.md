@@ -1,3 +1,3 @@
-# Staged Review Final Report
+# Branch Review Final Report
 
-Read the `report` artifact returned by `review_finalize.py finalize` under [automation](../references/automation.md) and return its generated Chinese text unchanged, including findings, identities, verdict and limits. Keep operational bookkeeping internal unless requested.
+Use the shared [report return contract](../../staged-review-workflow/templates/final-report.md) for the `report` artifact returned by branch finalization.

@@ -4,16 +4,17 @@ Coordinator only: read after freezing the changed paths/hunks. Workers receive o
 
 Apply the [contract's selection rules](review-contract.md#selection-and-coverage): baseline once, specialists only for a specific changed-hunk risk and no generic substitute for missing criteria. An extension or installed dependency alone is insufficient. All selected checklists remain subordinate to [the finding gate](finding-gate.md).
 
-Use `Frontend Reviewer` for baseline and non-security specialist seats. Use `Frontend Security Reviewer` for the security specialist seats below, with distinct independent packets/angles. Use `Frontend Review Validator` only for semantic validation.
+Use `Frontend Reviewer` for baseline and non-security specialist seats. Use `Frontend Security Reviewer` for the security specialist seats below, with high risk. In Deep give the two seats distinct angles. In Quick inspect selected criteria directly without dispatch. Use `Frontend Review Validator` only for semantic validation.
 
 | Diff evidence / question | Skill | Review emphasis |
 |---|---|---|
-| Type contract, assertion, unsafe narrowing, async error boundary | `typescript-code-reviewer` | Reachable type/runtime failure |
+| Changed OpenAPI schema, client declarations or generator settings | [openapi-typescript](../../openapi-typescript/SKILL.md) | Compare canonical schema, generated shape and actual consumer. Trace nullable vs absent, enums and operation IDs. Check locked generator options without regenerating. |
+| Type contract, assertion, unsafe narrowing, async error boundary | `typescript-code-reviewer` | Trace the changed type to reachable runtime inputs. Skip when the only question is already handled by the API contract row. |
 | State ownership, hook ordering, component contract | `frontend-ui-engineering` | Observable state/component behavior |
 | Effect, subscription, cleanup, async synchronization | `react-useeffect` | Stale values, races and disposal |
-| React and Next.js performance | `vercel-react-best-practices` | Request waterfalls, bundle size, rendering and re-renders using bundled rules |
-| TanStack Query / React Query hooks, query-key factories, query functions/options, mutations or QueryClient/cache operations | `frontend-ui-engineering` | Key identity and all query inputs; enabled/dependent queries; invalidation/refetch matching; mutation ordering and awaited completion; optimistic rollback, cancellation and cache consistency; locked-version semantics |
-| Changed render cost, bundle or server/client boundary | `performance-optimization` | Evidence of a performance regression |
+| React/Next.js rendering, request waterfalls or bundle changes | `vercel-react-best-practices` | Request waterfalls, bundle size, rendering and re-renders using bundled rules |
+| Changed result-cache key factories (including local `Map` caches), TanStack Query hooks, options, mutations or QueryClient operations | [query-cache-review](query-cache-review.md) | Trace query identity, invalidation, mutation ordering and rollback across callers. |
+| Distinct non-React algorithmic cost or I/O bottleneck beyond the preceding React rules | `performance-optimization` | Evidence of a performance regression |
 | Auth, permissions, untrusted data/HTML, secrets, storage, analytics | `secpriv-code-review` | Exploit/privacy path; dispatch Frontend Security Reviewer |
 | Surface hierarchy, dashboard density, new layout or explicit design critique | `frontend-design` | Choose Persuade/Operate/Read/Experience; preserve approved tokens, content and identity |
 | Changed UI affordance, copy, responsive or interaction behavior | `web-design-guidelines` | Concrete behavior against applicable project conventions |
@@ -29,6 +30,6 @@ Use `Frontend Reviewer` for baseline and non-security specialist seats. Use `Fro
 
 Read conditional resources only for the selected risk: RHF's form-lifecycle reference, i18n's localization/message-format references, design's surface modes/quality, or TDD's tests/mocking guidance. Do not launch their implementation steps during review. i18next-cli is relevant only to an i18next project and its compatible installed version; no forced framework migration or new CLI dependency. Extraction/status is not proof of translation quality.
 
-For TanStack Query, inspect the pinned callers, key factories, mutation handlers and version-relevant library documentation. A changed wrapper or shared key factory triggers this row even when the changed file has no direct package import. An unchanged installed dependency alone does not. Use matching implementation source for claims about callbacks, invalidation promises, cancellation or cache defaults.
+For a changed cache key or Query wrapper, even without a library import, inject only the linked query criteria under `skill_used=query-cache-review` and bind its exact path. Do not add the UI skill unless a separate component/state contract changed. Prefer one assignment across related hunks with the same risk and criteria.
 
 Overlapping Skills are not automatically cumulative. Select both only for distinct evidence-backed questions. Record a covered/deferred reason for overlaps; do not hide a material unreviewed risk to fit a budget. A selected Skill still receives its full mode quorum. Never add excluded specialist workflows. Source alone cannot prove rendered visual quality; use supplied version-relevant visual evidence and disclose limits.

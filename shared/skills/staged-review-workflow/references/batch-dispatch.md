@@ -1,6 +1,6 @@
 # Extension stage input and result
 
-Both review modes require the installed Review Dispatcher tools and named workers in VS Code Local. Missing required capability means `Incomplete`. See the [Extension setup guide](../../../../extensions/review-dispatcher/README.md) when installation is needed.
+Deep and Light in both review modes require the installed Review Dispatcher tools and named workers in VS Code Local. Missing required capability means `Incomplete`. See the [Extension setup guide](../../../../extensions/review-dispatcher/README.md) when installation is needed.
 
 ## Prepare once
 
@@ -40,7 +40,7 @@ Create one JSON plan with this shape (replace sample paths/identities and the ex
 }
 ```
 
-`jobs` contains all required independent seats. Workflow stage kinds are `primary`, `validation`, `repair`; do not submit `final-manifest` jobs. Final reconciliation is [local automation](automation.md). Result kinds remain `primary`, `validator`, `auxiliary`. Jobs bind packet/snapshot/scope; primary also binds reviewer/Skill; validators bind pass/batch/draft. Add generated coverage `input_id` to `expected`. Auxiliary uses its separate contract.
+`jobs` contains all required independent seats. Workflow stage kinds are `primary`, `validation`, `repair`; do not submit `final-manifest` jobs. Final reconciliation is [local automation](automation.md). Result kinds remain `primary`, `validator`, `auxiliary`. Jobs bind packet/snapshot/scope. Primary jobs bind reviewer and Skill. For Light add `"review_profile":"light"` and `"risk":"routine"` or `"risk":"high"` to every primary job’s `expected` and instruct the worker to echo both. Deep may omit these fields. Validators bind pass/batch/draft. Add generated coverage `input_id` to `expected`. Auxiliary uses its separate contract.
 
 Supply a model input only when the request or plan requires one. Use the plan's `model` for a stage or `jobs[].model` for an individual repair assignment. For a replacement with a new job ID, carry over the original job's explicit model when applicable. Use the exact name returned by the environment tool, and ask only if a required value is missing from the request and configuration.
 
@@ -56,7 +56,7 @@ Call `agent-skills.review-dispatcher/runStage` (`reviewDispatcher_runStage`) exa
 
 Submit the plan once and wait for the tool response. The Extension owns worker execution. Do not replay the call while it is pending or to retrieve its results.
 
-After primary aggregation, run `review_finalize.py prepare` and submit one validation stage for coverage and claims. Inspect blocked or degraded reviews and `valid=false` for bounded semantic repair. After corrections and auxiliary outcomes settle, run `review_finalize.py finalize` locally.
+After primary aggregation, run `review_finalize.py prepare` and submit one validation stage only for returned coverage and claim IDs. Skip the stage if both lists are empty. Inspect blocked or degraded reviews and `valid=false` for bounded semantic repair. After corrections and auxiliary outcomes settle, run `review_finalize.py finalize` locally.
 
 ## Read the result
 

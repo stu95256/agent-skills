@@ -2,7 +2,7 @@
 
 A workspace Extension for VS Code. The dispatcher calls runSubagent using the Chat invocation token. The main agent submits one frozen plan per review stage. Extension code directly invokes named subagents, launches all ready jobs by default, retries failed execution up to 20 times by default (21 total attempts including the first), waiting 60 seconds when the latest failure message contains `Rate limit exceeded` (case-insensitive), otherwise 3 seconds, and persists every attempt outside the reviewed checkout. The Chat tool returns only the final manifest reference after the whole stage settles.
 
-The shared [stage protocol](../../shared/skills/staged-review-workflow/references/batch-dispatch.md) defines plans, identities, artifacts and interrupted outcomes. Review acceptance, two independent seats per cell and validator gates remain owned by the review skills. The VSIX contains no credentials.
+The shared [stage protocol](../../shared/skills/staged-review-workflow/references/batch-dispatch.md) defines plans, identities, artifacts and interrupted outcomes. The review skills own acceptance, per-profile seat counts and validator gates. Light requires one primary seat per cell and Deep requires two. Quick runs directly without the Extension. The VSIX contains no credentials.
 
 ## Build and install
 
@@ -36,7 +36,7 @@ One Extension serves both domain plugins. A stage plan may dispatch only agents 
 
 ## Settings
 
-The staged/branch skills use the dispatcher only for primary reviewers and semantic coverage/claim validators. Their Python helpers capture snapshots, verify raw/normalized results and inventories, and generate the final verdict/report locally. No final-manifest/formatter agent is dispatched; the legacy stage-kind enum remains accepted for existing external callers. See [mechanical automation](../../shared/skills/staged-review-workflow/references/automation.md).
+Deep and Light use the dispatcher only for primary reviewers and semantic coverage/claim validators. Their Python helpers capture snapshots, verify raw/normalized results and inventories, and generate the final verdict/report locally. No final-manifest/formatter agent is dispatched; the legacy stage-kind enum remains accepted for existing external callers. See [mechanical automation](../../shared/skills/staged-review-workflow/references/automation.md).
 
 | Setting | Default | Meaning |
 |---|---|---|

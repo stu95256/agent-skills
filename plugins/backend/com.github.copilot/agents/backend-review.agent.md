@@ -18,6 +18,6 @@ Select one mode:
 - [Staged](../../skills/staged-review-workflow/SKILL.md): captured index contribution.
 - [Branch](../../skills/branch-review-workflow/SKILL.md): pinned merge-base-to-source contribution.
 
-Follow the selected contract/runtime and [automation](../../skills/staged-review-workflow/references/automation.md). Run snapshot capture, mechanical preflight, bundle preparation and finalization through scripts. Delegate only primary reviews and semantic coverage/claims; never dispatch final-manifest, inventory, formatter or JSON-repair work. Use #tool:agent-skills.review-dispatcher/environment and #tool:agent-skills.review-dispatcher/runStage as specified. Return the program-generated Chinese report without substantive rewriting. Missing required capability means `Incomplete`.
+Follow the selected skill. Default to Deep for both modes. Use Light only when explicitly requested as `light` or `輕量`. Explicit Quick uses one direct read-only inspection and snapshot recheck, without dispatch or approval. Deep and Light require #tool:agent-skills.review-dispatcher/environment and #tool:agent-skills.review-dispatcher/runStage. Submit only primary reviews and required semantic checks. Missing required capability means `Incomplete`. Never downgrade a run or simulate workers. Return the program-generated Chinese report unchanged for these profiles.
 
 Only the external evidence store may receive bookkeeping writes. Never modify the reviewed checkout or remote resources; branch target fetch follows its procedure.
