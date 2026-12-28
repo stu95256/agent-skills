@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
-import { connectSdk } from './sdk.js';
 
 const stages = ['primaryModel', 'validationModel', 'model'];
 const settings = () => vscode.workspace.getConfiguration('reviewDispatcher');
@@ -10,30 +9,20 @@ export async function openModelPanel(context: vscode.ExtensionContext) {
     vscode.ViewColumn.Active, { enableScripts: true, localResourceRoots: [], retainContextWhenHidden: true });
   context.subscriptions.push(panel);
   const labels = new Set<string>();
-  let efforts: Record<string, string[]> = {};
   const post = (message: unknown) => panel.webview.postMessage(message);
   const refresh = () => post({
     values: Object.fromEntries(stages.map(key => [key, settings().get(key, '')])),
-    aliases: settings().get('sdkModels', {}),
-    selected: settings().get('sdkReasoningEfforts', {}),
   });
   const listener = vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration('reviewDispatcher')) void refresh();
   });
   panel.onDidDispose(() => listener.dispose());
-  panel.webview.onDidReceiveMessage(async ({ key, id, value }) => {
+  panel.webview.onDidReceiveMessage(async ({ key, value }) => {
     try {
       if (key === 'ready') {
         await refresh();
         for (const model of await vscode.lm.selectChatModels({})) labels.add(model.name + ' (' + model.vendor + ')');
         await post({ labels: [...labels].sort() });
-        const backend = await connectSdk();
-        try {
-          efforts = backend.efforts;
-          await post({ efforts });
-        } finally {
-          await backend.client.stop();
-        }
         return;
       }
       if (typeof value !== 'string') return;
@@ -41,17 +30,7 @@ export async function openModelPanel(context: vscode.ExtensionContext) {
       if (stages.includes(key)) {
         if (value && !labels.has(value)) return;
         await config.update(key, value || undefined, vscode.ConfigurationTarget.Global);
-      } else {
-        if (typeof id !== 'string') return;
-        if (key === 'sdkModels') {
-          if (!labels.has(id) || (value && !Object.hasOwn(efforts, value))) return;
-        } else if (key === 'sdkReasoningEfforts') {
-          if (!Object.hasOwn(efforts, id) || (value && !efforts[id]?.includes(value))) return;
-        } else return;
-        const updated = { ...config.get<Record<string, string>>(key, {}) };
-        if (value) updated[id] = value;
-        else delete updated[id];
-        await config.update(key, updated, vscode.ConfigurationTarget.Global);
+
       }
       await refresh();
       await post({ status: stages.includes(key) && settings().get(key, '') !== value
@@ -83,8 +62,7 @@ p { color: var(--vscode-descriptionForeground); }
 </style>
 <h1>子代理模型設定</h1>
 <section></section>
-<p>初審與驗證優先使用各自的模型。SDK 對應依 VS Code 模型共用，思考程度依 SDK 模型共用。</p>
-<p>SDK 派送會將評審內容送至所選的 SDK 模型，請確認公司允許使用該模型。</p>
+<p>初審與驗證優先使用各自的 VS Code 模型。</p>
 <div role="status">正在讀取模型…</div>
 <script nonce="${nonce}">
 const api = acquireVsCodeApi();
@@ -112,26 +90,15 @@ function render() {
     heading.textContent = title;
     column.append(heading);
     const current = state.values[key];
-    const source = current || state.values.model;
-    const mapped = state.aliases[source] || '';
-    const ids = Object.keys(state.efforts || {});
-    const id = mapped || (ids.includes(source) ? source : '');
-    const levels = state.efforts?.[id] || [];
     dropdown(column, 'VS Code 模型', state.labels || [], current,
       key === 'model' ? '沿用計畫設定' : '沿用共用備用模型', key, '', !state.labels);
-    dropdown(column, 'Copilot SDK 對應', ids, mapped, '使用原始 ID 或代理設定',
-      'sdkModels', source, !current || !state.efforts);
-    dropdown(column, 'SDK 思考程度', levels, state.selected[id] || '',
-      !id ? '請先設定 SDK 對應' : levels.length ? '使用模型預設值' : '未提供可選等級',
-      'sdkReasoningEfforts', id, !id || !state.efforts || (!levels.length && !state.selected[id]));
     section.append(column);
   }
 }
 window.addEventListener('message', ({data}) => {
   Object.assign(state, data);
   if (data.status !== undefined) statusLine.textContent = data.status;
-  if (data.efforts) statusLine.textContent = '';
-  if (data.labels) statusLine.textContent = '正在讀取 SDK 模型…';
+  if (data.labels) statusLine.textContent = '';
   if (state.values && !data.status) render();
 });
 api.postMessage({key:'ready'});

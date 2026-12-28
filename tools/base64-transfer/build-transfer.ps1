@@ -24,7 +24,10 @@ try {
             $destination = Join-Path $stageRoot $dir
             New-Item -ItemType Directory -Path $destination -Force | Out-Null
             Get-ChildItem -LiteralPath $source -Force -Recurse |
-                Where-Object { $_.FullName -notmatch '(^|[\\/])node_modules([\\/]|$)' } |
+                Where-Object {
+                    $_.FullName -notmatch '(^|[\\/])node_modules([\\/]|$)' -and
+                    $_.Extension -ne '.vsix'
+                } |
                 ForEach-Object {
                     $relativePath = $_.FullName.Substring($source.Length).TrimStart([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
                     $targetPath = Join-Path $destination $relativePath

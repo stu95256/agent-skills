@@ -1,8 +1,8 @@
 # Review Dispatcher
 
-A workspace Extension for VS Code. With a Chat token the dispatcher calls runSubagent. Without one it starts an independent Copilot SDK client per stage and creates a named session for each attempt. The main agent submits one frozen plan per review stage. Extension code directly invokes named subagents, launches all ready jobs by default, retries failed execution up to 20 times by default (21 total attempts including the first), waiting 60 seconds when the latest failure message contains `Rate limit exceeded` (case-insensitive), otherwise 3 seconds, and persists every attempt outside the reviewed checkout. The Chat tool returns only the final manifest reference after the whole stage settles.
+A workspace Extension for VS Code. The dispatcher calls runSubagent using the Chat invocation token. The main agent submits one frozen plan per review stage. Extension code directly invokes named subagents, launches all ready jobs by default, retries failed execution up to 20 times by default (21 total attempts including the first), waiting 60 seconds when the latest failure message contains `Rate limit exceeded` (case-insensitive), otherwise 3 seconds, and persists every attempt outside the reviewed checkout. The Chat tool returns only the final manifest reference after the whole stage settles.
 
-The shared [stage protocol](../../shared/skills/staged-review-workflow/references/batch-dispatch.md) defines plans, identities, artifacts and interrupted outcomes. Review acceptance, two independent seats per cell and validator gates remain owned by the review skills. The SDK uses the extension host Copilot CLI login. The VSIX contains no credentials.
+The shared [stage protocol](../../shared/skills/staged-review-workflow/references/batch-dispatch.md) defines plans, identities, artifacts and interrupted outcomes. Review acceptance, two independent seats per cell and validator gates remain owned by the review skills. The VSIX contains no credentials.
 
 ## Build and install
 
@@ -22,21 +22,13 @@ npm run package
 code --install-extension review-dispatcher.vsix
 ```
 
-On Windows PowerShell use `npm.cmd` if execution policy blocks `npm.ps1`. The VSIX includes the Copilot SDK and build-host runtime. Build per target platform with optional dependencies enabled from this repository so the worker bundler can read both domain plugins. It is installed locally; publishing to the Marketplace is unnecessary. For Remote SSH/WSL install/enable it in the remote workspace Extension host and use paths on that host. The frontend and backend plugins do not install this Extension and never modify the selected model; install it once and both plugins use it. The portable bundle includes Extension source and the VSIX when it has been built.
+On Windows PowerShell use `npm.cmd` if execution policy blocks `npm.ps1`. The VSIX uses the active VS Code Chat host and its configured models. It is installed locally; publishing to the Marketplace is unnecessary. For Remote SSH/WSL install/enable it in the remote workspace Extension host and use paths on that host. The frontend and backend plugins do not install this Extension and never modify the selected model; install it once and both plugins use it. The portable bundle includes Extension source; install the VSIX separately.
 
-Reload VS Code, select a Copilot SDK session or a native harness exposing `runSubagent` and the plugin's review coordinator (**Frontend Review** or **Backend Review**), and enable **Inspect Review Dispatcher** / **Run Review Stage**. The coordinator has an explicit worker roster but no direct `agent` tool; all review dispatch goes through this Extension. Workers still have no delegation tools.
+Reload VS Code, select a native Chat harness exposing `runSubagent` and the plugin's review coordinator (**Frontend Review** or **Backend Review**), and enable **Inspect Review Dispatcher** / **Run Review Stage**. The coordinator has an explicit worker roster but no direct `agent` tool; all review dispatch goes through this Extension. Workers still have no delegation tools.
 
-## Copilot SDK sessions (0.3.0)
+## Model selection
 
-Install the VSIX for your extension host platform. Authenticate Copilot CLI on that host with `copilot login`. Run the Dispatcher diagnostics command to see `sdkStatus.models` or the startup error. The SDK uses its own credentials and model catalog. VS Code BYOK settings and the parent Chat session are independent of the child sessions.
-
-Run **評審派送器：選擇模型** to open three side-by-side dropdown groups for primary, validation and shared fallback. Changes save immediately to user settings. Workspace settings take priority. Use **直接選擇** on a stage setting to open only its model list.
-
-Run **評審派送器：選擇思考程度** to configure reasoning effort per SDK model ID across all workers and stages. The SDK mapping picker also prompts for effort when the model advertises levels. **使用模型預設值** removes the override. An explicit `none` is sent as advertised. Stale selections block dispatch before launch. The stage manifest records explicit levels by job in `execution.sdkReasoningEfforts`. Native VS Code Chat uses the host's reasoning settings.
-
-For tokenless runs choose **Copilot SDK 模型對應**, then a VS Code label or an unspecified reviewer's worker name, then an approved SDK ID. This writes `reviewDispatcher.sdkModels`. Mapping routes prompts to the selected SDK model. It does not transfer VS Code BYOK credentials. If your corporate model is only registered in VS Code, use native Chat for that model. Validators require explicit selection. Missing mappings fail before launch.
-
-The SDK build embeds the six frontend/backend worker prompts. Rebuild after changing these agents. Workers can view and search files. The permission handler approves only read requests within the repository or evidence store. Shell commands, edits and nested delegation are excluded. Each attempt waits up to one hour for its response. SDK sessions use the authenticated account's quota. Use a fresh smoke plan for each transport.
+Run **??????????** to choose primary, validation and shared fallback models from VS Code, including configured BYOK models. Changes save to user settings; workspace settings take priority. The host must provide a Chat invocation token and a `runSubagent` tool with model selection.
 
 ## Worker names
 
@@ -76,7 +68,7 @@ Unit tests use controlled tool handles and real filesystem/Git fixtures. They do
    node scripts/create-smoke-plan.mjs --repo /work/project --store /tmp/review-smoke --domain Frontend
    ```
 
-4. In a disposable Chat session (test native Chat and Copilot SDK separately) with the review coordinator, ask it to invoke `agent-skills.review-dispatcher/runStage` once with the printed `planPath`, then read the returned manifest and raw results. This makes two actual model calls and may consume provider quota. The smoke prompts only test transport; they do not constitute a code review.
+4. In a disposable Chat session (using native Chat) with the review coordinator, ask it to invoke `agent-skills.review-dispatcher/runStage` once with the printed `planPath`, then read the returned manifest and raw results. This makes two actual model calls and may consume provider quota. The smoke prompts only test transport; they do not constitute a code review.
 5. Verify **<Domain> Reviewer** and **<Domain> Security Reviewer** each actually ran, model/provider selection matches, and both responses are persisted. Check that the tool response contains the manifest reference rather than either full response. Cancel a separate disposable smoke run to verify cancellation behavior in the installed host.
 
 If the installed host does not support the bridge, retain `Incomplete`/the interruption artifacts. Do not substitute direct main-agent dispatch or claim runtime verification from the automated tests. Keep smoke artifacts until inspection is complete; remove them manually when no invocation remains active.

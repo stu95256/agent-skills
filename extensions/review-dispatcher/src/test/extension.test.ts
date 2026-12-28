@@ -139,63 +139,6 @@ test('Extension prioritizes stage model settings, selects repair models per job,
     await tool.invoke(options, cancellation);
     assert.deepEqual(calls.slice(4).map(call => call.input.model), ['Other BYOK (other)', 'Other BYOK (other)']);
 
-    // Copilot SDK sessions may invoke the tool without a ChatRequest token.
-    await fs.writeFile(planPath, JSON.stringify({ ...remotePlan, runId: 'tokenless' }));
-    const sdk = require('../sdk.js') as typeof import('../sdk.js');
-    const agents: string[] = [];
-    let stopped = false;
-    sdk.connectSdk = async () => ({
-      models: ['sdk-model', 'model-b'],
-      efforts: { 'sdk-model': ['high', 'low'], 'model-b': ['none', 'low', 'med', 'high', 'xhigh', 'max'] },
-      client: {
-        async createSession(config: import('@github/copilot-sdk', { with: { 'resolution-mode': 'import' } }).SessionConfig) {
-          assert.equal(config.model, 'sdk-model');
-          assert.equal(config.reasoningEffort, 'high');
-          assert.equal(config.customAgents![0]!.reasoningEffort, 'high');
-          assert.equal(config.agent, config.customAgents![0]!.name);
-          assert.ok(config.customAgents![0]!.prompt.length > 100);
-          agents.push(config.agent!);
-          return {
-            rpc: { agent: { async getCurrent() { return { agent: { name: config.agent } }; } } },
-            async sendAndWait({ prompt }: { prompt: string }) { return { data: { content: prompt } }; },
-            async disconnect() {},
-          };
-        },
-        async stop() { stopped = true; },
-      } as unknown as Awaited<ReturnType<typeof sdk.connectSdk>>['client'],
-    });
-    const tools = fake.lm.tools;
-    fake.lm.tools = [];
-    await assert.rejects(async () => tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation), /sdkModels/);
-    assert.equal(stopped, true);
-    stopped = false;
-    assert.equal(agents.length, 0);
-    const effort = commands.get('reviewDispatcher.selectEffort')!;
-    choices.push('model-b', 'none');
-    await effort();
-    choices.push('Other BYOK (other)', 'sdk-model', 'high');
-    await commands.get('reviewDispatcher.selectMapping')!();
-    assert.deepEqual(config.get('sdkModels'), { 'Other BYOK (other)': 'sdk-model' });
-    assert.deepEqual(config.get('sdkReasoningEfforts'), { 'model-b': 'none', 'sdk-model': 'high' });
-    choices.push('model-b', '使用模型預設值');
-    await effort();
-    assert.deepEqual(config.get('sdkReasoningEfforts'), { 'sdk-model': 'high' });
-    config.set('sdkReasoningEfforts', { 'sdk-model': 'max' });
-    await assert.rejects(async () => tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation), /sdk-model.*max/);
-    assert.equal(agents.length, 0);
-    choices.push('sdk-model', 'high');
-    await effort();
-    assert.equal(stopped, true);
-    stopped = false;
-    const tokenless = await tool.invoke({ input: { planPath }, toolInvocationToken: undefined }, cancellation) as unknown as ToolResult;
-    fake.lm.tools = tools;
-    assert.equal(calls.length, 6);
-    assert.equal(stopped, true);
-    assert.deepEqual(agents.sort(), ['frontend-reviewer', 'frontend-security-reviewer']);
-    const tokenlessRef = JSON.parse((tokenless.content[0] as TextPart).value);
-    const tokenlessManifest = JSON.parse(await fs.readFile(tokenlessRef.manifest.path, 'utf8'));
-    assert.equal(tokenlessManifest.counts.returned, 2);
-
     config.delete('model');
     config.set('primaryModel', 'Company BYOK (company)');
     const expected = { packet_id: 'validator-packet', snapshot_id: 'snapshot', scope_id: 'scope', pass_id: 'coverage', batch_id: 'batch', draft_id: 'draft' };

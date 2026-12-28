@@ -31,7 +31,7 @@
         }
     },
     "scripts": {
-        "build": "tsc && node scripts/bundle-workers.mjs",
+        "build": "tsc",
         "test": "npm run build && node --test dist/test/*.test.js",
         "vscode:prepublish": "npm run build",
         "package": "vsce package --allow-missing-repository --out review-dispatcher.vsix"
@@ -41,10 +41,6 @@
             {
                 "command": "reviewDispatcher.buildModelDropdowns",
                 "title": "評審派送器：產生原生模型下拉選單安裝檔"
-            },
-            {
-                "command": "reviewDispatcher.selectEffort",
-                "title": "評審派送器：選擇思考程度"
             },
             {
                 "command": "reviewDispatcher.selectModel",
@@ -65,10 +61,6 @@
             {
                 "command": "reviewDispatcher.selectShared",
                 "title": "評審派送器：選擇備用模型"
-            },
-            {
-                "command": "reviewDispatcher.selectMapping",
-                "title": "評審派送器：設定 SDK 模型對應"
             }
         ],
         "configuration": {
@@ -95,41 +87,35 @@
                 "reviewDispatcher.primaryModel": {
                     "type": "string",
                     "default": "",
-                    "enum": [""],
-                    "enumItemLabels": ["沿用共用備用模型"],
+                    "enum": [
+                        ""
+                    ],
+                    "enumItemLabels": [
+                        "沿用共用備用模型"
+                    ],
                     "markdownDescription": "初審模型。[更新下拉清單](command:reviewDispatcher.buildModelDropdowns) · [即時選擇](command:reviewDispatcher.selectPrimary)"
                 },
                 "reviewDispatcher.validationModel": {
                     "type": "string",
                     "default": "",
-                    "enum": [""],
-                    "enumItemLabels": ["沿用共用備用模型"],
+                    "enum": [
+                        ""
+                    ],
+                    "enumItemLabels": [
+                        "沿用共用備用模型"
+                    ],
                     "markdownDescription": "語意驗證模型。[更新下拉清單](command:reviewDispatcher.buildModelDropdowns) · [即時選擇](command:reviewDispatcher.selectValidation)"
                 },
                 "reviewDispatcher.model": {
                     "type": "string",
                     "default": "",
-                    "enum": [""],
-                    "enumItemLabels": ["沿用計畫設定"],
+                    "enum": [
+                        ""
+                    ],
+                    "enumItemLabels": [
+                        "沿用計畫設定"
+                    ],
                     "markdownDescription": "初審與驗證共用的備用模型。[更新下拉清單](command:reviewDispatcher.buildModelDropdowns) · [即時選擇](command:reviewDispatcher.selectShared)"
-                },
-                "reviewDispatcher.sdkReasoningEfforts": {
-                    "type": "object",
-                    "scope": "machine",
-                    "default": {},
-                    "additionalProperties": {
-                        "type": "string"
-                    },
-                    "markdownDescription": "[選擇思考程度](command:reviewDispatcher.selectEffort) · 依 SDK 模型 ID 設定子代理思考程度。未指定時使用模型預設值。僅適用於 Copilot SDK 派送。"
-                },
-                "reviewDispatcher.sdkModels": {
-                    "type": "object",
-                    "scope": "machine",
-                    "default": {},
-                    "additionalProperties": {
-                        "type": "string"
-                    },
-                    "markdownDescription": "[直接選擇](command:reviewDispatcher.selectMapping) · [模型設定](command:reviewDispatcher.selectModel) · 將 VS Code 模型或工作代理對應至 SDK 模型 ID。SDK 使用獨立的認證與模型清單。"
                 }
             }
         },
@@ -139,7 +125,7 @@
                 "toolReferenceName": "runStage",
                 "displayName": "Run Review Stage",
                 "canBeReferencedInPrompt": true,
-                "modelDescription": "根據外部 JSON 計畫執行完整且已凍結的分階段／分支評審。支援 runSubagent / Copilot SDK。提交計畫一次後等待所有任務完成，再讀取回傳的清單檔及其引用的任務檔。",
+                "modelDescription": "根據外部 JSON 計畫執行完整且已凍結的分階段／分支評審。支援 runSubagent。提交計畫一次後等待所有任務完成，再讀取回傳的清單檔及其引用的任務檔。",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -159,7 +145,7 @@
                 "toolReferenceName": "environment",
                 "displayName": "Inspect Review Dispatcher",
                 "canBeReferencedInPrompt": true,
-                "modelDescription": "準備評審階段前，使用此工具查看目前的 runSubagent / Copilot SDK 輸入結構、派送器設定及可用模型名稱。",
+                "modelDescription": "準備評審階段前，使用此工具查看目前的 runSubagent 輸入結構、派送器設定及可用模型名稱。",
                 "inputSchema": {
                     "type": "object",
                     "properties": {},
@@ -176,7 +162,6 @@
         "typescript": "^7.0.2"
     },
     "dependencies": {
-        "@github/copilot-sdk": "1.0.34",
         "adm-zip": "0.6.1"
     }
 }

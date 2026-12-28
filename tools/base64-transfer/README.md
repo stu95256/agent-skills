@@ -22,4 +22,4 @@ printf '%s  %s\n' "$(tr -d '\r\n' < agent-skills.7z.sha256.txt)" agent-skills.7z
 7z x agent-skills.7z
 ```
 
-The archive contains only `extensions/` and `plugins/`. Generated caches and `node_modules/` are excluded.
+The archive contains only `extensions/` and `plugins/`. Generated caches, `node_modules/`, and `.vsix` packages are excluded.
