@@ -12,7 +12,7 @@ Confirm the active harness and installed plugin source in **Chat: Open Customiza
 
 Select the top-level **Frontend Review** agent or start `copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent frontend-review` in a trusted terminal. Verify that `REVIEW_PLUGIN_DIR` points to the trusted absolute path of the complete frontend plugin. Use its selected workflow and Python scripts with the explicit repository path. For staged changes, verify the actual checkout and its index.
 
-Deep is the default. Only use Light or Quick on explicit request. Deep and Light use `review_dispatch.py` with separate Copilot CLI processes and independently configured `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL`. Missing required capabilities or evidence means `Incomplete`. Quick inspects the frozen scope directly, rechecks the snapshot and discloses the lack of independent verification. It cannot approve. See the [compatibility guide](../../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
+Deep is the default. Only use Light or Quick on explicit request. Deep and Light use `review_dispatch.py` with separate Copilot CLI processes and independent `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL` settings. Follow the workflow's model picker for missing settings. Missing required capabilities or evidence means `Incomplete`. Quick inspects the frozen scope directly, rechecks the snapshot and discloses the lack of independent verification. It cannot approve. See the [compatibility guide](../../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
 
 ## Local implementation and skill authoring
 

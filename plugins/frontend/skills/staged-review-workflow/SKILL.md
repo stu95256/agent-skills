@@ -16,6 +16,8 @@ Use [snapshot capture](references/capture.md) with `staged`. Read the cached pat
 - **輕量** (`light` or `輕量`, explicit): one reviewer per skill and scope. Validate high-risk and reassigned coverage.
 - **Quick** (explicit): follow [single-reviewer procedure](references/quick.md) and stop.
 
+Before planning a nonempty Deep or Light review, run `review_dispatch.py models` and follow [model selection](references/batch-dispatch.md#choose-worker-models). Present choices for missing roles and wait for user input.
+
 For Deep and Light, run **Frontend Review** at the top level. Independently validate every candidate. Follow the [contract](references/review-contract.md), [routing](references/skill-routing.md) and [runtime](references/runtime-and-evidence.md). Use the [CLI stage procedure](references/batch-dispatch.md) for packets and all independent work. Missing required workers or CLI capabilities means `Incomplete`. Never silently switch profiles.
 
 Recheck HEAD and index before reporting. If either moved, keep confirmed findings tied to the original snapshot and report `Incomplete`. Worktree-only changes do not invalidate it.

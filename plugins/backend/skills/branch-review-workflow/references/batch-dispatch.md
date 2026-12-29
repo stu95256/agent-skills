@@ -4,7 +4,7 @@ Use one trusted, absolute `REVIEW_PLUGIN_DIR` for the requested domain. Read thi
 
 ## Prepare once
 
-Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. Confirm both model IDs from the execution account. Set `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL` separately. No inherited chat model. A worker uses a new temporary HOME and COPILOT_HOME. Provide a dedicated authorized token through the execution environment or explicitly configured BYOK. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact.
+Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. A worker uses a new temporary HOME and COPILOT_HOME. Provide a dedicated authorized token through the execution environment or explicitly configured BYOK. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact.
 
 The following commands use Bash variables. Quote paths on all platforms. `repo` is the verified root, `store` the private directory used for [capture](capture.md), and `snapshot` the full capture descriptor ID. Use terminal equivalents on Windows.
 
@@ -18,6 +18,14 @@ python3 "$dispatch" doctor --plugin-dir "$plugin"
 
 This check does not contact a model. Missing capabilities mean `Incomplete`. Never silently retry through a different provider, host tool or profile. Live probes consume quota and require an explicit acceptance test.
 
+## Choose worker models
+
+Once per nonempty Deep or Light run, execute `python3 "$dispatch" models`. Skip for Quick. This checks `REVIEW_MODEL` (primary) and `REVIEW_VALIDATOR_MODEL` (validator). If both are configured, use them without asking or looking up models. Otherwise the command returns the missing roles and candidate IDs from the isolated CLI account or explicitly enabled static BYOK configuration. Catalog membership does not prove access.
+
+1. Keep the returned `configured` IDs. For `missing` roles only, present the actual `choices` in the user's language using the host's question picker (`ask_user` when available). If both are missing, one selection applies to both. Offer a separate-model option for users who want to choose each role. If a picker is unavailable or too small, show a numbered list in chat and accept one number or two in primary, validator order. Wait for an explicit answer. Never guess, select automatically, inherit the chat model or pass user text to a shell.
+2. Resolve selections to exact listed IDs. Save both in the top-level `models` field of routes.json, e.g. `{"primary":"<reviewer-id>","validator":"<validator-id>"}`. The packet builder pins them for both stages. Keep the choices local to this run. Do not assume shell variables persist between calls.
+3. On cancellation stop. If unattended, report `Incomplete` with missing settings. On lookup failure explain the error, advise checking `/model` with the worker account and setting both IDs explicitly. Do not launch workers without selections. Never use the terminal-only `--pick` from a tool call.
+
 ## Plan and primary stage
 
 After [routing](skill-routing.md), save a UTF-8 object as `$store/routes.json`. Supply actual changed paths and required pinned callers. A minimal example follows.
@@ -25,6 +33,7 @@ After [routing](skill-routing.md), save a UTF-8 object as `$store/routes.json`. 
 ```json
 {
   "profile": "deep",
+  "models": {"primary":"<reviewer-id>","validator":"<validator-id>"},
   "scopes": [
     {"skill":"code-review-and-quality","paths":["src/key.ts"],"context":["src/caller.ts"],"risk":"routine"},
     {"skill":"query-cache-review","paths":["src/key.ts"],"question":"Does locale still disambiguate cached labels?","risk":"routine"}

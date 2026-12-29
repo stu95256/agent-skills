@@ -40,8 +40,10 @@ class SkillkitTests(unittest.TestCase):
                         result = subprocess.run([sys.executable, "-B", "-S", str(script), "--help"],
                                                 cwd=temp, capture_output=True, text=True, encoding="utf-8")
                         self.assertEqual(0, result.returncode, result.stderr)
-                        for command in ("doctor", "run-stage"):
+                        for command in ("doctor", "run-stage", "models"):
                             self.assertIn(command, result.stdout)
+                        entry = (script.parents[1] / "SKILL.md").read_text(encoding="utf-8")
+                        self.assertIn("review_dispatch.py models", entry)
                     staged, branch = (
                         (output / "skills" / mode / "references" / "skill-routing.md").read_text(encoding="utf-8")
                         for mode in modes

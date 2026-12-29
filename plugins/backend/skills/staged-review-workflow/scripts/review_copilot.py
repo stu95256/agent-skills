@@ -32,10 +32,7 @@ METRICS = {"input_tokens": "inputTokens", "output_tokens": "outputTokens",
            "cached_tokens": "cacheReadTokens", "nano_aiu": "totalNanoAiu", "ai_credits": "aiCredits"}
 
 
-def _provider(model: str, boundaries=()) -> dict | None:
-    """Select one static, explicitly enabled BYOK provider. No helper commands."""
-    if "/" not in model:
-        return None
+def _provider_config(boundaries=()):
     path = Path(os.getenv("COPILOT_PROVIDERS_CONFIG", ""))
     home = Path.home().resolve()
     if (os.getenv("REVIEW_BYOK") != "1" or not path.is_absolute()
@@ -46,9 +43,20 @@ def _provider(model: str, boundaries=()) -> dict | None:
     info = path.stat()
     if os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077):
         raise ValueError("BYOK configuration must be private to this account (chmod 600)")
+    try:
+        return load_object(path.read_text(encoding="utf-8-sig"))
+    except (ValueError, RecursionError):
+        raise ValueError("invalid static BYOK configuration") from None
+
+
+def _provider(model: str, boundaries=(), *, config=None) -> dict | None:
+    """Select one static, explicitly enabled BYOK provider. No helper commands."""
+    if "/" not in model:
+        return None
+    if config is None:
+        config = _provider_config(boundaries)
     name, _, model_id = model.partition("/")
     try:
-        config = load_object(path.read_text(encoding="utf-8-sig"))
         provider, = [p for p in config["providers"] if p["name"] == name]
         selected, = [m for m in config["models"] if m["provider"] == name and m["id"] == model_id]
         url = urlsplit(provider["baseUrl"])
@@ -70,6 +78,21 @@ def _provider(model: str, boundaries=()) -> dict | None:
 def provider_identity(model: str, boundaries=()) -> str | None:
     provider = _provider(model, boundaries)
     return digest(canonical_json(provider)) if provider else None
+
+
+def byok_models():
+    config = _provider_config()
+    rows = config.get("models")
+    if not isinstance(rows, list):
+        raise ValueError("missing static BYOK models")
+    for row in rows:
+        if isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ("provider", "id")):
+            model = row["provider"] + "/" + row["id"]
+            try:
+                _provider(model, config=config)
+            except ValueError:
+                continue
+            yield model
 
 
 def _environment(root: Path, job: dict, secrets: list[str]) -> dict:
@@ -270,14 +293,95 @@ def _stop(process: subprocess.Popen) -> bool:
     return False
 
 
+def _process_options():
+    return ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+            if os.name == "nt" else {"start_new_session": True})
+
+
+def _catalog_request(stream, process, deadline, request_id, method):
+    body = canonical_json(dict(jsonrpc="2.0", id=request_id, method=method, params={}))
+    process.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
+    process.stdin.flush()
+
+    # Read a regular file with an independent offset. Never wait for pipe EOF
+    # from a descendant that inherited stdout after the CLI exited.
+    def read_exact(count):
+        data = bytearray()
+        while len(data) < count:
+            if time.monotonic() >= deadline:
+                raise TimeoutError
+            finished = process.poll() is not None
+            chunk = stream.read(count - len(data))
+            if chunk:
+                data.extend(chunk)
+            elif finished:
+                raise ValueError("CLI exited before returning model IDs")
+            else:
+                time.sleep(.025)
+        return data
+
+    # SDK stdio uses Content-Length framing. Ignore notifications, never service tool requests.
+    for _ in range(32):
+        line = bytearray()
+        while not line.endswith(b"\r\n\r\n") and len(line) < 128:
+            line.extend(read_exact(1))
+        header = re.fullmatch(rb"Content-Length: ([0-9]{1,8})\r\n\r\n", line, re.I)
+        if not header:
+            break
+        length = int(header[1])
+        if not 0 < length <= 4 * 1024 * 1024:
+            break
+        data = read_exact(length)
+        event = load_object(data.decode("utf-8"))
+        if event.get("jsonrpc") != "2.0":
+            break
+        if "method" in event and "id" not in event:
+            continue
+        if event.get("id") != request_id or "method" in event or "error" in event:
+            break
+        return event["result"]
+    raise ValueError("invalid catalog response")
+
+
+def github_models(command, root, timeout=15):
+    """One sessionless catalog request with the same isolated credentials as workers."""
+    env = _environment(root, {"model": ""}, [])
+    token = next((key for key in TOKEN_NAMES if key in env), None)
+    if not token:
+        raise ValueError("isolated workers need COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN")
+    argv = [*command, "--headless", "--stdio", "--no-auto-update", "--no-auto-login", "--auth-token-env", token]
+    with tempfile.NamedTemporaryFile() as output, \
+            open(output.name, "rb", opener=lambda p, f: os.open(p, f | getattr(os, "O_TEMPORARY", 0))) as reader, \
+            subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=output,
+                             stderr=subprocess.DEVNULL, **_process_options()) as process:
+        try:
+            deadline = time.monotonic() + timeout
+            hello = _catalog_request(reader, process, deadline, 1, "connect")
+            if hello["ok"] is not True or type(hello["protocolVersion"]) is not int:
+                raise ValueError("invalid CLI handshake")
+            rows = _catalog_request(reader, process, deadline, 2, "models.list")["models"]
+            if not isinstance(rows, list):
+                raise ValueError("invalid catalog")
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            raise ValueError("Copilot models.list failed. Check worker authentication and CLI support, "
+                             "or confirm IDs with /model and set both REVIEW_MODEL and REVIEW_VALIDATOR_MODEL") from None
+        finally:
+            try:
+                process.stdin.close()
+                process.wait(timeout=1)
+            except (OSError, subprocess.TimeoutExpired):
+                _stop(process)
+    return [row.get("id") for row in rows if isinstance(row, dict) and not row.get("utility")
+            and ("policy" not in row or row["policy"] is None or
+                 isinstance(row["policy"], dict) and row["policy"].get("state") == "enabled")]
+
+
 def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, secrets):
     env = _environment(root, job, secrets)
     cwd = root / "work"
     cwd.mkdir()
     argv = [*command, *FLAGS, "--agent=" + job["agentId"], "--model=" + job["model"],
             "--plugin-dir=" + str(job.get("pluginDir", plugin_dir))]
-    options = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
-               if os.name == "nt" else {"start_new_session": True})
     # Regular file descriptors avoid a blocked stdin write on Windows when a
     # worker doesn't read a large prompt. Preserve partial output on timeout.
     with tempfile.TemporaryFile(dir=root) as stdin, tempfile.TemporaryFile(dir=root) as stdout, \
@@ -285,7 +389,7 @@ def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, se
         stdin.write(job["prompt"].encode("utf-8"))
         stdin.seek(0)
         process = launch(lambda: subprocess.Popen(argv, cwd=cwd, env=env, stdin=stdin,
-                                                   stdout=stdout, stderr=stderr, **options))
+                                                   stdout=stdout, stderr=stderr, **_process_options()))
         if process is None:
             attempt.update(status="cancelled", error="cancelled before launch")
             return

@@ -13,7 +13,7 @@ VS Code Terminal / Ubuntu Terminal / Multica
       └─ branch-review-workflow → merge base 至固定 source
           ↓ 共用 review_snapshot.py 與 review_evidence.py
       Quick → 直接審查 → recheck → 未獨立驗證的中文意見
-      Deep / Light → review_packets.py plan → review_dispatch.py run-stage
+      Deep / Light → review_dispatch.py models → review_packets.py plan → review_dispatch.py run-stage
           ├─ Reviewer A
           ├─ Reviewer B（Deep）
           └─ Security Reviewer（依領域路由占必要席位）
@@ -33,12 +33,13 @@ VS Code Terminal / Ubuntu Terminal / Multica
 | 檢查 | 結果 |
 |---|---|
 | `python scripts/build.py --plugin all`、`python scripts/validate.py --plugin all` | 通過。Frontend 47 個 Skill、10 個 Agent，Backend 22 個 Skill、4 個 Agent。 |
-| `python -m unittest discover -v -s tests` | 117 項全數通過，無跳過，耗時 323.175 秒。 |
+| `python -m unittest discover -v -s tests` 對應測試集 | 選模更新後共 124 項，分組執行。手動操作留下的 Python 快取觸發套件檢查，重建前端並重跑該模組 8 項後全部通過。 |
+| 選模 | 模擬 CLI 檢查目錄查詢、權限篩選、取消、逾時、部分設定及跨階段選擇。使用模擬 BYOK 設定在實際終端機輸入 `2 1`，確認兩個角色取得不同 ID。 |
 | `python tools/base64-transfer/transfer.py verify` | 568 個檔案通過。Windows PowerShell 再建置得到相同 Base64。 |
 | 還原後的兩個領域 | 從外部工作目錄透過 Fake CLI 完成角色探測、Deep smoke、無 CLI 時拒絕派工。 |
 | 四個盲測倉庫 | 用指定的領域路由測試指令鏈。a、d 使用 Deep，b、c 使用 Light。逐一驗證初審封包含指定版本且排除相反的工作目錄版本。未評分模型。 |
 
-本次 tar.xz 的 SHA-256 為 `faabb5f5d23697422b7b8efa7c0a53bde3f6e5d8541c0cadcdfcf7f7c609bd57`。日後重建須以當次校驗檔為準。
+選模功能更新後的 tar.xz SHA-256 為 `104cccdcd4cd9be84b7caca52ea305a8bd1f440b40a6567297449af1b4544c82`。日後重建須以當次校驗檔為準。
 
 **操作限制**　並行上限以一次階段執行為單位，各 run 不共用全機額度。Worker 用量以每個工作最後的完整嘗試歷史統計，重用結果只算一次。Validator 共用批次另計，Coordinator 的時間與費用須由外層補記。大型檔案、非 UTF-8 或二進位證據無法完整放入封包時，應保留缺口並按修復規則拆分或補證。真實環境已知可用的模型、JSONL 與隔離限制仍以第五階段驗收為準。
 
@@ -90,6 +91,7 @@ VS Code Terminal / Ubuntu Terminal / Multica
 plugin="$bundle/plugins/backend"
 scripts="$plugin/skills/staged-review-workflow/scripts"
 python3 "$scripts/review_dispatch.py" doctor --plugin-dir "$plugin"
+python3 "$scripts/review_dispatch.py" models
 python3 "$scripts/review_dispatch.py" run-stage --plugin-dir "$plugin" --plan "$plan"
 ```
 
@@ -98,6 +100,7 @@ python3 "$scripts/review_dispatch.py" run-stage --plugin-dir "$plugin" --plan "$
 - [x] 透過 Python subprocess 直接傳入引數與 UTF-8 stdin。使用 `--plugin-dir`、`--agent`、`--model`、`--no-ask-user` 和 `--output-format=json`。stdin 模式不再傳 `-p`。不用 shell 拼接、不延續既有工作階段，也不讓 `/fleet` 自行改變席位數。[程式化輸入](https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically) · [CLI 參數](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference)
 - [x] 工作目錄與證據庫放在受審 repo 和 Git 目錄外。各工作只取得自己的凍結資料與指定規則。限制可用工具，停用不必要的指令、寫入、shell、MCP 與再次委派。禁止全面自動授權。缺少上下文時由 Coordinator 補齊再送審。
 - [x] 初審與驗證可分別指定模型，首選 Ubuntu 帳號可用的 Sonnet 5.5。使用 CLI 實際識別碼，移除 VS Code 供應商字串。記錄要求模型與可觀測到的實際模型，無資料時註明未知。指定模型不可用時明確報錯。
+- [x] 互動式 Deep 與輕量審查由頂層 Coordinator 詢問缺少的模型。GitHub 透過隔離 CLI 的 `models.list` 查詢，靜態 BYOK 從已授權設定列出。選擇隨本輪計畫傳至初審和驗證，不依賴跨終端機變數。只有 Coordinator 可用 `ask_user`，Worker 維持停用工具。CLI 也可透過 `models --pick` 在終端機選擇。
 - [x] 保留每次嘗試的 CLI 事件、診斷、結束碼和時間。從 JSONL 依實測事件格式取出唯一完整最終回覆，另存為協定的 `raw`，再產生 `normalized`。進度、工具輸出和最後一行都不能直接當作審查結果。缺失、截斷或歧義都要報錯。只回傳小型 manifest 參照。
 - [x] 支援並行上限、啟動間隔、逾時、取消程序群組和有限重試。建議初始值為同時 2 個工作、每次 10 分鐘、暫時性失敗最多重試 2 次，Ubuntu 實測後調整。登入、權限、模型及格式錯誤不盲目重送。無法確認程序已結束時保留鎖並記為 `unknown`。
 - [x] 同一 run 的成功結果僅在工作身分、原始 prompt、角色、契約、模型和規則版本一致時重用。修復不得重設預算或降級，沿用 [修復規則](../skills/staged-review-workflow/references/recovery.md)。證據目錄限執行帳號存取，不保存憑證或完整環境變數。
@@ -137,6 +140,7 @@ python3 "$scripts/review_dispatch.py" run-stage --plugin-dir "$plugin" --plan "$
 
 | 測試 | 通過條件 |
 |---|---|
+| 選擇模型 | 在相同 Worker 帳號比對 `models` 與 `/model`。確認未設定時能共用或分開選擇、部分設定時僅問缺項、完整設定與 Quick 不查目錄。取消或無人值守且缺設定時不得派工。 |
 | 版本及身分 | 記錄 `copilot --version`、可用旗標、登入狀態與模型。驗證終端機與 Multica daemon 使用的路徑和帳號。確認由 Copilot 啟動 Python，再由 Python 啟動兩個獨立 CLI 工作時不會卡住等輸入。 |
 | Branch | 前、後端各跑一次 Deep。加入工作目錄修正，仍能發現已提交的缺陷。拒絕錯誤的 repo、遺失的 ref 和缺少的 merge base。 |
 | Staged | 同一檔案同時有 staged 與 unstaged 變更，只報 staged 問題。審查中更換 index 必須 `Incomplete`。另外驗證首次提交與獨立 worktree。 |

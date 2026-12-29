@@ -109,12 +109,62 @@ def mount_worker(root, role, name):
     return plugin
 
 
+MODEL_VARS = {"primary": "REVIEW_MODEL", "validator": "REVIEW_VALIDATOR_MODEL"}
+
+
 def requested_model(kind, explicit=None):
-    variable = "REVIEW_VALIDATOR_MODEL" if kind == "validator" else "REVIEW_MODEL"
+    variable = MODEL_VARS["validator" if kind == "validator" else "primary"]
     value = explicit if explicit is not None else os.environ.get(variable)
-    if not isinstance(value, str) or not value or value.lower() == "auto" or value.startswith("-") or re.search(r"[\s\x00]", value):
-        raise EvidenceError(f"provide an explicit model ID via {variable} or --model")
+    if (not isinstance(value, str) or not value or value.lower() in ("auto", "fusion")
+            or value.startswith("-") or re.search(r"[<>\s\x00]", value)):
+        raise EvidenceError(f"provide an explicit model ID via {variable} or --model (see review_dispatch.py models)")
     return value
+
+
+def model_options(command=None):
+    configured = {kind: requested_model(kind) for kind, key in MODEL_VARS.items() if os.getenv(key, "").strip()}
+    missing = [kind for kind in MODEL_VARS if kind not in configured]
+    result = dict(configured=configured, missing=missing, choices=[])
+    if not missing:
+        return result
+    byok = os.getenv("REVIEW_BYOK") == "1"
+    if byok:
+        ids = review_copilot.byok_models()
+    else:
+        with worker_directory() as root:
+            ids = review_copilot.github_models(command or cli_command(), root)
+    # Only expose literal IDs. Never print raw RPC metadata, provider fields or diagnostics.
+    pattern = r"[a-zA-Z0-9][a-zA-Z0-9._:+-]*"
+    if byok:
+        pattern += "/" + pattern + r"(?:/[a-zA-Z0-9._:+-]+)*"
+    choices = list(dict.fromkeys(mid for mid in ids if isinstance(mid, str) and len(mid) <= 256
+                                 and re.fullmatch(pattern, mid) and mid.lower() not in ("auto", "fusion")))
+    if not choices:
+        raise EvidenceError("no selectable model IDs. Check /model or the static BYOK configuration")
+    return dict(result, source="byok" if byok else "models.list", choices=choices)
+
+
+def pick_models(options):
+    selected = dict(options["configured"])
+    missing = options["missing"]
+    if missing:
+        choices = options["choices"]
+        menu = {str(i): mid for i, mid in enumerate(choices, 1)}
+        for i, mid in menu.items():
+            print(f"{i}. {mid}", file=sys.stderr)
+        label = ("輸入一個編號共用，或依序輸入初審與驗證兩個編號（空格分隔）" if len(missing) == 2
+                 else "請選擇" + ("初審" if missing[0] == "primary" else "驗證") + "模型編號")
+        while True:
+            print(label + "，按 Enter 取消 > ", end="", flush=True, file=sys.stderr)
+            numbers = sys.stdin.readline().split()
+            if not numbers:
+                raise EvidenceError("model selection cancelled")
+            if len(numbers) == 1 and len(missing) == 2:
+                numbers *= 2
+            if len(numbers) == len(missing) and all(n in menu for n in numbers):
+                selected.update(zip(missing, (menu[n] for n in numbers)))
+                break
+    return selected["primary"], selected["validator"]
 
 
 @contextmanager
@@ -474,6 +524,8 @@ def cancellation():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    models = commands.add_parser("models", help="list choices for missing review model settings")
+    models.add_argument("--pick", action="store_true", help="choose in a terminal and print both IDs")
     check = commands.add_parser("doctor")
     check.add_argument("--live", action="store_true", help="spend quota on four isolated synthetic probes")
     run = commands.add_parser("run-stage")
@@ -487,8 +539,17 @@ def main(argv=None):
         sub.add_argument("--model")
     args = vars(parser.parse_args(argv))
     action = args.pop("action")
-    plugin = args.pop("plugin_dir")
     try:
+        if action == "models":
+            if args["pick"] and not sys.stdin.isatty():
+                raise EvidenceError("--pick requires an interactive terminal. Use models for JSON")
+            options = model_options()
+            if args["pick"]:
+                print(*pick_models(options), sep="\t")
+            else:
+                sys.stdout.buffer.write(canonical_json(options))
+            return 0
+        plugin = args.pop("plugin_dir")
         cancel = cancellation()
         if action == "doctor":
             result = doctor(plugin, cancel=cancel, **args)
@@ -499,7 +560,8 @@ def main(argv=None):
         sys.stdout.buffer.write(canonical_json(result))
         return 1 if result.get("verdict") == "Incomplete" else 0
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
-        sys.stdout.buffer.write(canonical_json({"verdict": "Incomplete", "error": str(exc)}))
+        output = sys.stderr if action == "models" and args["pick"] else sys.stdout
+        output.buffer.write(canonical_json({"verdict": "Incomplete", "error": str(exc)}))
         return 2
 
 

@@ -4,12 +4,10 @@
 
 ## 啟動
 
-依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 在 Ubuntu 或 VS Code 終端機設定 CLI 登入與模型。下例請改成已校驗套件的絕對路徑和帳號可用的模型 ID。
+依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 在 Ubuntu 或 VS Code 終端機設定 CLI 登入與模型。下例請改成已校驗套件的絕對路徑。Deep 和輕量審查會詢問未設定的模型。無人值守時先設定 `REVIEW_MODEL` 與 `REVIEW_VALIDATOR_MODEL`。
 
 ```bash
 export REVIEW_PLUGIN_DIR="/opt/agent-skills/plugins/backend"
-export REVIEW_MODEL="claude-sonnet-5.5"
-export REVIEW_VALIDATOR_MODEL="$REVIEW_MODEL"
 dispatcher="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts/review_dispatch.py"
 python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 ```
@@ -17,7 +15,7 @@ python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 本機檢查通過後，可執行下列命令啟動真正的 Coordinator。開始模型請求會消耗額度。
 
 ```bash
-copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent backend-review --model "$REVIEW_MODEL"
+copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent backend-review
 ```
 
 請在會話中提供實際的儲存庫絕對路徑，並明確指定審查範圍。

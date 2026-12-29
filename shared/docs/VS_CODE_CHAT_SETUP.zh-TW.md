@@ -16,18 +16,27 @@ python3 scripts/validate.py --plugin all
 
 ## 從終端機啟動
 
-以下範例適用 Ubuntu Bash。請替換已部署套件的絕對路徑，並以實機 `/model` 可用的模型 ID 設定兩個角色。確認兩者都可用後再執行正式審查。
+以下範例適用 Ubuntu Bash。請替換已部署套件的絕對路徑，並依套件隨附的 `UBUNTU_REVIEW.zh-TW.md` 提供隔離程序可用的認證。
 
 ```bash
 domain=frontend  # 後端改成 backend
 export REVIEW_PLUGIN_DIR="/opt/agent-skills/plugins/$domain"
-export REVIEW_MODEL="claude-sonnet-5.5"
-export REVIEW_VALIDATOR_MODEL="$REVIEW_MODEL"
 dispatcher="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts/review_dispatch.py"
 python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 ```
 
-預設 `doctor` 僅檢查本機版本、必要旗標、角色與資源。以下 `--live` 命令會消耗額度，使用獨立測試資料核對兩個一般初審席位、一個安全席位及一個驗證席位的回覆身分。通過仍需實測審查品質。
+預設 `doctor` 僅檢查本機版本、必要旗標、角色與資源。日常互動審查可直接啟動下方 Coordinator。Deep 和輕量審查會列出尚未設定角色的候選模型，支援選單的介面會提供選項，其他聊天介面用編號回覆。選一個供初審與驗證共用，也能分開選。選擇只在本輪生效。Quick 不詢問。
+
+想先做實機探測時，可在互動 Bash 先選好兩個角色，供這個 Shell 後續重複使用。
+
+```bash
+if ids=$(python3 "$dispatcher" models --pick); then
+  read -r REVIEW_MODEL REVIEW_VALIDATOR_MODEL <<< "$ids"
+  export REVIEW_MODEL REVIEW_VALIDATOR_MODEL
+fi
+```
+
+確認已選好兩個模型後再執行以下 `--live` 命令。它會消耗額度，使用獨立測試資料核對兩個一般初審席位、一個安全席位及一個驗證席位的回覆身分。通過仍需實測審查品質。
 
 ```bash
 python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR" --live
@@ -36,10 +45,10 @@ python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR" --live
 請在可信任的目錄啟動 Coordinator，提供受審儲存庫的絕對路徑。以下命令啟動真正的模型工作，請留意額度及終端機權限。
 
 ```bash
-copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent "${domain}-review" --model "$REVIEW_MODEL"
+copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent "${domain}-review"
 ```
 
-在新會話擇一輸入，或在 VS Code Chat 選取 **Frontend Review** 或 **Backend Review**，要求透過終端機執行相同流程。新終端機和背景工作未必繼承手動匯出的變數，請先核對上述三項設定。遇到同名角色或無法確認套件來源時，停止並排除衝突。
+在新會話擇一輸入，或在 VS Code Chat 選取 **Frontend Review** 或 **Backend Review**，要求透過終端機執行相同流程。新終端機和背景工作未必繼承手動匯出的變數，請確認執行環境有套件路徑及認證。無人值守時需另設兩個模型。遇到同名角色或無法確認套件來源時，停止並排除衝突。
 
 - `請對 /srv/repos/app 做 branch review，source feature/login，target master。`
 - `請對 /srv/repos/app 這個 checkout 做 staged review，只看它的 Git index。`

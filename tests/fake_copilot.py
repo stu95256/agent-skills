@@ -51,6 +51,49 @@ def record(packet: dict) -> dict:
 
 
 def main() -> int:
+    if "--headless" in sys.argv:
+        assert "--stdio" in sys.argv and "--no-auto-login" in sys.argv and "--no-auto-update" in sys.argv
+        assert os.environ[option("--auth-token-env")] == "fake-catalog-token"
+        assert "fake-catalog-token" not in sys.argv and "TEST_SECRET" not in os.environ
+        assert not any(arg.startswith(("--prompt", "--agent", "--model", "--plugin-dir")) for arg in sys.argv)
+        stream = sys.stdin.buffer
+        def request(number, method):
+            size = int(stream.readline().split(b":")[1])
+            assert stream.readline() == b"\r\n"
+            assert json.loads(stream.read(size)) == dict(jsonrpc="2.0", method=method, params={}, id=number)
+        def frame(**fields):
+            data = json.dumps(dict(jsonrpc="2.0", **fields), ensure_ascii=False).encode()
+            sys.stdout.buffer.write(f"Content-Length: {len(data)}\r\n\r\n".encode() + data)
+            sys.stdout.buffer.flush()
+        mode = option("--fake-mode")
+        request(1, "connect")
+        frame(id=1, result=dict(ok=True, protocolVersion=4, version="fake"))
+        request(2, "models.list")
+        if mode == "timeout":
+            time.sleep(30)
+        elif mode == "inherited":
+            child = """import pathlib, time
+for _ in range(200):
+    if pathlib.Path('release').exists():
+        break
+    time.sleep(.03)
+pathlib.Path('done').touch()
+"""
+            subprocess.Popen([sys.executable, "-c", child],
+                             stdin=subprocess.DEVNULL, stdout=sys.stdout)
+            return 0
+        elif mode == "failure":
+            frame(id=2, error={"message": "fake-catalog-token"})
+        else:
+            frame(method="notice", params={})
+            rows = [dict(id="one", name="中文", policy=dict(state="enabled")), dict(id="two"),
+                    dict(id="one"), dict(id="auto"), dict(id="fusion"), dict(id="third", utility=True),
+                    dict(id="blocked", policy=dict(state="disabled")), dict(id="unknown", policy=dict(state="unconfigured")),
+                    dict(id="evil/one"), dict(id="bad;cmd"), dict(id="\n")]
+            frame(id=2, result=dict(models=[] if mode == "empty" else rows))
+        # The client must read the response before closing stdin.
+        stream.read()
+        return 0
     if "--version" in sys.argv:
         print("GitHub Copilot CLI 0.0.0-offline")
         return 0

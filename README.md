@@ -59,14 +59,14 @@ Choose **Frontend Review** or **Backend Review** and ask for `staged review` or 
 | Light (explicit `light` or `輕量`) | One reviewer per skill and scope | Every candidate, plus high-risk or reassigned coverage |
 | Quick (explicit) | One direct pass, no workers | Self-check only, no formal approval |
 
-From a trusted plugin installed outside the reviewed checkout, configure REVIEW_MODEL and REVIEW_VALIDATOR_MODEL using exact available IDs. The [stage procedure](shared/skills/staged-review-workflow/references/batch-dispatch.md) explains routing, packets and independent checks. Each worker uses a fresh session with only its own frozen input. Missing capabilities or evidence leave the review incomplete.
+Use a trusted plugin installed outside the reviewed checkout. For Deep and Light, the coordinator offers a model picker for any missing worker settings. Pick once to share a model or select separate IDs. For unattended runs set both `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL` in advance. See the [Ubuntu guide](shared/docs/UBUNTU_REVIEW.zh-TW.md) for worker credentials and terminal selection. The [stage procedure](shared/skills/staged-review-workflow/references/batch-dispatch.md) explains routing, packets and independent checks. Each worker uses a fresh session with only its own frozen input. Missing capabilities or evidence leave the review incomplete.
 
 ```bash
 export REVIEW_PLUGIN_DIR="$bundle/plugins/backend"
 scripts="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts"
 python3 "$scripts/review_dispatch.py" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 # Start from a clean control directory. Give the coordinator the explicit target repo path.
-copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent backend-review --model "$REVIEW_MODEL"
+copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent backend-review
 ```
 
 Use frontend and frontend-review together for the other domain. [Evaluation instructions](shared/docs/REVIEW_EVALUATION.md) cover the four blind cases and scoring. Older plans with no profile retain Deep requirements.

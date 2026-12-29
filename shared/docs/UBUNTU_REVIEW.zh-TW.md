@@ -5,6 +5,7 @@
 | 步驟 | 模型請求 | 成功能證明什麼 |
 |---|---|---|
 | 還原、Git 快照、`doctor` | 無 | 檔案完整、工具及角色存在，必要選項可辨識 |
+| `models` | 缺設定時查目錄，不發推論提示 | 可列出候選 ID，權限與額度仍須實測 |
 | `doctor --live` | 四次合成探測 | 各角色可回傳自己的識別碼與挑戰值 |
 | `review_packets.py smoke --live` | Deep 初審與驗證，關閉重試 | 真實 CLI 能否走完協定與報告流程 |
 | 兩領域、三模式、四個盲測案例及背景重跑 | 依任務而定 | 發現率、誤報、穩定性、成本及背景整合 |
@@ -68,20 +69,14 @@ set +x
 read -r -s -p 'Copilot token: ' COPILOT_GITHUB_TOKEN
 printf '\n'
 export COPILOT_GITHUB_TOKEN
-read -r -p 'Reviewer model ID: ' REVIEW_MODEL
-read -r -p 'Validator model ID: ' REVIEW_VALIDATOR_MODEL
-export REVIEW_MODEL REVIEW_VALIDATOR_MODEL
 ```
 
-**BYOK 為選用功能。** 改依 [自訂模型文件](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-llm-models) 與 `copilot help providers` 在執行帳號的私人目錄準備靜態 JSON。只使用已確認的供應商、模型和端點，禁止把金鑰寫進任務、計畫或 repo。Worker 不自動繼承主程序的 `~/.copilot/providers.json`。要明確啟用並填入檔案中定義的 `provider/id`。
+**BYOK 為選用功能。** 改依 [自訂模型文件](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-llm-models) 與 `copilot help providers` 在執行帳號的私人目錄準備靜態 JSON。只使用已確認的供應商、模型和端點，禁止把金鑰寫進任務、計畫或 repo。Worker 不自動繼承主程序的 `~/.copilot/providers.json`。明確啟用後，選單只列出檔案內符合限制的 `provider/id`，不連線查詢供應商。
 
 ```bash
 export REVIEW_BYOK=1
 export COPILOT_PROVIDERS_CONFIG="$HOME/.config/agent-skills/providers.json"
 chmod 600 "$COPILOT_PROVIDERS_CONFIG"
-read -r -p 'Reviewer provider/id: ' REVIEW_MODEL
-read -r -p 'Validator provider/id: ' REVIEW_VALIDATOR_MODEL
-export REVIEW_MODEL REVIEW_VALIDATOR_MODEL
 ```
 
 設定檔限本人擁有、非符號連結，位於 `$HOME/.copilot/` 或 `$HOME/.config/agent-skills/` 之下，且在受審 repo 之外。只提供指定模型需要的靜態欄位，不使用自訂命令。端點必須使用 HTTPS，只有本機回送位址可用 HTTP。URL 不含帳密、查詢參數或片段。BYOK Worker 只取得指定供應商及模型的暫存設定，不攜帶 GitHub token。供應商可直接接收提示與程式碼，計費到供應商核對。GitHub 託管和 BYOK 須分開探測，確認回報的模型 ID。切回 GitHub 前移除上述 BYOK 設定並重新選擇可用模型。
@@ -108,7 +103,32 @@ python3 "$dispatch" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 
 [自訂 Agent 的載入順序](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) 中，個人、專案及附加根目錄的同名角色可能先於 [Plugin](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference) 生效。Coordinator 也要檢查來源，若有同名設定，先換用乾淨帳號與工作目錄。不要從未知專案載入 hooks、加入任意根目錄或全面開放工具。Worker 只掛載自己的一個角色，使用凍結的材料和規則。
 
-**下列兩條命令都會送出真實模型請求，請分開執行。**
+### 互動選模與背景設定
+
+日常使用可直接跳到第 4 節啟動 Coordinator。執行 Staged 或 Branch 的 Deep、輕量審查時，若有變更且缺少模型設定，Coordinator 會先列出候選 ID。支援 `ask_user` 的介面可用選單，其他互動介面以編號作答。
+
+- 兩者皆未設時，選一個模型供初審與驗證共用，或分開指定兩個。若清單以文字顯示，回覆 `2` 代表共用第 2 項，`2 1` 代表初審選第 2 項、驗證選第 1 項。
+- 已設 `REVIEW_MODEL` 或 `REVIEW_VALIDATOR_MODEL` 時，僅詢問缺少的角色。兩者齊全時略過查詢。Quick 不派工，一律略過。
+- 在 Skill 內選擇只適用本輪，結果隨 `routes.json` 的 `models.primary`、`models.validator` 傳入初審和驗證封包。下一輪想重新選，請在啟動 Coordinator 前執行 `unset REVIEW_MODEL REVIEW_VALIDATOR_MODEL`。無人值守時請預設兩者，缺值時回報 `Incomplete`，不等待輸入。
+
+也可先手動查清單。程式依照 [Copilot SDK 的模型查詢](https://docs.github.com/en/copilot/how-tos/copilot-sdk/troubleshooting/compatibility) 使用 [CLI 的 stdio 介面](https://github.com/github/copilot-sdk/blob/main/python/copilot/client.py) 呼叫 `models.list`。它只查目錄，不建立審查工作、不傳送程式碼。顯示的候選已排除政策明示停用或未設定、工具專用及自動路由選項。請在 Ubuntu 對照同一帳號的 [`/model`](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/choose-a-model) 和實際探測。若 CLI 版本不支援該介面，請以 `/model` 核對 ID 後直接設定兩個變數。
+
+```bash
+python3 "$dispatch" models
+```
+
+下列 Bash 範例在互動終端機選好後保留於目前 Shell，適用於實機探測或希望多輪共用時。按 Enter 可取消。也可手動匯出 `REVIEW_MODEL` 並設 `export REVIEW_VALIDATOR_MODEL="$REVIEW_MODEL"`。
+
+```bash
+if ids=$(python3 "$dispatch" models --pick); then
+  read -r REVIEW_MODEL REVIEW_VALIDATOR_MODEL <<< "$ids"
+  export REVIEW_MODEL REVIEW_VALIDATOR_MODEL
+fi
+```
+
+### 確認模型可用
+
+**下列兩條命令都需要已設定的兩個模型，會送出真實模型請求，請分開執行。**
 
 ```bash
 python3 "$dispatch" doctor --plugin-dir "$REVIEW_PLUGIN_DIR" --live
@@ -138,7 +158,7 @@ printf 'repo=%s\nplugin=%s\n' "$repo" "$REVIEW_PLUGIN_DIR"
 
 ```bash
 control=$(mktemp -d)
-(cd "$control" && copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent "$coordinator" --model "$REVIEW_MODEL")
+(cd "$control" && copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent "$coordinator")
 ```
 
 範例請求，可用於終端機、VS Code Chat 的終端機或 Multica 任務。先以實際值替換括號內容。

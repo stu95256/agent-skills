@@ -21,7 +21,7 @@ PLUGINS = ROOT / "plugins"
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 REVIEW_MODES = ("staged-review-workflow", "branch-review-workflow")
 REVIEW_TOOLS = {
-    "Review": ["read", "search", "execute", "ado/*", "ado-remote-mcp/*"],
+    "Review": ["read", "search", "execute", "ask_user", "ado/*", "ado-remote-mcp/*"],
     "Reviewer": ["read", "search"],  # Also reads SDD task packages in VS Code.
     "Security Reviewer": [],
     "Review Validator": [],

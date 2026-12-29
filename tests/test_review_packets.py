@@ -62,6 +62,17 @@ class PacketTests(unittest.TestCase):
         routes.setdefault("scopes", [dict(skill=packets.BASELINE, paths=[self.file.name])])
         return packets.build_plan(self.store, self.plugin, self.ref, routes)
 
+    def test_models_pinned_across_stages_without_shell_settings(self):
+        models = {"primary": "chosen-a", "validator": "chosen-b"}
+        with patch.dict(os.environ, REVIEW_MODEL="", REVIEW_VALIDATOR_MODEL=""):
+            draft, ref = self.fixture(models=models)
+            self.assertEqual({"chosen-a"}, {job["model"] for job in read_record(self.store, ref)["jobs"]})
+            self.stage(draft, ref)
+            check = packets.validation_plan(self.store, self.plugin, draft)
+            self.assertEqual({"chosen-b"}, {job["model"] for job in read_record(self.store, check["stage"])["jobs"]})
+            self.stage(draft, check["stage"])
+            self.assertEqual("Approve", packets.finish(self.store, draft)["verdict"])
+
     def test_staged_deep_quorum_usage_and_recheck(self):
         draft, ref = self.fixture(scopes=[dict(skill=packets.BASELINE, paths=["中文 file.py"], security=True)])
         a, b = read_record(self.store, ref)["jobs"]

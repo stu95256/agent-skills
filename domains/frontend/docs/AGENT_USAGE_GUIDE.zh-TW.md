@@ -130,7 +130,7 @@ docs/tasks/TASK-123.md
 
 ## Frontend Review
 
-請在最上層選擇 `Frontend Review`，明確指定 Staged 或 Branch。從 VS Code Chat 的終端機、Ubuntu 或 Multica 使用同一份完整套件。依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 設定 `REVIEW_PLUGIN_DIR` 為可信任的 `plugins/frontend` 絕對路徑。用 CLI 帳號可用的模型 ID 設定 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`。
+請在最上層選擇 `Frontend Review`，明確指定 Staged 或 Branch。從 VS Code Chat 的終端機、Ubuntu 或 Multica 使用同一份完整套件。依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 設定 `REVIEW_PLUGIN_DIR` 為可信任的 `plugins/frontend` 絕對路徑。Deep 和輕量審查會詢問未設定的模型。無人值守時先設定 `REVIEW_MODEL` 與 `REVIEW_VALIDATOR_MODEL`。
 
 ```bash
 dispatcher="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts/review_dispatch.py"
@@ -140,7 +140,7 @@ python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 完成環境核對後，可啟動實際會消耗額度的審查會話。
 
 ```bash
-copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent frontend-review --model "$REVIEW_MODEL"
+copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent frontend-review
 ```
 
 請在輸入中附上受審儲存庫的絕對路徑。Branch 預設目前分支對 `master`，在 Multica 應明確給定 source，避免誤審任務分支。Staged 需核對 checkout 身分。若要檢查開發者原本的 index，請在同一台主機使用原 checkout 的 `in_place` 模式。

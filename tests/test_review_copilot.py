@@ -127,6 +127,7 @@ class CopilotTests(unittest.TestCase):
                 cli.provider_identity(model)
             self.assertIsNone(cli.provider_identity("github-model"))
             os.environ["REVIEW_BYOK"] = "1"
+            self.assertEqual([model], list(cli.byok_models()))
             with self.assertRaises(ValueError):
                 cli.provider_identity(model, [self.root])
             with self.assertRaises(ValueError):
@@ -160,6 +161,7 @@ class CopilotTests(unittest.TestCase):
             self.assertIsNone(drift["attempts"][0]["exitCode"])
             provider["command"] = "untrusted"
             write()
+            self.assertEqual([], list(cli.byok_models()))
             with self.assertRaises(ValueError):
                 cli.provider_identity(model)
 
