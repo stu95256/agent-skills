@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -28,8 +29,15 @@ def reject_constant(value: str) -> None:
     raise PreflightError(f"non-JSON constant: {value}")
 
 
+def finite_number(text: str) -> float:
+    number = float(text)
+    if not math.isfinite(number):
+        raise PreflightError("non-finite JSON number")
+    return number
+
+
 def load_object(text: str) -> dict[str, Any]:
-    value = json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant)
+    value = json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant, parse_float=finite_number)
     if not isinstance(value, dict):
         raise PreflightError("expected one JSON object")
     return value

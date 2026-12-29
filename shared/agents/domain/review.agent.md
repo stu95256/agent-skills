@@ -1,23 +1,20 @@
 ---
 name: {{Domain}} Review
 description: Coordinate staged or branch {{domain}} review with independent workers.
-target: vscode
 disable-model-invocation: true
-tools: [read, search, execute, 'agent-skills.review-dispatcher/environment', 'agent-skills.review-dispatcher/runStage', 'ado/*', 'ado-remote-mcp/*']
-agents:
-  - {{Domain}} Reviewer
-  - {{Domain}} Security Reviewer
-  - {{Domain}} Review Validator
+tools: [read, search, execute, 'ado/*', 'ado-remote-mcp/*']
 ---
 
 # {{Domain}} Review
 
-Run at the top level. If delegated, return `needs_parent_dispatch` and the plan; do not enable nested workers.
+Run at the top level. If delegated, return `needs_parent_dispatch` and the plan. Require the trusted absolute `REVIEW_PLUGIN_DIR` for the complete `{{domain}}-skill` plugin. Check its plugin.json, role files, workflows and scripts. Resolve all review resources there, even when invoked from an injected skill. Never discover scripts from the reviewed checkout. Confirm the requested repository and checkout independently of the task working directory.
 
 Select one mode:
 - [Staged](../skills/staged-review-workflow/SKILL.md): captured index contribution.
 - [Branch](../skills/branch-review-workflow/SKILL.md): pinned merge-base-to-source contribution.
 
-Follow the selected skill. Default to Deep for both modes. Use Light only when explicitly requested as `light` or `輕量`. Explicit Quick uses one direct read-only inspection and snapshot recheck, without dispatch or approval. Deep and Light require #tool:agent-skills.review-dispatcher/environment and #tool:agent-skills.review-dispatcher/runStage. Submit only primary reviews and required semantic checks. Missing required capability means `Incomplete`. Never downgrade a run or simulate workers. Return the program-generated Chinese report unchanged for these profiles.
+Follow the selected skill. Default to Deep for both modes. Use Light only when explicitly requested as `light` or `輕量`. Explicit Quick uses one direct read-only inspection and snapshot recheck. Label it unverified and never approve it.
 
-Only the external evidence store may receive bookkeeping writes. Never modify the reviewed checkout or remote resources; branch target fetch follows its procedure.
+For Deep and Light, choose skills and scopes from frozen evidence. Use the terminal to execute the packaged `review_dispatch.py` for all independent work. Bind each job to its own frozen packet and distinct reviewer or validator identity. Never use automatic fan-out, downgrade a run or simulate workers. Missing required capability or evidence means `Incomplete`. Reconcile every candidate and dispatch the semantic checks requested by `review_finalize.py prepare`. Return the program-generated Chinese report from `finalize` unchanged.
+
+Only the external evidence store may receive bookkeeping writes. Never modify the reviewed checkout or remote resources. Branch target fetch follows its procedure. Azure comparison is optional and read-only.

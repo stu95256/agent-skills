@@ -337,6 +337,10 @@ class ReviewAutomationTests(unittest.TestCase):
                    "expected": {"review_profile": "light", "risk": "routine"}}
         high = {**routine, "expected": {**routine["expected"], "risk": "high"}}
         finish.check_primary_policy(routine, high)
+        with self.assertRaisesRegex(ValueError, "worker or scope"):
+            finish.check_primary_policy({**high, "agentName": "Frontend Security Reviewer"}, high)
+        with self.assertRaisesRegex(ValueError, "worker or scope"):
+            finish.check_primary_policy(high, {**high, "expected": {**high["expected"], "skill_used": "other"}})
         with self.assertRaisesRegex(evidence.EvidenceError, "lowered review risk"):
             finish.check_primary_policy(high, routine)
         with self.assertRaisesRegex(evidence.EvidenceError, "changed review profile"):
@@ -556,6 +560,32 @@ class ReviewAutomationTests(unittest.TestCase):
                 self.stage(plan, [{"id": j["job_id"], "raw": j["raw"], "expected": j["expected"]}
                                   for j in plan["validations"]], "validation")
                 self.assertEqual("Incomplete", finish.finalize(self.store, plan)["verdict"])
+
+    def test_degraded_primary_claim_survives_successful_clean_repair(self):
+        plan = self.plan(risk="routine")
+        original = copy.deepcopy(plan)
+        self.add_finding(plan)
+        row = plan["preflight"]["assignments"][0]
+        partial = json.loads(Path(row["raw_path"]).read_bytes())
+        partial.update(status="degraded", missing_evidence=["caller"])
+        ref = self.publish(partial)
+        row.update(raw_path=ref["path"], raw_sha256=ref["sha256"], raw_size=ref["size"])
+        self.primary_stage(plan)
+        # Another valid stage restores the seat, without repeating the claim.
+        manifest = finish.read_record(self.store, original["stage_manifests"][0])
+        stage_plan = finish.read_record(self.store, manifest["plan"])
+        stage_plan["stageId"] = manifest["stageId"] = "repair"
+        manifest["plan"] = self.publish(stage_plan)
+        plan["stage_manifests"].append(self.publish(manifest))
+        plan["preflight"] = original["preflight"]
+        candidate, = plan["candidates"]
+        candidate["originals"][0]["raw_id"] = ref["id"]
+        plan["candidates"] = []
+        with self.assertRaisesRegex(ValueError, "missing candidate"):
+            finish.prepare(self.store, plan)
+        plan["candidates"] = [candidate]
+        self.validate(plan)
+        self.assertEqual("Request changes", finish.finalize(self.store, plan)["verdict"])
 
     def test_retired_parent_keeps_audit_record_without_blocking_replacement_quorum(self) -> None:
         for status in ("blocked", "completed", "failed"):

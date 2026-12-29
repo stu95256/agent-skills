@@ -19,8 +19,20 @@ SHARED = ROOT / "shared"
 DOMAINS = ROOT / "domains"
 PLUGINS = ROOT / "plugins"
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+REVIEW_MODES = ("staged-review-workflow", "branch-review-workflow")
+REVIEW_TOOLS = {
+    "Review": ["read", "search", "execute", "ado/*", "ado-remote-mcp/*"],
+    "Reviewer": ["read", "search"],  # Also reads SDD task packages in VS Code.
+    "Security Reviewer": [],
+    "Review Validator": [],
+}
+REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "packets")
 
 REMOVED_TERMS = {
+    "agent-skills.review-dispatcher",
+    "extensions/review-dispatcher",
+    "reviewDispatcher.",
+    "reviewDispatcher_",
     "playwright-cli",
     "fixing-motion-performance",
     "animation-performance",
@@ -94,13 +106,9 @@ def remove_generated_junk(root: Path) -> None:
 
 def render_template(text: str, domain_id: str, title: str) -> str:
     text = text.replace("{{Domain}}", title).replace("{{domain}}", domain_id)
-    text = text.replace(
-        "../../../../extensions/review-dispatcher/README.md",
-        "https://github.com/stu95256/agent-skills/blob/main/extensions/review-dispatcher/README.md",
-    )
     text = re.sub(
-        r"\]\(\.\./\.\./(extensions|domains)/([^)\s]+)\)",
-        lambda match: f"](https://github.com/stu95256/agent-skills/blob/main/{match.group(1)}/{match.group(2)})",
+        r"\]\(\.\./\.\./domains/([^)\s]+)\)",
+        r"](https://github.com/stu95256/agent-skills/blob/main/domains/\1)",
         text,
     )
     return text
@@ -186,7 +194,7 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
             raise ValueError(f"Duplicate skill slug '{slug}' in plugin '{plugin}'")
         slugs.add(slug)
         destination = skills_out / slug
-        if slug in {"staged-review-workflow", "branch-review-workflow"}:
+        if slug in REVIEW_MODES:
             review_core = SHARED / "review-core" / "references"
             if review_core.is_dir():
                 for source_file in review_core.glob("*"):
@@ -229,16 +237,12 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
         if not source.is_file():
             raise ValueError(f"Plugin '{plugin}' references missing shared agent '{agent}'")
         text = render_template(source.read_text(encoding="utf-8"), domain_id, title).replace("](../skills/", "](../../skills/")
-        # Preserve stable explicit worker/coordinator filenames.
-        target_name = source.name.replace("{{Domain}}", title).replace("{{domain}}", domain_id)
-        (agents_out / target_name).write_text(text, encoding="utf-8")
-        frontmatter_name = re.search(r"^name:\s*(.+)$", text, re.MULTILINE)
-        if frontmatter_name:
-            name = frontmatter_name.group(1).strip()
-            rendered_file = agents_out / f"{name.lower().replace(' ', '-')}.agent.md"
-            rendered_file.write_text(text, encoding="utf-8")
-            if rendered_file != agents_out / target_name:
-                (agents_out / target_name).unlink()
+        # CLI IDs come from filenames. Never overwrite an earlier role of the same ID.
+        agent_id = f"{domain_id}-{agent}"
+        rendered_file = agents_out / f"{agent_id}.agent.md"
+        if rendered_file.exists():
+            raise ValueError(f"Duplicate agent ID: {agent_id}")
+        rendered_file.write_text(text, encoding="utf-8")
 
     instructions = shared.get("instructions", [])
     for instruction in instructions:
@@ -300,6 +304,57 @@ def validate_relative_links(output: Path) -> list[str]:
     return errors
 
 
+def validate_review_runtime(output: Path, config: dict, agents: dict) -> list[str]:
+    """Keep the CLI role IDs, permissions and packaged engine in sync across both modes."""
+    errors = []
+    domain = config["domain"]
+    title = domain["title"]
+    if config["name"] != f"{domain['id']}-skill" or title.lower() != domain["id"]:
+        errors.append("Review plugin name and domain differ")
+    for role, tools in REVIEW_TOOLS.items():
+        name = f"{title} {role}"
+        agent_id = name.lower().replace(" ", "-")
+        if name not in agents:
+            errors.append(f"Missing CLI review agent: {name}")
+            continue
+        path, data = agents[name]
+        if path.name != f"{agent_id}.agent.md":
+            errors.append(f"Unexpected CLI agent ID for {name}: {path.name}")
+        keys = {"name", "description", "tools"}
+        text = path.read_text(encoding="utf-8")
+        if role == "Review":
+            keys.add("disable-model-invocation")
+            if (data.get("disable-model-invocation") is not True
+                    or "review_dispatch.py" not in text or "REVIEW_PLUGIN_DIR" not in text):
+                errors.append(f"Missing top-level CLI review dispatch: {name}")
+        elif f'role_probe set to "{agent_id}"' not in text:
+            errors.append(f"Missing CLI role probe for {name}")
+        if set(data) != keys or data.get("tools") != tools:
+            errors.append(f"Invalid CLI frontmatter or tools: {name}")
+        if "runSubagent" in text or "review-dispatcher" in text:
+            errors.append(f"Unsupported CLI delegation: {name}")
+
+    for mode in REVIEW_MODES:
+        workflow = output / "skills" / mode
+        for script in REVIEW_SCRIPTS:
+            path = workflow / "scripts" / f"review_{script}.py"
+            source = SHARED / "skills" / "staged-review-workflow" / "scripts" / path.name
+            if (not path.is_file() or not source.is_file()
+                    or path.read_text(encoding="utf-8") != source.read_text(encoding="utf-8")):
+                errors.append(f"Missing or stale shared script: {path.relative_to(output)}")
+        routing = workflow / "references" / "skill-routing.md"
+        content = routing.read_text(encoding="utf-8") if routing.is_file() else ""
+        for role in REVIEW_TOOLS:
+            if role != "Review" and f"`{title} {role}`" not in content:
+                errors.append(f"{mode} missing routing for {title} {role}")
+        for rel in ("templates/subagent-prompt.md", "templates/validator-prompt.md",
+                    "templates/validator-coverage-prompt.md", "templates/validator-claims-prompt.md",
+                    "templates/final-report.md", "references/batch-dispatch.md"):
+            if not (workflow / rel).is_file():
+                errors.append(f"{mode} missing review resource: {rel}")
+    return errors
+
+
 def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]:
     errors: list[str] = []
     expected = config.get("expected", {})
@@ -351,12 +406,24 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
             errors.append(f"Invalid metadata: {skill.name}")
 
     parsed = {}
-    for path in (output / "com.github.copilot" / "agents").glob("*.agent.md"):
+    selectors = {}
+    agents_dir = output / "com.github.copilot" / "agents"
+    for path in agents_dir.rglob("*.md"):
+        # CLI also loads nested profiles and plain .md files. The catalog uses one flat ID per role.
+        if path.parent != agents_dir or not path.name.endswith(".agent.md"):
+            errors.append(f"Unexpected CLI agent path: {path.relative_to(agents_dir)}")
+            continue
         data = frontmatter(path)
         name = data.get("name")
         if not isinstance(name, str) or not name.strip() or name in parsed:
             errors.append(f"Missing or duplicate agent name: {path.name}")
             continue
+        # --agent accepts either a file ID or a display name. A cross-match
+        # selects the first loaded agent and can silently change the role.
+        for selector in {name.casefold(), path.name.removesuffix(".agent.md").casefold()}:
+            if selector in selectors:
+                errors.append(f"Ambiguous CLI agent selector {selector}: {selectors[selector]}, {path.name}")
+            selectors[selector] = path.name
         parsed[name] = (path, data)
         if not isinstance(data.get("description"), str) or not data["description"].strip():
             errors.append(f"Missing agent description: {name}")
@@ -367,14 +434,23 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
     workers = set(expected.get("workers", []))
     for missing in (workers | set(expected.get("coordinators", []))) - names:
         errors.append(f"Missing expected agent: {missing}")
-    bridge = {"agent-skills.review-dispatcher/environment", "agent-skills.review-dispatcher/runStage"}
     referenced = set()
+    review_agents = set()
+    if "requiredExtension" in config:
+        errors.append("Unsupported requiredExtension in CLI plugin")
+    if "domain" in config:
+        errors.extend(validate_review_runtime(output, config, parsed))
+        title = config["domain"]["title"]
+        review_agents = {f"{title} {role}" for role in REVIEW_TOOLS}
+        referenced.update(review_agents - {f"{title} Review"})
     for name, (path, data) in parsed.items():
+        if name in review_agents:
+            continue
         tools, roster = data.get("tools"), data.get("agents", [])
         if not isinstance(tools, list) or not all(isinstance(item, str) for item in tools):
             errors.append(f"Invalid agent tools: {name}")
             tools = []
-        unknown_tools = set(tools) - ({"agent", "read", "search", "edit", "execute", "web", "ado/*", "ado-remote-mcp/*"} | bridge)
+        unknown_tools = set(tools) - {"agent", "read", "search", "edit", "execute", "web", "ado/*", "ado-remote-mcp/*"}
         if unknown_tools:
             errors.append(f"Unknown agent tools for {name}: {sorted(unknown_tools)}")
         if not isinstance(roster, list) or not all(isinstance(item, str) for item in roster):
@@ -383,14 +459,11 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
         referenced.update(roster)
         if set(roster) - names:
             errors.append(f"Unresolved agents in {name}: {sorted(set(roster) - names)}")
-        if roster and (data.get("disable-model-invocation") is not True or ("agent" not in tools and not bridge <= set(tools))):
+        if roster and (data.get("disable-model-invocation") is not True or "agent" not in tools):
             errors.append(f"Invalid coordinator delegation: {name}")
-        if roster and bridge <= set(tools):
-            if "agent" in tools or "#tool:agent-skills.review-dispatcher/runStage" not in path.read_text(encoding="utf-8"):
-                errors.append(f"Invalid review dispatcher use: {name}")
-        elif roster and "#tool:agent/runSubagent" not in path.read_text(encoding="utf-8"):
+        if roster and "#tool:agent/runSubagent" not in path.read_text(encoding="utf-8"):
             errors.append(f"Missing subagent tool reference: {name}")
-        if name in workers and (data.get("agents") != [] or data.get("user-invocable") is not False or data.get("disable-model-invocation") is True or "agent" in tools or bridge & set(tools)):
+        if name in workers and (data.get("agents") != [] or data.get("user-invocable") is not False or data.get("disable-model-invocation") is True or "agent" in tools):
             errors.append(f"Invalid worker permissions: {name}")
         for handoff in data.get("handoffs", []) or []:
             if not isinstance(handoff, dict) or handoff.get("agent") not in names:
@@ -409,22 +482,6 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
         for coordinator in expected.get("coordinators", []):
             if coordinator not in guide_text:
                 errors.append(f"Usage guide missing coordinator: {coordinator}")
-    extension = config.get("requiredExtension")
-    if extension:
-        package_path = ROOT / extension.get("path", "") / "package.json"
-        if not package_path.is_file():
-            errors.append("Required extension package is missing")
-        else:
-            package = read_json(package_path)
-            if f"{package.get('publisher')}.{package.get('name')}" != extension.get("id"):
-                errors.append("Required extension ID differs from package")
-            try:
-                version = tuple(int(part) for part in package["version"].split("."))
-                minimum = tuple(int(part) for part in extension["minVersion"].split("."))
-                if version < minimum:
-                    errors.append("Required extension version is too old")
-            except (KeyError, ValueError):
-                errors.append("Invalid required extension version")
     return errors
 
 
@@ -464,10 +521,11 @@ def validate_plugin(plugin: str) -> list[str]:
     if duplicates:
         errors.append("Duplicate skill slugs: " + ", ".join(duplicates))
 
-    for removed in REMOVED_TERMS:
-        for path in output.rglob("*"):
-            if path.is_file() and path.suffix in {".md", ".agent.md", ".instructions.md"}:
-                if removed in path.read_text(encoding="utf-8", errors="replace"):
+    for path in output.rglob("*.md"):
+        if path.is_file():
+            content = path.read_text(encoding="utf-8", errors="replace")
+            for removed in REMOVED_TERMS:
+                if removed in content:
                     errors.append(f"Forbidden removed term '{removed}' remains in {path.relative_to(output)}")
 
     for runtime_root in (output / "skills", output / "com.github.copilot"):

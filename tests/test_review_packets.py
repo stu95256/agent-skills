@@ -1,0 +1,181 @@
+"""Real Git snapshots, fake isolated Copilot processes, real finalizer."""
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "shared/skills/staged-review-workflow/scripts"
+sys.path.insert(0, str(SCRIPTS))
+import review_packets as packets
+from review_dispatch import run_stage
+from review_evidence import EvidenceStore, canonical_json
+from review_finalize import read_record
+from review_snapshot import capture_snapshot
+
+FAKE = [sys.executable, str(ROOT / "tests/fake_copilot.py")]
+
+
+class PacketTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="離線 review ")
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "master")
+        self.store = EvidenceStore(self.repo, self.base / "store")
+        self.plugin = ROOT / "plugins/backend"
+        env = patch.dict(os.environ, REVIEW_MODEL="review-test", REVIEW_VALIDATOR_MODEL="validation-test")
+        env.start()
+        self.addCleanup(env.stop)
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=Test", "-c",
+                        "user.email=test@example.invalid", "-c", "commit.gpgSign=false",
+                        *args], capture_output=True, check=True)
+
+    def stage(self, draft, ref, *options):
+        result = run_stage(self.plugin, Path(ref["path"]), command=FAKE + list(options))
+        packets.collect(self.store, draft, result["manifest"])
+        return read_record(self.store, result["manifest"])
+
+    def fixture(self, mode="staged", **routes):
+        self.file = self.repo / "中文 file.py"
+        if mode == "branch":
+            self.file.write_bytes(b"before\n")
+            self.git("add", ".")
+            self.git("commit", "-qm", "base")
+            self.git("checkout", "-qb", "topic")
+        self.file.write_bytes(b"after\n")
+        self.git("add", ".")
+        if mode == "branch":
+            self.git("commit", "-qm", "source")
+        self.file.write_bytes(b"worktree fix\n")
+        self.snapshot = capture_snapshot(self.store, mode)
+        self.ref = packets.freeze(self.store, self.snapshot)
+        routes.setdefault("scopes", [dict(skill=packets.BASELINE, paths=[self.file.name])])
+        return packets.build_plan(self.store, self.plugin, self.ref, routes)
+
+    def test_staged_deep_quorum_usage_and_recheck(self):
+        draft, ref = self.fixture(scopes=[dict(skill=packets.BASELINE, paths=["中文 file.py"], security=True)])
+        a, b = read_record(self.store, ref)["jobs"]
+        self.assertNotEqual(a["angle"], b["angle"])
+        self.assertEqual("Backend Security Reviewer", b["agentName"])
+        self.assertNotIn("worktree fix", Path(a["promptPath"]).read_text(encoding="utf8"))
+        self.assertNotIn(b["expected"]["reviewer_id"], Path(a["promptPath"]).read_text(encoding="utf8"))
+        self.stage(draft, ref)
+        check = packets.validation_plan(self.store, self.plugin, draft)
+        self.assertTrue(check["mechanically_complete"])
+        self.assertEqual("Incomplete", packets.finish(self.store, draft)["verdict"])
+        self.stage(draft, check["stage"])
+        result = packets.finish(self.store, draft)
+        self.assertEqual("Approve", result["verdict"])
+        usage = result["metrics"]["worker_usage"]
+        self.assertEqual([90, 30, 15, None], [usage[key] for key in
+                         ("input_tokens", "output_tokens", "cached_tokens", "ai_credits")])
+        self.git("add", ".")
+        self.assertEqual("Incomplete", packets.finish(self.store, draft)["verdict"])
+
+    def test_branch_light_merged_claim_and_disputed_drop(self):
+        draft, ref = self.fixture("branch", profile="輕量",
+                                  scopes=[dict(skill=packets.BASELINE, paths=["中文 file.py"], risk="routine")])
+        plan = read_record(self.store, ref)
+        job, = plan["jobs"]
+        text = Path(job["promptPath"]).read_text(encoding="utf-8")
+        self.assertIn("merge-base-to-source", text)
+        self.assertNotIn("worktree fix", text)
+        self.assertIn("before", text)
+        cell, = draft["preflight"]["required_cells"]
+        finding = dict(path=self.file.name, line=1, line_side="new", severity="high", finding_kind="defect",
+                       is_blocking=True, confidence="high", evidence_refs=cell["evidence_ids"],
+                       summary="合成缺陷", trigger="input", expected_behavior="contract", regression_evidence="delta",
+                       counterevidence_checked="guard", why_it_matters="breaks caller", recommended_fix="repair")
+        record = dict(**job["expected"], status="completed", skill_criteria_injected=True,
+                      reviewed_scope=[cell["cell_id"]], unreviewed_scope=[], evidence=[], missing_evidence=[],
+                      inspections={cell["cell_id"]: "synthetic trace"},
+                      findings=[dict(**finding, finding_id=f"f{n}") for n in range(2)])
+        rules, data = text.strip().rsplit("\n", 1)
+        response = self.store.publish((rules + "\n").encode() + canonical_json({**json.loads(data), "record": record}))
+        job.update(promptPath=response["path"], promptSha256=response["sha256"])
+        self.stage(draft, packets.freeze(self.store, plan))
+        duplicate = draft["candidates"].pop()
+        candidate, = draft["candidates"]
+        candidate["originals"].extend(duplicate["originals"])
+        candidate.update(disposition="drop", reason="disputed")
+        validation = packets.validation_plan(self.store, self.plugin, draft)
+        self.assertEqual([], validation["coverage_ids"])
+        self.assertEqual(["c1"], validation["claim_ids"])
+        self.stage(draft, validation["stage"])
+        result = packets.finish(self.store, draft)
+        self.assertEqual("Incomplete", result["verdict"])
+        self.assertEqual(1, result["metrics"]["duplicates"])
+        self.assertEqual(1, result["metrics"]["confirmed"])
+        self.assertIn("合成缺陷", self.store.verify_descriptor(result["report"]).decode())
+
+    def test_frontend_scope_filters_patch_and_unknown_totals(self):
+        self.plugin = ROOT / "plugins/frontend"
+        (self.repo / "unrelated").write_bytes(b"unrelated source\n")
+        self.git("add", ".")
+        draft, ref = self.fixture(profile="light", scopes=[
+            dict(skill=packets.BASELINE, paths=["中文 file.py", "unrelated"], risk="routine"),
+            dict(skill="query-cache-review", paths=["中文 file.py"], risk="routine")])
+        job = read_record(self.store, ref)["jobs"][1]
+        prompt = Path(job["promptPath"]).read_text(encoding="utf8")
+        self.assertNotIn("unrelated source", prompt)
+        self.assertNotIn("skill-routing.md", prompt)
+        self.stage(draft, ref, "--fake-mode", "missing-usage")
+        self.assertIsNone(packets.validation_plan(self.store, self.plugin, draft)["stage"])
+        result = packets.finish(self.store, draft)
+        self.assertEqual("Approve", result["verdict"])
+        self.assertIsNone(result["metrics"]["worker_usage"]["input_tokens"])
+        for profile in ("quick", "standard"):
+            with self.assertRaises(ValueError):
+                packets.build_plan(self.store, self.plugin, self.ref, dict(profile=profile))
+
+    def test_stale_draft_or_reverse_manifest_order_cannot_hide_a_repair(self):
+        draft, ref = self.fixture(profile="light", scopes=[
+            dict(skill=packets.BASELINE, paths=["中文 file.py"], risk="routine")])
+        self.stage(draft, ref)
+        stale = copy.deepcopy(draft)
+        self.assertEqual("Approve", packets.finish(self.store, stale)["verdict"])
+        lock = self.store.root / "dispatch" / draft["runId"] / "active"
+        lock.mkdir()
+        with self.assertRaisesRegex(ValueError, "active"):
+            packets.finish(self.store, stale)
+        lock.rmdir()
+        plan = read_record(self.store, ref)
+        plan.update(kind="repair", stageId="fix", model="changed")
+        self.stage(draft, packets.freeze(self.store, plan), "--fake-mode", "malformed")
+        with self.assertRaisesRegex(ValueError, "omits"):
+            packets.finish(self.store, stale)
+        self.assertEqual("Incomplete", packets.finish(self.store, draft)["verdict"])
+        draft["stage_manifests"].reverse()
+        with self.assertRaisesRegex(ValueError, "order"):
+            packets.finish(self.store, draft)
+
+    def test_smoke_ignores_external_git_environment(self):
+        index = self.base / "external-index"
+        with patch.dict(os.environ, {"GIT_INDEX_FILE": str(index), "GIT_WORK_TREE": str(self.repo),
+                                     "GIT_DIR": str(self.repo / ".git")}):
+            result = packets.smoke(self.plugin, command=FAKE)
+        self.assertEqual("Approve", result["verdict"])
+        self.assertFalse(index.exists())
+
+    def test_another_worktree_empty_index_cannot_substitute(self):
+        self.fixture("branch")
+        other = self.base / "other"
+        self.git("worktree", "add", "-q", "--detach", str(other))
+        self.git("add", ".")
+        result = subprocess.run([sys.executable, str(SCRIPTS / "review_snapshot.py"), "staged",
+                                 "--repo", str(other), "--store", str(self.store.root),
+                                 "--expected-checkout", str(self.repo)], capture_output=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual("Incomplete", json.loads(result.stdout)["verdict"])
+        self.assertIn("checkout", json.loads(result.stdout)["error"])
+

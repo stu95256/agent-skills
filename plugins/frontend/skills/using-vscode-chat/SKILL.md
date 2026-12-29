@@ -6,38 +6,24 @@ license: MIT
 
 # Using VS Code Chat
 
-Apply VS Code Chat's native customization model instead of runtime-specific command names.
+Confirm the active harness and installed plugin source in **Chat: Open Customizations**. Install the built domain plugin through **Chat: Install Plugin from Source**. Check for conflicting personal or project roles. A repository's packaging directories alone do not establish discovery.
 
-This catalog's `target: vscode` agents are configured for VS Code **Local**. Confirm the selected harness: this target controls file interpretation and does not switch a session. Native Copilot uses `task` rather than Local's `agent/runSubagent` and does not support the Local `agents` roster unchanged. Read the [review compatibility guide](../staged-review-workflow/references/vscode-copilot-compatibility.md) before reusing review instructions across harnesses.
+## Staged and branch review
 
-## Discovery
+Select the top-level **Frontend Review** agent or start `copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent frontend-review` in a trusted terminal. Verify that `REVIEW_PLUGIN_DIR` points to the trusted absolute path of the complete frontend plugin. Use its selected workflow and Python scripts with the explicit repository path. For staged changes, verify the actual checkout and its index.
 
-- Personal Agent Skills: `~/.copilot/skills/<skill-name>/SKILL.md`.
-- Catalog-installed custom agents: `~/.copilot/agents/*.agent.md`; Local's user-creation UI can use Profile storage instead. Confirm discovery in the active Profile, or configure `chat.agentFilesLocations` for the catalog directory.
-- Catalog-installed instructions: `~/.copilot/instructions/*.instructions.md`; Local UI-created user instructions can use Profile storage. Confirm discovery or configure `chat.instructionsFilesLocations`.
-- Personal hooks: `~/.copilot/hooks/*.json`.
-- BYOK model configuration remains in the active VS Code profile, not in `~/.copilot`.
+Deep is the default. Only use Light or Quick on explicit request. Deep and Light use `review_dispatch.py` with separate Copilot CLI processes and independently configured `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL`. Missing required capabilities or evidence means `Incomplete`. Quick inspects the frozen scope directly, rechecks the snapshot and discloses the lack of independent verification. It cannot approve. See the [compatibility guide](../staged-review-workflow/references/vscode-copilot-compatibility.md).
 
-Use **Chat: Open Customizations** and Chat Diagnostics to confirm that VS Code loaded each artifact. Do not assume the repository's root `skills/` or `agents/` folders are discovered until they are installed into `~/.copilot`.
+## Local implementation and skill authoring
 
-Use **Chat: Manage Language Models** to configure a BYOK provider/endpoint, then select that model in a Local session. It must support tool calling. `chat.agentHost.byokModels.enabled` enables experimental BYOK support for native Copilot Agent Host; it is not required for Local and does not convert this catalog. Provider context/output limits are real configuration; a Skill's token target does not change them. Built-in utility flows have separate `chat.utilityModel` / `chat.utilitySmallModel` selection, and BYOK does not supply Copilot-backed semantic search or inline completions. Use available text search when needed.
+Frontend Implementation and VS Code Skill Creator still depend on VS Code Local. Check the harness and actual tool schema. Use **Chat: Manage Language Models** to configure a BYOK provider with tool calling when needed. VS Code provider settings do not configure separate Copilot CLI processes.
 
-## Operating Rules
+1. Run each coordinator at the top level. Keep nested delegation disabled.
+2. Invoke `agent/runSubagent` only for a discovered, allowed worker. Supply the exact `agentName`, `description` and a complete `prompt`. Missing a required worker blocks that gate.
+3. Local calls are stateless. Include decisive evidence in the final text or verified artifacts. The shared Frontend Reviewer follows the implementation task template for these calls.
+4. Parallelize independent read-only work. Keep overlapping edits and dependent tasks sequential. Avoid pinning worker models unless a route has been tested.
+5. Verify actual tool activity and results. Report missing evidence, provider limits and failed checks.
 
-1. Let Copilot load relevant skills from their descriptions; do not paste every skill into context.
-2. Use a custom agent when a workflow needs a constrained tool set, a handoff, or named worker roles.
-3. For Local coordinators, enable `agent/runSubagent` and explicitly set `agentName` for a named worker, with `description` and a complete `prompt`. Omitting the name inherits the current agent's configuration. Native harnesses require their actual delegation schema and compatible custom-agent configuration.
-4. Local calls are stateless: no follow-up questions, shared todo state, or inherited parent-chat assumptions. Supply decisive evidence in the final result; intermediate tool outputs are not automatically returned to the parent. Workflow JSON/token budgets are prompt instructions, not extra Local tool arguments.
-5. Run independent read-only workers in parallel. Keep overlapping edits and dependent work sequential.
-6. Leave nested subagents disabled unless a specific bounded recursive workflow requires them.
-7. Do not hard-code a model in shared agents by default; let workers inherit the currently selected BYOK model unless a tested model route is intentional.
-8. Verify changes with actual tools and report real outputs rather than plausible results.
-9. Re-read the specific supporting reference when its step is reached, especially after context compaction. Keep task scope, retry limits, and verification gates in durable artifacts instead of assuming earlier instructions remain in context.
+## Context
 
-## Related Skill
-
-Use `using-agent-skills` to choose the smallest exact set of engineering skills for the current task.
-
-## Verification
-
-A setup is ready only when Chat Diagnostics shows the intended skills and agents without load errors and a coordinator can visibly invoke an allowed worker through `agent/runSubagent`.
+Use `using-agent-skills` to select only relevant engineering skills. Read supporting references at the step that needs them. Keep scope, retry limits and verification gates in durable artifacts across context compaction.

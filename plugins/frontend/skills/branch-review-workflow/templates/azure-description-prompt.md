@@ -1,6 +1,6 @@
 # Optional Azure description reviewer
 
-Use Frontend Reviewer as an auxiliary worker in an Extension stage plan. Populate this prompt after the coordinator persists its read-only MCP capture. No specialist Skill or primary-seat quorum applies. If capture is unavailable, pass the reason without invented text. Read its outcome and evidence through the returned manifest; disclose a failed or unavailable optional check as a skip.
+Use Frontend Reviewer as an auxiliary worker in a CLI stage plan. Populate this prompt after the coordinator persists its read-only MCP capture. No specialist Skill or primary-seat quorum applies. If capture is unavailable, pass the reason without invented text. Read its outcome and evidence through the returned manifest; disclose a failed or unavailable optional check as a skip.
 
 ```text
 You are an auxiliary Azure description reviewer. Do not delegate, edit, call remote

@@ -1,106 +1,55 @@
-# VS Code Chat / Copilot BYOK Plugin 安裝與驗證
+# 從 VS Code Chat 使用 Copilot CLI 審查
 
-這份安裝與驗證流程適用於 **VS Code Local harness**；本套件的 `target: vscode` 只控制 agent 檔案的解讀格式，不會把原生 Copilot session 切換成 Local。請先在新 Chat session 選取 Local。若要使用新版 Copilot harness，需連同 agent 設定與原生 `task` 呼叫方式一起調整；見[相容性核對](../skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
+Staged 與 Branch Review 在終端機執行同一套 Python 程式。選擇 VS Code Chat 的模型只會設定目前的對話。執行審查的主機另需 Git、Python 3.10+、已認證的獨立 Copilot CLI，以及可用的初審和驗證模型。Windows 的 VS Code shim 無法證明這些條件。若使用 Remote SSH，請在 Ubuntu 的終端機確認執行帳號、PATH 及受審 checkout。
 
-## 安裝方式（Plugin）
+## 選擇領域套件
 
-本 catalog 以 VS Code Agent Plugin 提供，不再複製到全域 `~/.copilot`。以下指令從 repository 根目錄執行：
-
-```bash
-python scripts/build.py --plugin all
-```
-
-```text
-plugins/<domain>/
-├── plugin.json
-├── skills/                    # frontend: 56；backend: 4 個共用 workflows
-└── com.github.copilot/
-    ├── agents/                # frontend: 10；backend: 4
-    └── rules/                 # frontend: 2；backend: 1
-```
-
-在 VS Code 開啟 **Chat: Open Customizations** → Plugins → **Install Plugin from Source**，選擇 `plugins/frontend/` 或 `plugins/backend/`；停用或移除 plugin 即可整組關閉。若之前曾安裝到全域，請先檢查並移除本 catalog 的重複項目。使用 Deep 或輕量模式審查時請另裝 Review Dispatcher Extension。明確指定 Quick 可直接審查，不產生正式核准。下方 Frontend Implementation 與 Skill Creator 的步驟只適用 frontend。
-
-不能只看到檔案存在就視為載入成功；請以 Open Customizations／Diagnostics 的實際來源為準。`com.github.copilot/rules` 在非 Copilot client（例如 Codex）不一定會被當成 Instructions。
-
-## VS Code 設定
-
-BYOK Provider 與模型設定仍屬於目前的 VS Code Profile；不屬於 plugin。Ubuntu 預設 Profile 使用：
-
-```text
-~/.config/Code/User/chatLanguageModels.json
-~/.config/Code/User/settings.json
-~/.config/Code/User/prompts/*.prompt.md
-```
-
-命名 Profile 則位於 `~/.config/Code/User/profiles/<profile-id>/`。在該 Profile 的 `settings.json` 檢查：
-
-```json
-{
-  "chat.subagents.allowInvocationsFromSubagents": false
-}
-```
-
-- 本 catalog 的 Skills 使用標準 inline 載入，不依賴實驗性的 `context: fork`。
-- 本套件的 coordinator 直接建立 worker subagents，不需要 nested subagents，因此預設保持 `false`。
-- BYOK 模型必須支援 tool calling，才能使用檔案、terminal、Skill 與 `agent/runSubagent`。
-- 使用 **Chat: Manage Language Models** 加入 provider／endpoint，再於 Local session 選取模型。自訂 endpoint 的 `toolCalling`、`maxInputTokens`、`maxOutputTokens` 必須符合實際模型；修改 Skill 內的 token 目標不會改變 provider 限制。未另外指定模型時，BYOK workers 延用主模型。
-- `chat.agentHost.byokModels.enabled` 是讓支援的 BYOK 模型出現在原生 Copilot Agent Host 的實驗性開關，**不是 Local 的必要設定**；開啟它也不會讓這套 Local agents 自動相容原生 Copilot。
-- 若未登入 GitHub 且需要標題、SCM commit message 等內建 utility 功能，另外設定 `chat.utilityModel`／`chat.utilitySmallModel`；它們與手動執行本套件的 commit-message Skill 是不同流程。BYOK 不提供需要 Copilot 服務的 semantic search／inline completions，必要時使用可用的文字搜尋工具。
-
-本 catalog 不建立 Prompt files：原本的多步 workflow 已依語意轉成 Agent Skill 與 custom agent，而不是依賴非官方的 `.workflow.md`。也不提供全域 Hook，避免在所有 Repository 無條件執行語言或 package-manager 特定命令。
-
-## 驗證載入
-
-1. 重新載入 VS Code 視窗。
-2. 新建 **Local** session，選取已設定的 BYOK 模型；執行 **Chat: Open Customizations**，確認 Skills、Agents、Instructions 均出現且來源路徑正確。
-3. 在 Chat 視窗開啟 **Diagnostics**，確認沒有 invalid name、frontmatter 或 missing resource 錯誤。
-4. 使用預設的 Deep 或指定輕量模式（`light`）時需先安裝 [Review Dispatcher](../../extensions/review-dispatcher/README.md)，在 Tools 選單啟用其 `environment`／`runStage`，並為 validator 設定預期模型。其他 coordinator 啟用 `agent/runSubagent`。
-5. Frontend 的 picker 入口為 **Frontend Implementation**、**Frontend Review**、**VS Code Skill Creator**；backend 只有 **Backend Review**（其他個人 Agent 不受影響）。
-6. 選取該域的 Review coordinator，依 Extension 的 live smoke 程序確認實際 worker 派送。
-7. 執行 Repository validator：
+先在原始碼根目錄建置，或使用已校驗及還原的完整套件。請勿只複製單一 Skill，也不要把同一套角色另裝到個人目錄。
 
 ```bash
 python3 -m pip install -r requirements-dev.txt
+python3 scripts/build.py --plugin all
 python3 scripts/validate.py --plugin all
-python3 -m unittest -v tests/test_vscode_conversion.py
 ```
 
-## 工作流入口
+在 VS Code 選定使用環境，用 **Chat: Install Plugin from Source** 選擇 `plugins/frontend` 或 `plugins/backend`，再到 **Chat: Open Customizations** 查看來源。兩者有同名技能，單一審查工作只載入需要的領域。請確認安裝來源受信任，避免工作區或個人角色遮蔽預期的 Agent ID。詳見 [VS Code Agent Plugins](https://code.visualstudio.com/docs/agent-customization/agent-plugins) 與 [Copilot CLI Agent 來源順序](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agents-reference)。
 
-| 需求 | Custom Agent |
-|---|---|
-| 執行已核准計畫 | Frontend Implementation |
-| Review `git diff --cached` | Frontend Review（staged mode） |
-| Review branch merge-base 到 source 的貢獻 | Frontend Review（branch mode） |
-| 解釋 staged intent 並產生多個單行 commit subjects | `/staged-commit-message` Agent Skill |
+## 從終端機啟動
 
-各 user-facing Agent 的適用情境、附件建議、最小輸入與完整輸入模板，請參考 [`AGENT_USAGE_GUIDE.zh-TW.md`](../../domains/frontend/docs/AGENT_USAGE_GUIDE.zh-TW.md)。
+以下範例適用 Ubuntu Bash。請替換已部署套件的絕對路徑，並以實機 `/model` 可用的模型 ID 設定兩個角色。確認兩者都可用後再執行正式審查。
 
-Worker agents 設定 `user-invocable: false`，這是 VS Code 官方文件中「不顯示在 picker、但仍可作為 subagent」的標準做法。Worker 不設定 `disable-model-invocation: true`，因為該欄位會禁止一般模型呼叫；各 coordinator 仍以明確的 `agents` allowlist 限制自己可選用的 worker。
-
-## Subagent 方法核對
-
-本 catalog 使用的是 VS Code **Local harness** 的 Coordinator/Worker 方法：
-
-```yaml
-tools: [agent, read, search]
-agents:
-  - Frontend Reviewer
+```bash
+domain=frontend  # 後端改成 backend
+export REVIEW_PLUGIN_DIR="/opt/agent-skills/plugins/$domain"
+export REVIEW_MODEL="claude-sonnet-5.5"
+export REVIEW_VALIDATOR_MODEL="$REVIEW_MODEL"
+dispatcher="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts/review_dispatch.py"
+python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 ```
 
-Deep 與輕量模式的審查主代理 透過 `agent-skills.review-dispatcher/runStage` 每階段提交一次計畫，由 Extension 直接呼叫 Local subagent。預設最多重試 20 次；一般失敗等待 3 秒，rate limit 等待 60 秒，單次呼叫沒有逾時。結果分檔保存到 checkout 外，全階段結束只回傳 manifest 位置。詳見[批次派工協定](../skills/staged-review-workflow/references/batch-dispatch.md)。
+預設 `doctor` 僅檢查本機版本、必要旗標、角色與資源。以下 `--live` 命令會消耗額度，使用獨立測試資料核對兩個一般初審席位、一個安全席位及一個驗證席位的回覆身分。通過仍需實測審查品質。
 
-其他 coordinator 仍以 `#tool:agent/runSubagent` 直接呼叫工具。Extension 的後端呼叫和這些直接呼叫都使用 `agentName` 指定 worker、`description` 簡述工作、`prompt` 提供完整任務；review Extension 另明確提供預期 `model`。`agents` 中的名稱區分大小寫，必須與 worker 的 `name` 完全一致。省略 `agentName` 會繼承目前 agent，不能當成嚴格 review 的匿名備援。Local 呼叫為 stateless one-shot；原生 Copilot 的 `task` 不是這個 API 的別名。
+```bash
+python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR" --live
+```
 
-Coordinator 均設定 `disable-model-invocation: true` 並執行頂層檢查；worker 沒有 `agent` tool，且明確設定 `agents: []`。`chat.subagents.allowInvocationsFromSubagents` 維持 `false`。這些是本 catalog 的單層流程限制，並不表示 VS Code 不支援有界的 recursive workflows。
+請在可信任的目錄啟動 Coordinator，提供受審儲存庫的絕對路徑。以下命令啟動真正的模型工作，請留意額度及終端機權限。
 
-`context: fork` 是另一種「整個 Skill 在隔離 subagent 執行」的 VS Code 功能，不是本 catalog 多 worker workflow 的編排機制。Coordinator workflows 不使用 `context: fork`，避免在 forked skill 裡形成預設禁止的第二層 subagent。
+```bash
+copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent "${domain}-review" --model "$REVIEW_MODEL"
+```
 
-## 官方規格
+在新會話擇一輸入，或在 VS Code Chat 選取 **Frontend Review** 或 **Backend Review**，要求透過終端機執行相同流程。新終端機和背景工作未必繼承手動匯出的變數，請先核對上述三項設定。遇到同名角色或無法確認套件來源時，停止並排除衝突。
 
-- [Agent Skills](https://code.visualstudio.com/docs/agent-customization/agent-skills)
-- [Custom agents](https://code.visualstudio.com/docs/agent-customization/custom-agents)
-- [Subagents](https://code.visualstudio.com/docs/agents/run/subagents)
-- [Custom instructions](https://code.visualstudio.com/docs/agent-customization/custom-instructions)
-- [Language models / BYOK](https://code.visualstudio.com/docs/agent-customization/language-models)
+- `請對 /srv/repos/app 做 branch review，source feature/login，target master。`
+- `請對 /srv/repos/app 這個 checkout 做 staged review，只看它的 Git index。`
+- `請對 /srv/repos/app 做輕量 branch review，source topic，target main。`
+- `請對 /srv/repos/app 做 Quick staged review。`
+
+Deep 預設每個必要技能與範圍兩席。僅明確指定 `light` 或「輕量」才使用一席。兩者都用 [Python 派工協定](../skills/staged-review-workflow/references/batch-dispatch.md) 啟動各自獨立的 CLI，缺少必要能力或證據時回報 `Incomplete`。Quick 由目前 Agent 直接審查與重檢快照，標示未經獨立驗證，不簽發正式核准。選用的 Azure 比對缺少 MCP 時註明略過。
+
+## 其他前端工作流程
+
+**Frontend Implementation** 與 **VS Code Skill Creator** 仍使用 VS Code Local 的具名委派。兩者各自保持頂層執行，透過 `agent/runSubagent` 傳送 `agentName`、`description` 和完整 `prompt`，無須開放巢狀委派。共用的 Frontend Reviewer 接受實作任務的報告格式。請從 [前端使用指南](../../domains/frontend/docs/AGENT_USAGE_GUIDE.zh-TW.md) 取得範例。
+
+依 [VS Code Custom Agents](https://code.visualstudio.com/docs/agent-customization/custom-agents)，Local 已棄用，預計 2027 年 2 月移除。若該選項不可用，這兩套既有委派流程仍待另行移植。可用 **Chat: Manage Language Models** 設定支援工具呼叫的 BYOK 提供者，並在新會話檢查是否確實載入具名角色。VS Code 的帳號、BYOK 設定和工具權限不會自動配置獨立 CLI。參閱 [VS Code 模型設定](https://code.visualstudio.com/docs/agent-customization/language-models) 與[相容性說明](../skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。

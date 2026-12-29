@@ -97,6 +97,21 @@ class VSCodeConversionTests(unittest.TestCase):
             agents = list((out / "com.github.copilot" / "agents").glob("*.agent.md"))
             rules = list((out / "com.github.copilot" / "rules").glob("*.instructions.md"))
             self.assertEqual((10, 2), (len(agents), len(rules)))
+            # The CLI and the existing task workflow share one Frontend Reviewer.
+            agent_dir = out / "com.github.copilot" / "agents"
+            implementation = (agent_dir / "frontend-implementation.agent.md").read_text(encoding="utf-8")
+            self.assertIn("  - Frontend Reviewer\n", implementation)
+            reviewer = (agent_dir / "frontend-reviewer.agent.md").read_text(encoding="utf-8")
+            self.assertIn("tools: [read, search]", reviewer)
+            for template in ("task-reviewer-prompt.md", "re-review-prompt.md"):
+                self.assertIn(template, reviewer)
+            for role in ("review", "reviewer", "security-reviewer", "review-validator"):
+                text = (agent_dir / f"frontend-{role}.agent.md").read_text(encoding="utf-8")
+                self.assertNotRegex(text, r"(?m)^(target|agents|model):|runSubagent|review-dispatcher")
+                if role == "review":
+                    self.assertIn("review_dispatch.py", text)
+                elif role != "reviewer":
+                    self.assertIn("tools: []", text)
             self.assertTrue({"plugin.json", "skills", "com.github.copilot"}.issubset({path.name for path in out.iterdir()}))
             self.assertFalse(list(out.rglob("__pycache__")))
             for agent in agents:

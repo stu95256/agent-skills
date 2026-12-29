@@ -169,6 +169,12 @@ class ReviewEvidenceTests(unittest.TestCase):
                 self.assertNotEqual(b"", self.store.get(capture["objects"]["stdout"]["id"]))
         self.assertEqual(before, {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in before})
 
+    def test_remote_credentials_are_not_saved(self):
+        self.git("remote", "add", "private", "https://user:fixture@example.invalid/path")
+        with self.assertRaises(evidence.EvidenceError):
+            self.store.capture_git(["remote", "get-url", "private"])
+        self.assertFalse(self.store.root.exists())
+
     def test_rejects_object_directory_escape(self) -> None:
         outside = self.base / "elsewhere"
         outside.mkdir()

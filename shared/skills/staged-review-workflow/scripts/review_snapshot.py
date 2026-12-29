@@ -11,7 +11,7 @@ import subprocess
 import sys
 from typing import Any
 
-from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest, git_argv
+from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest, git_argv, run_git
 from review_preflight import load_object
 
 
@@ -132,14 +132,17 @@ def capture_snapshot(store: EvidenceStore, mode: str, source: str | None = None,
             branch = target.removeprefix("refs/heads/")
             if branch.startswith("refs/") or ":" in branch or not branch:
                 raise SnapshotError("fetch target must be an explicit branch, not a refspec")
-            cap.git("remote", "get-url", fetch_remote)
+            # Remote URLs and transport diagnostics can contain credentials.
+            if run_git(store.repo, ["remote", "get-url", fetch_remote])[1].returncode:
+                raise SnapshotError("unknown fetch remote")
             # Explicit mode-specific exception; capture-git itself stays read-only.
             argv = git_argv(store.repo, ["rev-parse", "--show-toplevel"])
             argv = argv[:-2] + ["fetch", "--no-tags", "--", fetch_remote, branch]
             env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
             env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1", GIT_OPTIONAL_LOCKS="0")
-            fetched = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, env=env, check=False)
-            receipt = store.receipt("target-fetch", {"stdout": store.publish(fetched.stdout), "stderr": store.publish(fetched.stderr)}, {"argv": argv, "exit_code": fetched.returncode})
+            fetched = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, env=env, check=False)
+            receipt = store.receipt("target-fetch", {}, {"argv": argv, "exit_code": fetched.returncode})
             cap.receipts.append(receipt["receipt"])
             if fetched.returncode:
                 raise SnapshotError("explicit target fetch failed")
@@ -182,6 +185,7 @@ def capture_snapshot(store: EvidenceStore, mode: str, source: str | None = None,
     # Keep all tree/index metadata for deterministic context blob selection.
     state = "ready" if has_contribution else "empty"
     return {"schema": "review-snapshot-v1", "mode": mode, "repo": str(store.repo),
+            "checkout_git_dir": str(store.boundaries[1]),
             "state": state, "has_contribution": has_contribution,
             "snapshot_id": framed_hash(identity_bytes)[:SNAPSHOT_ID_LENGTH], "git_identities": identities,
             "refs": refs, "target_freshness": freshness, "files": changed,
@@ -194,6 +198,8 @@ def verify_snapshot(store: EvidenceStore, ref: dict[str, Any]) -> dict[str, Any]
     snapshot = load_object(store.verify_descriptor(ref).decode("utf-8"))
     if snapshot.get("schema") != "review-snapshot-v1" or snapshot.get("repo") != str(store.repo):
         raise SnapshotError("snapshot schema/repository mismatch")
+    if snapshot.get("checkout_git_dir", str(store.boundaries[1])) != str(store.boundaries[1]):
+        raise SnapshotError("checkout Git directory differs from capture")
     if snapshot.get("state") not in {"ready", "empty"}:
         raise SnapshotError("snapshot is not ready")
     captures = []
@@ -321,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=("staged", "branch", "view", "recheck"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--store", required=True, type=Path)
+    parser.add_argument("--expected-checkout", type=Path, help="required task checkout root, independent of cwd")
     parser.add_argument("--source")
     parser.add_argument("--target", default="master")
     parser.add_argument("--fetch-remote")
@@ -329,6 +336,9 @@ def main(argv: list[str] | None = None) -> int:
     options = parser.parse_args(argv)
     try:
         store = EvidenceStore(options.repo, options.store)
+        if options.expected_checkout is not None and (
+                not options.expected_checkout.is_absolute() or options.expected_checkout.resolve(strict=True) != store.repo):
+            raise SnapshotError("wrong checkout for requested task, cannot inspect another worktree index")
         if options.path and options.command != "view":
             raise SnapshotError("--path applies only to view")
         if options.command in ("view", "recheck"):

@@ -1,6 +1,6 @@
 # agent-skills
 
-This repository produces two independent VS Code Agent Plugins:
+This repository produces two independent Agent Plugins for Copilot CLI review and VS Code Chat:
 
 - `plugins/frontend/` - frontend skills, agents and instructions
 - `plugins/backend/` - backend shared review workflows and backend agents
@@ -13,7 +13,6 @@ Shared project-curated content is vendored into each plugin at build time. The p
 shared/                  project-curated skills, agents, instructions and review core
 domains/frontend/        frontend skills, config, overlays, docs and sources
 domains/backend/         backend config, skeleton and domain profile
-extensions/review-dispatcher/
 tools/skillkit/
 tools/base64-transfer/
 scripts/
@@ -48,7 +47,9 @@ Install a plugin through VS Code:
 
 Do not copy plugins into `~/.copilot` or install them as a second personal customization catalog.
 
-## Review Dispatcher
+## Review through Copilot CLI
+
+See the [Ubuntu and Multica deployment guide](shared/docs/UBUNTU_REVIEW.zh-TW.md) and [Copilot CLI migration plan for Ubuntu and Multica](shared/docs/COPILOT_CLI_REVIEW_MIGRATION.zh-TW.md). The same Python engine serves a terminal, VS Code Chat through its terminal, and Multica. Deep and Light use an authenticated standalone Copilot CLI with independently configured worker models. Never rely on a VS Code shim.
 
 Choose **Frontend Review** or **Backend Review** and ask for `staged review` or `branch review topic into master`. Both default to Deep. To request a lighter pass, use `light staged review`, `輕量 branch review topic into main` or `quick staged review`. All profiles use Git and Python 3.10+ to inspect frozen index or commit data.
 
@@ -56,9 +57,19 @@ Choose **Frontend Review** or **Backend Review** and ask for `staged review` or 
 |---|---|---|
 | Deep (default) | Two independent reviewers per skill and scope | Every candidate and all coverage |
 | Light (explicit `light` or `輕量`) | One reviewer per skill and scope | Every candidate, plus high-risk or reassigned coverage |
-| Quick (explicit) | One direct pass, no extension | Self-check only, no formal approval |
+| Quick (explicit) | One direct pass, no workers | Self-check only, no formal approval |
 
-Deep and Light require the [Review Dispatcher](./extensions/review-dispatcher/README.md) tools `agent-skills.review-dispatcher/{environment,runStage}`. Missing required capability leaves the review incomplete. Existing plans without a profile retain Deep requirements. See [evaluation instructions](shared/docs/REVIEW_EVALUATION.md) for blind regression cases and scoring.
+From a trusted plugin installed outside the reviewed checkout, configure REVIEW_MODEL and REVIEW_VALIDATOR_MODEL using exact available IDs. The [stage procedure](shared/skills/staged-review-workflow/references/batch-dispatch.md) explains routing, packets and independent checks. Each worker uses a fresh session with only its own frozen input. Missing capabilities or evidence leave the review incomplete.
+
+```bash
+export REVIEW_PLUGIN_DIR="$bundle/plugins/backend"
+scripts="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts"
+python3 "$scripts/review_dispatch.py" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
+# Start from a clean control directory. Give the coordinator the explicit target repo path.
+copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent backend-review --model "$REVIEW_MODEL"
+```
+
+Use frontend and frontend-review together for the other domain. [Evaluation instructions](shared/docs/REVIEW_EVALUATION.md) cover the four blind cases and scoring. Older plans with no profile retain Deep requirements.
 
 ## Sources and manifests
 
@@ -78,6 +89,6 @@ python scripts/sync_sources.py check --plugin backend
 
 ## Base64 transfer
 
-Use [tools/base64-transfer](./tools/base64-transfer/README.md) to package the repository for text-only transfer.
+Use [tools/base64-transfer](./tools/base64-transfer/README.md) to package both generated plugins and the Ubuntu guide for text-only transfer.
 
 Never store API keys, access tokens, cookies, passwords or credentials in skills, manifests, examples or validation output.

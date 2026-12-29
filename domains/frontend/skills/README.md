@@ -1,26 +1,20 @@
-# VS Code Chat Personal Skills
+# 前端技能來源
 
-這個目錄是 Agent Skills catalog 的 canonical source，經 `scripts/build_plugin.py` 打包進 `plugin/skills/`。
+這個目錄存放前端專用技能。共用技能與角色來自 [shared](../../../shared/)，前端選用準則位於 [overlays](../overlays/)，兩者在建置時整合進同一份套件。
 
-每個可移植 skill 都採用 flat layout：
+在儲存庫根目錄執行下列命令。
 
-```text
-skills/<skill-name>/SKILL.md
+```bash
+python scripts/build.py --plugin frontend
+python scripts/validate.py --plugin frontend
 ```
 
-## 如何使用
+產物位於 `plugins/frontend/`，每個技能保留 `skills/<skill-name>/SKILL.md`。請修改來源後重新建置。不要將建置產物手動複製到個人技能目錄，以免同名角色或技能遮蔽。
 
-在 Repository 根目錄執行 `python scripts/build_plugin.py` 產生 Agent Plugin（`plugin/`），再用 VS Code 的 **Install Plugin from Source** 載入；不再安裝到全域 `~/.copilot/skills/`。不要假設 Repository 根目錄的 `skills/` 會被 VS Code 自動載入。
-
-工作流相關 Skill 與 [custom agents](../../../agents/) 搭配，目標為 **VS Code Local＋BYOK**：Skill 保存程序和資源，Custom Agent 保存工具限制、handoff 與 worker allowlist。Staged／branch review 另需 Frontend Review Dispatcher Extension，由程式批次派工、重試與保存結果；main agent 每個階段只接收索引位置，再分批讀取結果。其他 coordinator 保留 `agent/runSubagent` 編排。原生 Copilot 的 `task` 與設定格式需另外適配；見[相容性核對](../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
+從 VS Code Chat、Ubuntu 或 Multica 執行 Staged 與 Branch Review 時，請使用 **Frontend Review** 與完整套件中的 Python 派工流程。初審和驗證透過獨立 Copilot CLI 程序執行。實作與技能建立流程另沿用 VS Code Local。詳見[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md)、[角色分工](../docs/AGENTS.md)與[使用範例](../docs/AGENT_USAGE_GUIDE.zh-TW.md)。
 
 ## 索引與驗證
 
-- `SKILLS_MANIFEST.md`：已下載 skills 的來源、commit、原始路徑與用途。
-- `VALIDATION_REPORT.md`：目錄、格式、參考連結、回歸測試及版本驗證的實際結果與限制。
-
-## 2026-11-13 目錄狀態
-
-目前共 56 個 Skills。`antd` 已併入 [ant-design](./ant-design/SKILL.md)，`writing-skills` 已併入 [skill-creator](./skill-creator/SKILL.md)，`tailwind-design-system` 已改為 [design-system-patterns](./design-system-patterns/SKILL.md) 的按需 references。
-
-TDD、RHF、i18n 與設計指南已採其他主要來源並保留原名稱。專用無障礙與動畫效能套件不納入目錄；來源、移植限制與驗證請看 [更新報告](../docs/SKILL_REPLACEMENT_RESEARCH.zh-TW.md)。
+- [來源清單](../SKILLS_MANIFEST.md) 列出技能來源、commit、原始路徑與用途。
+- [過往驗證報告](../VALIDATION_REPORT.md) 與[更新研究](../docs/SKILL_REPLACEMENT_RESEARCH.zh-TW.md) 記錄當時的版本和採用依據。當前數量以 [plugin.config.json](../plugin.config.json) 和本次建置驗證為準。
+- `antd` 已併入 [ant-design](ant-design/SKILL.md)，`writing-skills` 已併入 [skill-creator](skill-creator/SKILL.md)，`tailwind-design-system` 改用 [design-system-patterns](design-system-patterns/SKILL.md) 的按需參考資料。

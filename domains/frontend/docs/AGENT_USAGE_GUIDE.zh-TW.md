@@ -1,12 +1,12 @@
-# VS Code Chat Custom Agents 中文使用指南
+# 前端 Agent 中文使用指南
 
 本文件說明何時選擇 user-facing Custom Agent、應附加哪些 Markdown，以及建議的輸入格式。Plugin 安裝方式請參考 [`VS_CODE_CHAT_SETUP.zh-TW.md`](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md)。
 
-本套件的 agent 使用 `target: vscode`，設定適用於 **VS Code Local harness**。請先確認 Chat session 選的是 Local；`target` 不會替你切換執行環境。新版原生 Copilot harness 使用 `task`，也不直接支援 Local 的 `agents` allowlist，不能只換工具名稱就視為相容。官方來源與差異見[相容性核對](../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
+Staged 與 Branch Review 共用 Copilot CLI 派工。Frontend Implementation 與 VS Code Skill Creator 仍使用 VS Code Local，請先確認該環境可用。詳見[相容性核對](../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
 
 ## 使用原則
 
-本 catalog 只有以下三個 user-facing Agents：
+請優先選用以下三個工作入口。
 
 | Agent | 適用情境 | 最重要的輸入 |
 |---|---|---|
@@ -14,9 +14,7 @@
 | Frontend Review | staged 或 branch review | 明確 review mode 與 Git scope |
 | VS Code Skill Creator | 建立或改善 Agent Skill | Skill 目標、正負觸發例、目的位置 |
 
-`Frontend Implementer`、`Frontend Reviewer` 等 worker 設定為 `user-invocable: false`。不要在 Agent picker 直接尋找或選擇它們；coordinator 會透過 `agent/runSubagent` 呼叫。
-
-Local 呼叫必須把 worker 的實際名稱放在 `agentName`、完整任務放進 `prompt`，並提供 `description`。省略 `agentName` 會繼承目前 agent 的設定，不能當成嚴格 review 的匿名 reviewer 備援。Validator 需要的證據摘錄也必須明確傳入；父 agent 不會自動收到 worker 所有中間工具輸出。JSON、token 目標與重試額度是本套件的提示協定，不是 VS Code 原生強制保證。
+請由對應的 Coordinator 選取 Worker。實作及技能建立流程使用 Local 的 `agent/runSubagent`，傳入精確的 `agentName`、完整 `prompt` 和 `description`。共用的 Frontend Reviewer 在實作任務中沿用任務審查及修復回合格式。獨立的 Staged 與 Branch Review 則遵守凍結證據、覆蓋及驗證規則。詳見[角色分工](AGENTS.md)。
 
 ## 如何提供 Markdown
 
@@ -132,9 +130,20 @@ docs/tasks/TASK-123.md
 
 ## Frontend Review
 
-使用時必須明確指定一種 mode。
+請在最上層選擇 `Frontend Review`，明確指定 Staged 或 Branch。從 VS Code Chat 的終端機、Ubuntu 或 Multica 使用同一份完整套件。依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 設定 `REVIEW_PLUGIN_DIR` 為可信任的 `plugins/frontend` 絕對路徑。用 CLI 帳號可用的模型 ID 設定 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`。
 
-請在最上層 Agent picker 選擇 `Frontend Review`，或由目前最上層 agent 直接使用 review Skill；不要先把 coordinator 派成 subagent，再要求它派 reviewer。這套流程不需要開啟巢狀委派。
+```bash
+dispatcher="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts/review_dispatch.py"
+python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
+```
+
+完成環境核對後，可啟動實際會消耗額度的審查會話。
+
+```bash
+copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent frontend-review --model "$REVIEW_MODEL"
+```
+
+請在輸入中附上受審儲存庫的絕對路徑。Branch 預設目前分支對 `master`，在 Multica 應明確給定 source，避免誤審任務分支。Staged 需核對 checkout 身分。若要檢查開發者原本的 index，請在同一台主機使用原 checkout 的 `in_place` 模式。
 
 ### 選擇審查強度
 
@@ -142,11 +151,11 @@ docs/tasks/TASK-123.md
 
 | 強度 | 每個技能與範圍的審查人數 | 獨立驗證 | 請求範例 |
 |---|---|---|---|
-| Deep（預設） | 至少兩人，各自獨立 | 所有候選問題及全部覆蓋範圍 | `/staged-review-workflow` |
-| 輕量（Light） | 至少一人 | 每項候選問題，高風險與拆分重派範圍另驗覆蓋 | `/branch-review-workflow light target master` |
+| Deep（預設） | 至少兩人，各自獨立 | 所有候選問題及全部覆蓋範圍 | `staged review` |
+| 輕量（Light） | 至少一人 | 每項候選問題，高風險與拆分重派範圍另驗覆蓋 | `light branch review topic into master` |
 | Quick | 由目前的 agent 直接檢查 | 自行反證，無正式核准 | `Quick staged review` |
 
-Quick 免裝 Extension。Deep 與輕量模式需要 [Review Dispatcher](../../../extensions/review-dispatcher/README.md) 及具名 worker。需要多人審查但無法派工時會回報 `Incomplete`。舊版未指定強度的執行計畫沿用 Deep 門檻。
+Quick 直接檢查快照及重驗，註明未經獨立驗證。Deep 與輕量模式使用 Python 依計畫派工，每項工作使用獨立的 Copilot CLI 會話。無法派工時回報 `Incomplete`。舊版未指定強度的執行計畫沿用 Deep 門檻。
 
 Staged 只讀固定的 index 變更，發布前重查 HEAD 及 index。Branch 從固定的 merge base 審到 source，排除所有未提交內容。詳見[審查契約](../../../shared/skills/staged-review-workflow/references/review-contract.md)。
 
@@ -154,7 +163,7 @@ Staged 只讀固定的 index 變更，發布前重查 HEAD 及 index。Branch �
 
 具體新增的重複 helper／key 或已建立的 repo 慣例違規，可附上既有實作、語意適用性及引入位置，列為 Low／nit（非阻擋），不必虛構 runtime bug。個人風格偏好仍不列入。涉及第三方套件行為時，必須讀取與固定 lockfile 套件實例、patch、export 條件一致的實作原始碼，不能只靠最新版文件或記憶。
 
-Deep 與輕量模式的每個階段由 Extension 批次派工，重試不增加獨立審查人數。若輕量模式只有一般風險且沒有候選問題，會直接由本機程式執行最後檢查與產生報告。派工與重試設定見 [Dispatcher 說明](../../../extensions/review-dispatcher/README.md)。
+重試不增加獨立審查人數。輕量模式若只有一般風險，且沒有重派、拆分或候選問題，會直接由本機程式執行最後檢查與產生報告。派工與重試設定見[批次派工協定](../../../shared/skills/staged-review-workflow/references/batch-dispatch.md)。
 
 Deep 與輕量模式支援選用的 Azure description worker：由 coordinator 透過已啟用的 Azure DevOps MCP 唯讀擷取可辨識的 PR、相關 work item description，再交給 worker 與固定程式碼比對。可在請求中提供 PR／work item 連結或 ID；不需為此開啟 MCP。MCP 未啟用、找不到唯一 PR 或重試後仍失敗時揭露跳過，不會因此讓已完成的 code review 變成 Incomplete。Staged 與遠端 PR 提交不同時只做部分比對，description 觀察與 code findings 分開呈現。自訂 MCP server 名稱需在 coordinator 的工具選擇啟用實際 namespace。
 
@@ -253,7 +262,7 @@ Review Agent 永遠是 read-only；不要要求它順便修正。需要修正時
 ### 最小輸入
 
 ```text
-請建立一個名為 `<skill-name>` 的 Agent Skill，目標是 Repository 的 `skills/<skill-name>/`（再用 `scripts/build_plugin.py` 打包進 plugin）。
+請建立一個名為 `<skill-name>` 的 Agent Skill，目標是 Repository 的 `domains/frontend/skills/<skill-name>/`，再用 `python scripts/build.py --plugin frontend` 打包進 plugin。
 用途：<用途>。
 先定義正向與負向觸發 query，完成 validation 與 holdout evaluation 後再回報最佳 description。
 ```
@@ -265,7 +274,7 @@ Review Agent 永遠是 read-only；不要要求它順便修正。需要修正時
 
 ## Skill identity
 - Name：`<lowercase-kebab-case>`
-- Target：`skills/<skill-name>/`
+- Target：`domains/frontend/skills/<skill-name>/`
 - Purpose：...
 
 ## Must trigger for

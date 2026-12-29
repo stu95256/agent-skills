@@ -1,7 +1,7 @@
 {
   "name": "backend-skill",
   "version": "0.1.0",
-  "description": "Backend skills, VS Code custom agents and instructions for staged/branch review workflows.",
+  "description": "Backend skills, Copilot CLI agents and instructions for staged and branch review.",
   "domain": {
     "id": "backend",
     "title": "Backend"
@@ -24,11 +24,6 @@
     "instructions": [
       "vscode-chat-coordination"
     ]
-  },
-  "requiredExtension": {
-    "id": "agent-skills.review-dispatcher",
-    "path": "extensions/review-dispatcher",
-    "minVersion": "0.2.0"
   },
   "expected": {
     "skills": 22,

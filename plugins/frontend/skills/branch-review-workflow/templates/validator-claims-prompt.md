@@ -2,9 +2,6 @@
 
 Populate only for claims; include actual finding-gate text:
 ```text
-Inputs: {FINDING_GATE_TEXT}, {CANDIDATE_BUNDLES_AND_DISPOSITIONS},
-{ORIGINAL_RAW_FINDINGS}, {PINNED_BEFORE_AFTER_CALLER_CONTRACT_VERSION_EVIDENCE}.
-
 Try to disprove every assigned candidate, including dropped/disputed claims, using
 the supplied evidence. Verify the expected contract, supported trigger/wrong
 outcome, introducing change and protections; convention claims use the gate's

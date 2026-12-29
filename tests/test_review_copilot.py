@@ -1,0 +1,296 @@
+"""Offline subprocess tests. No installed CLI, credentials or network required."""
+from __future__ import annotations
+
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared/skills/staged-review-workflow/scripts"))
+import review_copilot as cli
+
+
+class CopilotTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="審查 offline ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        clean = patch.dict(os.environ, {name: "" for name in cli.TOKEN_NAMES})
+        clean.start()
+        self.addCleanup(clean.stop)
+        self.command = [sys.executable, str(Path(__file__).resolve().with_name("fake_copilot.py"))]
+        self.job = {"id": "a", "model": "test-model", "agentId": "backend-reviewer",
+                    "prompt": '{"record":{"ok":true}}', "attempts": []}
+
+    def dispatch(self, mode="success", jobs=None, args=(), **options):
+        command = options.pop("command", self.command + ["--fake-mode", mode, *args])
+        return cli.run_jobs(jobs or [self.job], plugin_dir=self.root, work_dir=self.root,
+                            command=command, **options)
+
+    def test_cli_receives_exact_stdin_scoped_flags_and_fresh_home_per_job(self):
+        prompt = "你好 $(exit) %PATH% " * 5000 + '\n{"record":{}}'
+        jobs = [dict(self.job, id=i, prompt=prompt, pluginDir=self.root / i) for i in ("a", "b")]
+        with patch.dict(os.environ, {"COPILOT_CUSTOM_INSTRUCTIONS_DIRS": "/old",
+                                     "GIT_DIR": "/old", "TEST_SECRET": "secret"}):
+            results = self.dispatch("inspect", jobs)
+        seen = []
+        for job, result in zip(jobs, results):
+            self.assertEqual("returned", result["status"], result.get("error"))
+            payload = json.loads(result["attempts"][0]["raw"])
+            self.assertEqual(prompt, payload["prompt"])
+            self.assertEqual([], payload["inherited"])
+            self.assertEqual([], [a for a in payload["argv"] if a.startswith(
+                ("-p", "--prompt", "--resume", "--continue", "--fleet", "--allow", "--yolo"))])
+            self.assertIn("--agent=" + job["agentId"], payload["argv"])
+            self.assertIn("--model=" + job["model"], payload["argv"])
+            self.assertIn("--plugin-dir=" + str(job["pluginDir"]), payload["argv"])
+            self.assertIn("--available-tools=view", payload["argv"])
+            self.assertIn("--sync-session=off", payload["argv"])
+            self.assertIn("--deny-tool=read,write,shell,url,memory", payload["argv"])
+            for name in ("home", "copilot", "cwd"):
+                self.assertTrue(Path(payload[name]).is_relative_to(self.root))
+                self.assertFalse(Path(payload[name]).exists())
+            seen.append(payload["cwd"])
+        self.assertNotEqual(*seen)
+
+    def test_strict_events_and_non_transient_failures_are_never_retried(self):
+        for mode in ("empty", "malformed", "duplicate", "ambiguous", "truncated", "length",
+                     "only-delta", "wrong-delta", "nested",
+                     "bad-result", "bad-exit", "wrong-session", "switched", "model", "auth", "tool", "subagent"):
+            with self.subTest(mode=mode):
+                result, = self.dispatch(mode)
+                self.assertEqual("failed", result["status"], mode)
+                attempt, = result["attempts"]
+                self.assertTrue(attempt["error"])
+                self.assertIsInstance(attempt["stdout"], bytes)
+                self.assertIsInstance(attempt["stderr"], bytes)
+        for data in ("", "  "):
+            result, = self.dispatch(jobs=[dict(self.job, prompt=json.dumps({"raw": data}))])
+            self.assertEqual("failed", result["status"])
+
+    def test_raw_usage_missing_fields_and_isolated_session_file(self):
+        raw = " \r\n範例\u2028完成 \t"
+        job = dict(self.job, prompt=json.dumps({"raw": raw}))
+        for mode, expected in (("success", (30, 10, 5, 500)), ("saved", (20, 4, 8, 1234)),
+                               ("delta", (20, 4, 8, 1234)),
+                               ("missing-usage", (None, None, None, None))):
+            with self.subTest(mode=mode):
+                result, = self.dispatch(mode, [job])
+                self.assertEqual("returned", result["status"], result.get("error"))
+                attempt, = result["attempts"]
+                self.assertEqual(raw, attempt["raw"])
+                self.assertTrue(attempt["sessionId"])
+                self.assertEqual("test-model" if expected[0] else None, attempt["actualModel"])
+                self.assertEqual(expected, tuple(attempt["usage"][k] for k in
+                                                 ("input_tokens", "output_tokens", "cached_tokens", "nano_aiu")))
+                self.assertIsNone(attempt["usage"]["ai_credits"])
+                self.assertGreater(attempt["duration_seconds"], 0)
+
+    def test_saved_usage_reconciles_model_and_never_double_counts(self):
+        folder = self.root / "session-state" / "test"
+        folder.mkdir(parents=True)
+        usage = dict(type="assistant.usage", data=dict(model="requested", inputTokens=7))
+        message = dict(type="assistant.message", data={"content": "complete"})
+        terminal = dict(type="result", sessionId="test", exitCode=0)
+        def parse(rows, saved):
+            (folder / "events.jsonl").write_text(json.dumps(saved), encoding="utf8")
+            attempt = dict(stdout="\n".join(map(json.dumps, rows)).encode(), actualModel=None,
+                           usage=dict.fromkeys(cli.METRICS))
+            cli._parse(attempt, self.root, "requested")
+            return attempt
+        for rows in ([message, terminal], [message, usage, terminal]):
+            self.assertEqual(7, parse(rows, usage)["usage"]["input_tokens"])
+            with self.assertRaisesRegex(ValueError, "model"):
+                parse(rows, dict(type="assistant.usage", data=dict(model="unexpected")))
+
+    def test_byok_requires_opt_in_private_path_and_pinned_static_provider(self):
+        config = self.root / ".copilot/providers.json"
+        config.parent.mkdir()
+        provider = {"name": "external", "type": "anthropic", "baseUrl": "https://example.invalid",
+                    "apiKey": "FAKE_KEY_MUST_NOT_LEAK"}
+        model = "external/test"
+        def write():
+            config.write_bytes(json.dumps({"providers": [provider],
+                                           "models": [{"provider": "external", "id": "test"}]}).encode())
+            config.chmod(0o600)
+        write()
+        with patch.object(Path, "home", return_value=self.root), patch.dict(os.environ, {
+                "COPILOT_GITHUB_TOKEN": "fake-test-credential",
+                "COPILOT_PROVIDERS_CONFIG": str(config), "REVIEW_BYOK": ""}):
+            with self.assertRaises(ValueError):
+                cli.provider_identity(model)
+            self.assertIsNone(cli.provider_identity("github-model"))
+            os.environ["REVIEW_BYOK"] = "1"
+            with self.assertRaises(ValueError):
+                cli.provider_identity(model, [self.root])
+            with self.assertRaises(ValueError):
+                cli.provider_identity("external/not-listed")
+            with patch.dict(os.environ, {"COPILOT_PROVIDERS_CONFIG": "relative/path"}):
+                with self.assertRaises(ValueError):
+                    cli.provider_identity(model)
+            if os.name != "nt":
+                config.chmod(0o644)
+                with self.assertRaises(ValueError):
+                    cli.provider_identity(model)
+                config.chmod(0o600)
+            job = dict(self.job, model=model, providerSha256=cli.provider_identity(model))
+            result, normal = self.dispatch("inspect", [job, dict(self.job, id="normal")])
+            self.assertEqual("returned", result["status"], result.get("error"))
+            isolated = json.loads(result["attempts"][0]["raw"])
+            self.assertEqual("true", isolated["offline"])
+            copied = Path(isolated["provider"])
+            self.assertNotEqual(config, copied)
+            self.assertFalse(copied.exists())
+            self.assertIsNone(json.loads(normal["attempts"][0]["raw"])["provider"])
+            for candidate in (job, self.job):
+                leak, = self.dispatch("leak", [candidate])
+                self.assertNotIn(provider["apiKey"], repr(leak))
+                self.assertNotIn("fake-test-credential", repr(leak))
+                self.assertEqual("failed", leak["status"])
+            provider["baseUrl"] = "https://other.invalid"
+            write()
+            drift, = self.dispatch(jobs=[job])
+            self.assertEqual("failed", drift["status"])
+            self.assertIsNone(drift["attempts"][0]["exitCode"])
+            provider["command"] = "untrusted"
+            write()
+            with self.assertRaises(ValueError):
+                cli.provider_identity(model)
+
+    def test_failure_to_start_is_recorded_once(self):
+        result, = self.dispatch(command=[str(self.root / "missing")])
+        self.assertEqual("failed", result["status"])
+        attempt, = result["attempts"]
+        self.assertIsNone(attempt["exitCode"])
+
+    def test_transient_failure_releases_capacity_and_preserves_attempts(self):
+        for mode in ("rate", "rate-event", "busy"):
+            with self.subTest(mode=mode), patch.object(cli, "RATE_DELAY", .2), patch.object(cli, "RETRY_DELAY", .2):
+                order = []
+                jobs = [dict(self.job, id=s) for s in ("a", "b")]
+                results = self.dispatch(mode, jobs, args=["--fail-once", str(self.root / mode)],
+                                        max_concurrency=1, on_start=lambda job, n: order.append((job["id"], n)))
+                self.assertEqual([("a", 1), ("b", 1), ("a", 2)], order)
+                self.assertEqual(["returned", "returned"], [r["status"] for r in results])
+                first, second = results[0]["attempts"]
+                self.assertEqual(mode.startswith("rate"), first["rateLimited"])
+                self.assertEqual(2, second["number"])
+
+    def test_retry_exhaustion_and_previous_budget(self):
+        with patch.object(cli, "RATE_DELAY", .01):
+            prior = [{"number": 1, "status": "error", "rateLimited": True}]
+            result, = self.dispatch("rate", [dict(self.job, attempts=prior)])
+            self.assertEqual("failed", result["status"])
+            self.assertEqual([1, 2, 3], [a["number"] for a in result["attempts"]])
+            self.assertEqual(1, len(prior))
+            exhausted, = self.dispatch(jobs=[dict(self.job, attempts=result["attempts"])],
+                                       on_start=lambda *_: self.fail("exhausted job restarted"))
+            self.assertEqual("failed", exhausted["status"])
+            single, = self.dispatch("rate", max_retries=0)
+            self.assertEqual(1, len(single["attempts"]))
+
+    def test_cancel_while_recording_and_during_cooldown(self):
+        for callback in ("on_start", "on_finish"):
+            cancel = threading.Event()
+            result, = self.dispatch("rate", cancel=cancel, **{callback: lambda *_: cancel.set()})
+            self.assertEqual("cancelled", result["status"])
+            attempt, = result["attempts"]
+            if callback == "on_start":
+                self.assertIsNone(attempt["exitCode"])
+            else:
+                self.assertEqual(1, attempt["exitCode"])
+
+    def test_timeout_and_cancel_while_child_is_not_reading_stdin(self):
+        job = dict(self.job, prompt="x" * 1_000_000)
+        for interrupt in (True, False):
+            cancel = threading.Event()
+            timer = threading.Timer(.6, cancel.set)
+            if interrupt:
+                timer.start()
+            try:
+                result, = self.dispatch("hang", [job], cancel=cancel, timeout=3 if interrupt else .6)
+            finally:
+                timer.cancel()
+            attempt, = result["attempts"]
+            self.assertEqual("cancelled" if interrupt else "timeout", attempt["status"], result.get("error"))
+            self.assertIsNotNone(attempt["exitCode"])
+            self.assertIn(b"waiting", attempt["stdout"])
+
+    def test_unconfirmed_cleanup_aborts_queued_jobs(self):
+        stop = cli._stop
+        def uncertain(process):
+            stop(process)
+            return False
+        with patch.object(cli, "_stop", uncertain):
+            results = self.dispatch("hang", [self.job, dict(self.job, id="b")], max_concurrency=1, timeout=.2)
+        self.assertEqual(["unknown", "cancelled"], [item["status"] for item in results])
+        self.assertEqual([], results[1]["attempts"])
+        prior = dict(self.job, attempts=results[0]["attempts"])
+        blocked, = self.dispatch(jobs=[prior])
+        self.assertEqual("unknown", blocked["status"])
+        self.assertEqual(1, len(blocked["attempts"]))
+
+    def test_cancellation_stops_descendant_processes(self):
+        beat = self.root / "heartbeat"
+        cancel = threading.Event()
+
+        def stop_when_started():
+            for _ in range(200):
+                if beat.exists() and beat.stat().st_size:
+                    break
+                time.sleep(.02)
+            cancel.set()
+
+        thread = threading.Thread(target=stop_when_started)
+        thread.start()
+        try:
+            result, = self.dispatch("hang", cancel=cancel, args=["--heartbeat", str(beat)], timeout=5)
+        finally:
+            thread.join()
+        # An orphan may remain as a zombie in a Linux container whose PID 1
+        # does not reap children. Unknown must then retain the dispatch lock.
+        self.assertIn(result["status"], ("cancelled", "unknown"))
+        size = beat.stat().st_size
+        self.assertGreater(size, 0)
+        time.sleep(.2)
+        self.assertEqual(size, beat.stat().st_size)
+
+    def test_hooks_validate_before_retry_and_abort_on_journal_error(self):
+        def invalid(job, attempt):
+            attempt.update(status="error", error="identity mismatch")
+        result, = self.dispatch(on_finish=invalid)
+        self.assertEqual("failed", result["status"])
+        self.assertEqual(1, len(result["attempts"]))
+        def broken(job, attempt):
+            raise OSError("failed to persist")
+        results = self.dispatch(jobs=[self.job, dict(self.job, id="b")], max_concurrency=1, on_finish=broken)
+        self.assertEqual(["unknown", "cancelled"], [item["status"] for item in results])
+
+    def test_concurrency_cap_order_and_launch_spacing(self):
+        jobs = [dict(self.job, id=str(i)) for i in range(4)]
+        launches = []
+        def launch(*args, **kwargs):
+            launches.append(time.monotonic())
+            return popen(*args, **kwargs)
+        popen = cli.subprocess.Popen
+        with patch.object(cli.subprocess, "Popen", launch):
+            results = self.dispatch(jobs=jobs, args=["--delay", ".25"], max_concurrency=2, launch_interval=.07)
+        self.assertEqual([job["id"] for job in jobs], [r["jobId"] for r in results])
+        self.assertEqual(4, len(launches))
+        self.assertTrue(all(b - a >= .065 for a, b in zip(launches, launches[1:])))
+        intervals = [(datetime.fromisoformat(a["startedAt"]), datetime.fromisoformat(a["endedAt"]))
+                     for item in results for a in item["attempts"]]
+        peak = max(sum(start <= t < end for start, end in intervals) for t, _ in intervals)
+        self.assertEqual(2, peak)
+
+    def test_invalid_settings(self):
+        for bad in ({"max_concurrency": 0}, {"max_retries": -1}, {"timeout": float("nan")},
+                    {"launch_interval": -1}, {"timeout": 0}):
+            with self.assertRaises(ValueError):
+                self.dispatch(**bad)

@@ -1,33 +1,22 @@
-# VS Code Chat Custom Agents
+# 前端 Agent 分工
 
-These agent files target **VS Code Local** (`target: vscode`). Native Copilot is a different harness with different delegation and supported frontmatter. The target field does not select the running harness. See [compatibility and actual invocation arguments](../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
+`python scripts/build.py --plugin frontend` 會將角色建置到 `plugins/frontend/com.github.copilot/agents/`。確認實際載入來源的方式見[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md)。領域套件使用穩定的檔名作為 CLI ID，顯示名稱用於審查計畫。
 
-## User-facing agents
+| 顯示名稱 | CLI ID | 權責 |
+|---|---|---|
+| Frontend Review | `frontend-review` | 頂層選定 Git 範圍與技能，透過終端機執行 Python 流程 |
+| Frontend Reviewer | `frontend-reviewer` | 依單一工作包檢查完整指定範圍，也能讀取實作任務的審查檔案 |
+| Frontend Security Reviewer | `frontend-security-reviewer` | 針對指定風險檢查安全與隱私證據 |
+| Frontend Review Validator | `frontend-review-validator` | 依指定批次獨立驗證覆蓋或候選問題 |
 
-- `Frontend Implementation`
-- `Frontend Review` — selects staged or branch review mode
-- `VS Code Skill Creator`
+## Staged 與 Branch Review
 
-## Protected workers
+使用 `REVIEW_PLUGIN_DIR` 指向完整前端套件。啟動時檢查使用者、專案和其他 Plugin 有無相同 ID 或套用同一選擇名稱的角色。[CLI 會優先取用先載入的比對項目](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agent-locations)，檔案存在本身無法證明 CLI 已正確選用。
 
-- `Frontend Implementer`
-- `Frontend Verifier`
-- `Frontend Reviewer`
-- `Frontend Security Reviewer`
-- `Frontend Review Validator`
-- `Skill Trigger Evaluator`
-- `Skill Description Optimizer`
+Deep 與輕量模式遵循[批次派工協定](../../../shared/skills/staged-review-workflow/references/batch-dispatch.md)。初審與驗證分別指定 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`。Python 依計畫啟動全新的 CLI 程序，僅掛載本次指定的 Worker 並停用其工具。程序取得當次凍結的證據及準則，不能派生其他角色。Quick 由目前 Agent 直接檢查、重驗快照並揭露沒有獨立驗證，不能給予正式核准。
 
-Workers use `user-invocable: false`, which is VS Code's documented pattern for agents that are hidden from the picker but available for subagent invocation. They intentionally do not set `disable-model-invocation: true`, because that field blocks general model-initiated subagent use. Coordinators still restrict their own worker roster with explicit `agents` allowlists.
+保留 checkout 外的[證據紀錄](../../../shared/skills/staged-review-workflow/references/runtime-and-evidence.md)，依 manifest 讀取必要的結果、失敗與待補資料。不得把返回碼、模型自評或檔案數量當成完整性判定。Azure DevOps 比對只在已連線且獲授權時讀取資料。缺少適用的 MCP 工具就註明略過。
 
-Local implementation/Skill-creation coordinators invoke fresh stateless workers through `#tool:agent/runSubagent`, explicitly selecting a worker with `agentName` and providing `description` and the complete assignment in `prompt`. **Frontend Review** instead submits one external stage plan through `agent-skills.review-dispatcher/runStage`; Extension code invokes the named workers, manages retries and saves results. Inspection workers use the model preference in their agent files; validators retain explicit plan/settings selection. Its main agent has no direct `agent` tool. Omitting `agentName` inherits the current agent; catalog coordinators/dispatchers do not use that fallback. All three coordinators guard top-level invocation and keep their orchestration skills inline; all seven workers explicitly set `agents: []`. They do not require nested subagents.
+## VS Code Local 工作流程
 
-These files are packaged by `scripts/build_plugin.py` into `plugin/com.github.copilot/agents`; Local UI-created user agents can instead live in Profile storage. Check actual discovery before dispatch. See [setup and BYOK configuration](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md).
-
-Select `Frontend Review` at the top level; it sets `disable-model-invocation: true` to discourage accidental nested orchestration. Explicit Quick uses direct read-only inspection without the Extension and cannot approve. Deep and Light in another top-level agent require the Extension tools and named workers. The [batch protocol](../../../shared/skills/staged-review-workflow/references/batch-dispatch.md) defines stage-plan inputs and returned manifests. Worker execution is owned by the Extension. Each complete stage returns only a manifest reference; the main agent retrieves all job outcomes/raw/normalized artifacts in bounded chunks before continuing. The [runtime/evidence protocol](../../../shared/skills/staged-review-workflow/references/runtime-and-evidence.md) retains finite semantic repair budgets and schema-v3 acceptance gates. Compact JSON is preferred; optional counts/end markers do not gate quorum.
-
-The coordinator and its Extension executor preserve source bytes/provenance, exact returned worker text before parsing, and packet/ledger versions in an append-only evidence store outside the reviewed checkout. Coverage validators receive readable immutable raw/normalized references and normalization provenance. The [evidence helper](../../../shared/skills/staged-review-workflow/scripts/review_evidence.py) provides deterministic capture and verification; store persistence never authorizes edits to reviewed files.
-
-The review coordinator's `ado/*` and `ado-remote-mcp/*` tool namespaces support common Azure DevOps MCP server names when connected. A custom MCP server name must be enabled under its actual namespace in the coordinator tool selection and the catalog validator's tool allowlist; discovery never assumes tools exist. Azure text is captured read-only by the coordinator and supplied to the auxiliary worker. Missing MCP is a disclosed optional skip. No Azure write operation is part of review.
-
-Deterministic single-pass procedures, such as generating a staged commit subject, remain Agent Skills instead of occupying the agent picker. Closely related review scopes share the parameterized `Frontend Review` coordinator while retaining their separate policy Skills.
+**Frontend Implementation** 用 `agent/runSubagent` 選用 Frontend Implementer、Frontend Verifier、Frontend Reviewer。共用的 Reviewer 使用任務報告和修復回合格式，無法直接執行的檢查交由父層安排。**VS Code Skill Creator** 以相同方式選用 Skill Trigger Evaluator 和 Skill Description Optimizer。各項呼叫傳入精確的 `agentName`、`description` 與完整 `prompt`。這兩個流程仍需 Local 相容環境，與 CLI 審查派工各自獨立。

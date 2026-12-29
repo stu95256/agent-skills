@@ -1,24 +1,10 @@
-# VS Code Local / BYOK catalog compatibility
-
-Checked against official documentation and upstream implementation on 2026-11-02. This catalog's custom agents use `target: vscode`: their authored configuration targets **VS Code Local**. The selected session harness still determines execution; this frontmatter does not switch a Copilot session to Local. Do not infer the harness from a model/provider name or from the fact that the editor is VS Code.
-
-BYOK selects a model provider, independently of the harness. These Local workflows support BYOK models with tool calling. `chat.agentHost.byokModels.enabled` instead enables experimental BYOK support in native Copilot Agent Host; it is not a Local prerequisite and does not adapt these agents. See [setup](../../../docs/VS_CODE_CHAT_SETUP.zh-TW.md).
-
-## Harness boundary
-
-| Concern | VS Code Local, this catalog's configured target | Native Copilot harness |
-|---|---|---|
-| Delegation | Review: Extension stage tool; other coordinators: `agent/runSubagent` | Native `task`; inspect the exposed schema |
-| Named worker selection | Review: stage-plan jobs; direct delegation: `agentName` | Native agent selection; do not copy Local argument names |
-| Coordinator roster | `agents` allowlist; review uses the Extension tools, other coordinators use `agent` | Local `agents` frontmatter is unsupported; requires an adapted policy/configuration |
-| Worker no-delegation rule | `agents: []`, no agent tool, and explicit instructions | Verify native controls; do not assume the Local field is enforced |
-| Repeated work | Fresh self-contained invocations; no follow-up to the same Local invocation | Native capabilities may differ; this review still uses fresh independent assignments |
-
-For these installed agents, select Local in a new Chat session and choose the requested coordinator at the top level: Frontend Review, Frontend Implementation, or VS Code Skill Creator. A user asking for native Copilot support needs both agent configuration and tool-call adaptation; changing `target` or renaming `runSubagent` alone is insufficient. Keep the current Local configuration until an adapted version has been verified in the destination harness.
+# Copilot CLI and VS Code Chat
 
 ## Review tool boundary
 
-Staged/branch review uses only the [stage input/result contract](batch-dispatch.md). Missing Extension/compatible Local tools means `Incomplete`. The remaining call and result sections apply to direct-delegation workflows such as Frontend Implementation, VS Code Skill Creator and generic single-task review.
+Use the installed [Python stage interface](batch-dispatch.md) through a terminal for staged and branch review. Use the same CLI and trusted absolute plugin path from VS Code, a shell or Multica. Verify the selected domain before capture. No host delegation API, shared session or inherited model participates in the quorum.
+
+The remaining notes concern other Local workflows only, including implementation task review and Skill Creator.
 
 ## Direct Local calls for other workflows
 
@@ -50,8 +36,7 @@ Local normally completes the invocation before returning its result. Do not inve
 
 ## Configuration checks
 
-- Coordinator: review `tools` contains the Extension's `environment`/`runStage` tools and omits `agent`; other coordinators retain `agent`. Required names must resolve to installed/enabled workers. Keep the top-level invocation check.
-- Workers: `user-invocable: false` hides them from the picker without disabling normal delegation. `agents: []` and no agent tool prevent recursive work in Local. A custom worker's tool list can override the parent's selected list; do not assume an anonymous invocation has the same restrictions.
+- The shared Reviewer permits read and search for task packets. For CLI review the dispatcher mounts a copy with an empty tool list. For Local-only workers, `user-invocable: false` hides them from the picker without disabling normal delegation. `agents: []` and no agent tool prevent recursive work in Local. A custom worker's tool list can override the parent's selected list; do not assume an anonymous invocation has the same restrictions.
 - Skills: these review Skills load inline by default. Do not add `context: fork` to a coordinator Skill: that would place its delegation workflow in a subagent and conflict with the single-level plan. Reading a Skill supplies criteria, not a new agent/tool registration.
 - MCP: `<server name>/*` is valid only for actually configured and enabled tools. It does not connect/authenticate a server. Prompt-file tool lists can override custom-agent lists in Local; inspect effective tools if Azure or delegation is unexpectedly absent.
 - Discovery: repository-root `skills/` and `agents/` are packaging directories, not default discovery locations. Use the catalog installer or configured supported locations, then check Open Customizations and Chat Diagnostics. Confirm actual named worker calls in a disposable Local session before claiming runtime verification.

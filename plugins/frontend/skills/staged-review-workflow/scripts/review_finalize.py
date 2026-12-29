@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import re
 from pathlib import Path, PurePosixPath
 import sys
 from typing import Any
@@ -33,12 +35,18 @@ def check_primary_policy(previous: dict[str, Any], current: dict[str, Any]) -> N
             raise EvidenceError("repair lowered review risk")
         if current["agentName"].endswith(" Security Reviewer") and after.get("risk") != "high":
             raise EvidenceError("security review requires high risk")
+    if previous.get("agentName", current["agentName"]) != current["agentName"] or any(
+            before.get(k) != after.get(k) for k in ("reviewer_id", "scope_id", "skill_used", "skill_path")):
+        raise EvidenceError("repair changed primary worker or scope identity")
+    if previous.get("assignedCells") != current.get("assignedCells"):
+        raise EvidenceError("changed coverage requires explicit replacement seats")
 
 
 def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id: str) -> dict[str, Any]:
     """Inventory every submitted job, including failures, from frozen manifests."""
     jobs: dict[str, Any] = {}
     seen_stages = set()
+    sessions = {}
     run_id = None
     for ref in refs:
         manifest = read_record(store, ref)
@@ -70,6 +78,20 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
             if outcome.get("jobId") != jid or outcome.get("status") != returned[jid]["status"] or len(outcome["attempts"]) != returned[jid]["attempts"]:
                 raise EvidenceError("stage job outcome differs")
             attempt = outcome["attempts"][-1] if outcome["attempts"] else {}
+            if "agentId" in job:
+                for prior in outcome["attempts"]:
+                    for field in ("stdout", "stderr", "sessionEvents", "raw", "normalized"):
+                        if field in prior:
+                            store.verify_descriptor(prior[field])
+                    if prior["status"] == "returned":
+                        session = prior.get("sessionId")
+                        identity = (jid, prior["number"], prior["raw"]["id"])
+                        if not session or sessions.setdefault(session, identity) != identity:
+                            raise EvidenceError("worker session reused across attempts")
+                if outcome["status"] == "returned" and any(attempt.get(k) != job.get(k) for k in (
+                        "agentId", "agentSha256", "model", "providerSha256", "criteriaId",
+                        "assignedCells", "cellInventory", "angle", "requiredIds")):
+                    raise EvidenceError("returned attempt has different CLI role, model or packet")
             if outcome["status"] == "returned":
                 if any(attempt.get(k) != v for k, v in {
                     "jobId": jid, "agentName": job["agentName"], "resultKind": job["resultKind"],
@@ -94,11 +116,12 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
                         or prior.get("expected", {}).get("snapshot_id") != snapshot_id
                         or any(record.get(k) != v for k, v in prior["expected"].items())):
                     raise EvidenceError("historical review result identity differs")
-                if prior["resultKind"] == "auxiliary" or record.get("status") == "completed":
-                    history[prior["raw"]["id"]] = record
+                # Partial inspections cannot earn coverage but may still expose real defects.
+                history[prior["raw"]["id"]] = record
             if jid in jobs and jobs[jid]["job"]["resultKind"] != job["resultKind"]:
                 raise EvidenceError("repair changed job role")
-            jobs[jid] = {"job": job, "status": outcome["status"], "attempt": attempt, "raw_history": history}
+            jobs[jid] = {"job": job, "status": outcome["status"], "attempt": attempt, "raw_history": history,
+                         "attempts": outcome["attempts"]}
     return jobs
 
 
@@ -155,7 +178,53 @@ def auxiliary_findings(record: dict[str, Any], snapshot_id: str) -> list[dict[st
     return findings
 
 
+@contextmanager
+def verified_run(store, plan):
+    """Serialize reconciliation with dispatch. Legacy manifests have no CLI journal."""
+    refs = plan.get("stage_manifests", [])
+    if not refs:
+        raise EvidenceError("returned primary stage manifest is required")
+    first = read_record(store, refs[0])
+    if "execution" not in first and "runId" not in plan:
+        yield
+        return
+    run_id = first["runId"]
+    if (plan.get("runId", run_id) != run_id
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}", run_id)):
+        raise EvidenceError("invalid finalization run ID")
+    run = store.root / "dispatch" / run_id
+    store.check_path(run)
+    lock = run / "active"
+    try:
+        lock.mkdir()
+    except FileExistsError as exc:
+        raise EvidenceError("dispatch still active or unsettled") from exc
+    try:
+        directory = run / "stages"
+        store.check_path(directory)
+        stages = {p.name: p for p in directory.iterdir()}
+        if len(stages) != len(refs):
+            raise EvidenceError("draft omits or adds dispatched stages")
+        for index, ref in enumerate(refs, 1):
+            manifest = read_record(store, ref)
+            stage = stages.get(manifest["stageId"])
+            if stage is None or manifest.get("sequence") != index:
+                raise EvidenceError("draft stage order differs from dispatch journal")
+            path = stage / "manifest.json"
+            store.check_path(path)
+            if store.descriptor(path.read_bytes()) != ref:
+                raise EvidenceError("draft stage differs from dispatch journal")
+        yield
+    finally:
+        lock.rmdir()
+
+
 def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
+    with verified_run(store, plan):
+        return _prepare(store, plan)
+
+
+def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     if plan.get("schema") != "review-finalize-v1":
         raise EvidenceError("invalid finalization schema")
     if not isinstance(plan.get("limits", []), list) or any(not isinstance(x, str) or not x for x in plan.get("limits", [])):
@@ -206,6 +275,10 @@ def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
         if (job.get("resultKind") != "primary" or job.get("expected", {}).get("snapshot_id") != snapshot["snapshot_id"]
                 or any(not job.get("expected", {}).get(k) or assignment.get(k) != job["expected"][k] for k in bound_fields)):
             raise EvidenceError("primary assignment differs from submitted stage job")
+        if "agentId" in job and (job.get("criteriaId") != criterion or (
+                "assignedCells" in job and (job["assignedCells"] != assignment["assigned_cells"]
+                or job.get("angle") != assignment.get("angle")))):
+            raise EvidenceError("assignment differs from frozen criteria, angle or cells")
         # Never reinterpret a frozen two-seat job as a lower-cost review.
         expected = job["expected"]
         if expected.get("review_profile", "deep") != pp.get("profile", "deep"):
@@ -224,9 +297,27 @@ def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     report = preflight(effective_pp, store.root)
     cells = {cell["cell_id"]: cell for cell in pp["required_cells"]}
     for cell in cells.values():
+        seats = [a for a in pp["assignments"] if cell["cell_id"] in a["assigned_cells"] and "retired" not in a]
+        if report["profile"] == "deep" and any("angle" in a for a in seats) and len(seats) >= 2:
+            if len({a.get("angle") for a in seats if a.get("angle")}) < 2:
+                raise EvidenceError("deep seats require distinct review angles")
+    for cell in cells.values():
         refs = string_ids(cell.get("evidence_ids"), "cell evidence_ids")
         if not refs or not set(refs) <= set(evidence):
             raise EvidenceError("each cell requires accessible source evidence")
+    assignments = {a["seat_id"]: a for a in pp["assignments"]}
+    for jid, a in assignments.items():
+        job = dispatched[jid]["job"]
+        if "agentId" not in job:
+            continue
+        if not job.get("angle") or not job.get("assignedCells"):
+            raise EvidenceError("CLI review requires explicit angle and assigned cells")
+        if job.get("cellInventory") != content_id([cells[cid] for cid in a["assigned_cells"]]):
+            raise EvidenceError("cell paths or evidence differ from frozen assignment")
+        if "retired" in a and job["agentName"].endswith(" Security Reviewer"):
+            for replacement in a["retired"]["replacement_seat_ids"]:
+                if dispatched[replacement]["job"]["agentName"] != job["agentName"]:
+                    raise EvidenceError("security reviewer replacement must retain the security role")
     # File-level baseline cells cover all hunks in their file. Specialists may
     # use finer cells, but cannot silently remove a changed file from baseline.
     baseline_paths = {c.get("path") for c in cells.values() if c["skill_used"] == "code-review-and-quality"}
@@ -259,7 +350,7 @@ def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
                 raise EvidenceError(f"raw finding schema: {'; '.join(problems)}")
             key = (raw_id, finding["finding_id"])
             inventory[key] = finding
-    # A repair cannot erase completed primary or returned auxiliary findings.
+    # A repair cannot erase any returned primary or auxiliary findings.
     # Historical results contribute claims/origins only, never coverage seats.
     for outcome in dispatched.values():
         for raw_id, record in outcome["raw_history"].items():
@@ -346,8 +437,47 @@ def prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
             "finding_inventory": [{"raw_id": raw_id, "finding_ids": ids} for raw_id, ids in finding_inventory.items()]}
 
 
+def review_metrics(store, plan, dispatched, confirmed, rejected, duplicates):
+    """Account for each execution once, including failures. Missing usage stays unknown."""
+    fields = ("input_tokens", "output_tokens", "cached_tokens", "ai_credits", "nano_aiu")
+
+    def totals(attempts):
+        result = {}
+        for field in fields:
+            values = [a.get("usage", {}).get(field) for a in attempts]
+            result[field] = sum(values) if values and None not in values else None
+        return result
+
+    by_worker, by_skill, attempts = {}, {}, []
+    retries = 0
+    for jid, row in dispatched.items():
+        history = row["attempts"]
+        retries += max(0, len(history) - 1)
+        attempts.extend(history)
+        job = row["job"]
+        by_worker[jid] = dict(agent=job["agentName"], reviewer=job["expected"].get("reviewer_id"),
+                              skill=job["expected"].get("skill_used"), attempts=len(history),
+                              status=row["status"], **totals(history))
+        for attempt in history:
+            skill = attempt.get("expected", {}).get("skill_used", job["resultKind"])
+            by_skill.setdefault(skill, []).append(attempt)
+    durations = [read_record(store, ref).get("duration_seconds") for ref in plan["stage_manifests"]]
+    usage = totals(attempts)
+    measured = usage["input_tokens"] is not None and usage["output_tokens"] is not None
+    tokens = usage["input_tokens"] + usage["output_tokens"] if measured else None
+    return dict(worker_usage=usage, by_worker=by_worker, by_skill={k: totals(v) for k, v in by_skill.items()},
+                dispatch_seconds=sum(durations) if None not in durations else None, retries=retries,
+                candidates=len(plan["candidates"]), confirmed=confirmed, rejected=rejected,
+                duplicates=duplicates, worker_tokens_per_confirmed=tokens / confirmed if confirmed and measured else None)
+
+
 def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
-    ready = prepare(store, plan)
+    with verified_run(store, plan):
+        return _finalize(store, plan)
+
+
+def _finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
+    ready = _prepare(store, plan)
     errors = ready["errors"]
     if not ready["preflight"]["mechanically_complete"]:
         errors.append("primary results fail mechanical completeness/quorum")
@@ -360,6 +490,8 @@ def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     bundles = {b["candidate_id"]: b for b in ready["bundles"]}
     confirmed: dict[str, dict[str, Any]] = {}
     seen_jobs: set[str] = set()
+    rejected = set()
+    duplicates = 0
     for job in plan.get("validations", []):
         try:
             kind = job["kind"]
@@ -374,6 +506,10 @@ def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
             ids = set(string_ids(job["required_ids"], "required_ids"))
             if not ids or not ids <= required[kind] or ids & checked[kind]:
                 raise EvidenceError("foreign/duplicate validator decision IDs")
+            submitted = execution["job"]
+            if "requiredIds" in submitted and (submitted["requiredIds"] != job["required_ids"]
+                                               or submitted["batchKind"] != kind):
+                raise EvidenceError("validator required IDs differ from submitted batch")
             record = read_record(store, job["raw"])
             expected = job["expected"]
             identity_keys = {"packet_id", "snapshot_id", "scope_id", "pass_id", "batch_id", "draft_id"}
@@ -425,6 +561,10 @@ def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
                 for finding in findings:
                     cid = finding["finding_id"]
                     disposition = bundles[cid]["candidate"]["disposition"]
+                    if finding["decision"] == "rejected":
+                        rejected.add(cid)
+                    if finding["decision"] != "unresolved":
+                        duplicates += len(bundles[cid]["candidate"]["originals"]) - 1
                     if finding["decision"] == "confirmed":
                         confirmed[cid] = bundles[cid]["candidate"]["finding"]
                         if disposition != "publish":
@@ -458,6 +598,7 @@ def finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
             "input_id": content_id(plan), "coverage_input_id": ready["coverage_input_id"],
             "raw_finding_inventory": ready["finding_inventory"],
             "candidates": plan["candidates"], "verdict": verdict, "valid": not errors,
+            "metrics": review_metrics(store, plan, ready["dispatched"], len(confirmed), len(rejected), duplicates),
             "confirmed_findings": [{"candidate_id": cid, **finding} for cid, finding in confirmed.items()],
             "errors": errors, "limits": plan.get("limits", []), "auxiliary": ready["auxiliary"]}
 

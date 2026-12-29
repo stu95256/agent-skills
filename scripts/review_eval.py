@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -62,11 +64,14 @@ final class JobQueue {
 def create(case: str) -> Path:
     repo = Path(tempfile.mkdtemp(prefix="review-case-"))
 
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+
     def git(*args: str) -> None:
         subprocess.run(["git", "-C", str(repo), "-c", "user.name=Review Fixture",
                         "-c", "user.email=review@example.invalid", "-c", "commit.gpgSign=false",
                         "-c", "core.autocrlf=false", "-c", "core.hooksPath=" + str(repo / ".git/no-hooks"),
-                        *args], check=True)
+                        *args], env=env, check=True)
 
     name, base, change, local = sources(case)
     git("init", "-q", "-b", "master")
@@ -115,14 +120,45 @@ def score(rows: dict) -> dict:
             "tokens_per_known_hit": tokens / tp if tokens and tp else None}
 
 
+def compare(deep: dict, light: dict, quick: dict) -> dict:
+    """Compare three separately adjudicated rounds without inferring unobserved costs."""
+    comparison = {}
+    for profile, rows in (("deep", deep), ("light", light), ("quick", quick)):
+        report = score(rows)
+        report.update(
+            false_positives=sum(row["false_positives"] for row in rows.values()),
+            false_negatives=sum(bool(case[3]) and not rows[key]["hit"] for key, case in CASES.items()),
+            incomplete_rate=report["incomplete"] / len(CASES),
+        )
+        for field in ("elapsed_seconds", "ai_credits"):
+            values = [row.get(field) for row in rows.values()]
+            if any(v is not None and (type(v) not in (int, float) or v < 0 or not math.isfinite(v))
+                   for v in values):
+                raise ValueError(f"Invalid measured {field} for {profile}")
+            report[field] = sum(values) if None not in values else None
+        if profile == "deep":
+            for row in rows.values():
+                extra = row.get("second_only")
+                if extra is not None and (type(extra) is not bool or (extra and not row["hit"])):
+                    raise ValueError("second_only requires a known defect found exclusively by the second seat")
+            hits = [row.get("second_only") for row in rows.values() if row["hit"]]
+            report["second_only_known_hits"] = sum(hits) if None not in hits else None
+        comparison[profile] = report
+    return comparison
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--create", choices=[*CASES, "all"])
     action.add_argument("--score", type=Path)
+    action.add_argument("--compare", type=Path, nargs=3, metavar=("DEEP", "LIGHT", "QUICK"))
     args = parser.parse_args()
     if args.create:
         for key in CASES if args.create == "all" else [args.create]:
             print(key, *CASES[key][:2], create(key))
+    elif args.compare:
+        rounds = [json.loads(p.read_text(encoding="utf-8-sig")) for p in args.compare]
+        print(json.dumps(compare(*rounds), indent=2))
     else:
         print(json.dumps(score(json.loads(args.score.read_text(encoding="utf-8-sig"))), indent=2))

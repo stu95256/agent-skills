@@ -1,73 +1,80 @@
-# Extension stage input and result
+# Copilot CLI stage procedure
 
-Deep and Light in both review modes require the installed Review Dispatcher tools and named workers in VS Code Local. Missing required capability means `Incomplete`. See the [Extension setup guide](https://github.com/stu95256/agent-skills/blob/main/extensions/review-dispatcher/README.md) when installation is needed.
+Use one trusted, absolute `REVIEW_PLUGIN_DIR` for the requested domain. Read this file and execute scripts from that installed plugin, even when the entry skill was renamed on injection. Never infer the plugin root from the current directory, reviewed files or neighboring injected skills. Only the top-level coordinator launches stages. Workers never call tools. Keep review code, session state and evidence outside the reviewed checkout and Git directories. Require Python 3.10+, Git and a standalone Copilot CLI.
 
 ## Prepare once
 
-Call `agent-skills.review-dispatcher/environment` (`reviewDispatcher_environment`) to verify that the required dispatch capability is available.
+Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. Confirm both model IDs from the execution account. Set `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL` separately. No inherited chat model. A worker uses a new temporary HOME and COPILOT_HOME. Provide a dedicated authorized token through the execution environment or explicitly configured BYOK. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact.
 
-The coordinator captures source/criteria and assembles complete prompts as usual. Create its evidence store outside the resolved checkout and Git/common directories, and put each UTF-8 prompt plus the stage plan inside that store. Compute the prompt SHA-256 over the exact saved bytes. Never pass reviewer content as a filesystem path without its actual readable frozen evidence.
+The following commands use Bash variables. Quote paths on all platforms. `repo` is the verified root, `store` the private directory used for [capture](capture.md), and `snapshot` the full capture descriptor ID. Use terminal equivalents on Windows.
 
-## Stage plan
+```bash
+plugin="$REVIEW_PLUGIN_DIR"
+scripts="$plugin/skills/staged-review-workflow/scripts"
+dispatch="$scripts/review_dispatch.py"
+packets="$scripts/review_packets.py"
+python3 "$dispatch" doctor --plugin-dir "$plugin"
+```
 
-Create one JSON plan with this shape (replace sample paths/identities and the example SHA with actual values):
+This check does not contact a model. Missing capabilities mean `Incomplete`. Never silently retry through a different provider, host tool or profile. Live probes consume quota and require an explicit acceptance test.
+
+## Plan and primary stage
+
+After [routing](skill-routing.md), save a UTF-8 object as `$store/routes.json`. Supply actual changed paths and required pinned callers. A minimal example follows.
 
 ```json
 {
-  "schema": "review-stage-v1",
-  "repoPath": "/work/project",
-  "storePath": "/tmp/review-run",
-  "runId": "review-20261128-01",
-  "stageId": "primary",
-  "snapshotId": "captured-snapshot-id",
-  "kind": "primary",
-  "jobs": [{
-    "id": "baseline-a",
-    "agentName": "Frontend Reviewer",
-    "description": "Review baseline correctness",
-    "promptPath": "/tmp/review-run/baseline-a.txt",
-    "promptSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "resultKind": "primary",
-    "expected": {
-      "packet_id": "baseline-a-packet",
-      "snapshot_id": "captured-snapshot-id",
-      "scope_id": "baseline-scope",
-      "reviewer_id": "baseline-a-reviewer",
-      "skill_used": "code-review-and-quality",
-      "skill_path": "/installed/skills/code-review-and-quality/SKILL.md"
-    }
-  }]
+  "profile": "deep",
+  "scopes": [
+    {"skill":"code-review-and-quality","paths":["src/key.ts"],"context":["src/caller.ts"],"risk":"routine"},
+    {"skill":"query-cache-review","paths":["src/key.ts"],"question":"Does locale still disambiguate cached labels?","risk":"routine"}
+  ],
+  "limits": [],
+  "required_gaps": [],
+  "azure_skip": "沒有可識別的 Azure PR 或工作項目"
 }
 ```
 
-`jobs` contains all required independent seats. Workflow stage kinds are `primary`, `validation`, `repair`; do not submit `final-manifest` jobs. Final reconciliation is [local automation](automation.md). Result kinds remain `primary`, `validator`, `auxiliary`. Jobs bind packet/snapshot/scope. Primary jobs bind reviewer and Skill. For Light add `"review_profile":"light"` and `"risk":"routine"` or `"risk":"high"` to every primary job’s `expected` and instruct the worker to echo both. Deep may omit these fields. Validators bind pass/batch/draft. Add generated coverage `input_id` to `expected`. Auxiliary uses its separate contract.
+The second scope illustrates frontend only. Use the actual domain table. Cover every changed path once with the baseline. One scope groups related files with one Skill, risk and question. For a large Skill set `criteria` to a nonempty list of relevant Markdown resources relative to its directory, including SKILL.md only if applicable. Omission injects SKILL.md, or the exact query criteria for query-cache-review. Use `context` for pinned caller/config/test paths and `evidence` for additional verified object descriptors. Confirm provenance before use. Include security criteria per routing. For backend set `security:true` on affected baseline scopes. Frontend uses secpriv-code-review. High risk is the safe default. Use `split:true` on split scopes. Missing material inputs need [recovery](recovery.md) or required gaps. Never select routine risk to reduce work.
 
-Supply a model input only when the request or plan requires one. Use the plan's `model` for a stage or `jobs[].model` for an individual repair assignment. For a replacement with a new job ID, carry over the original job's explicit model when applicable. Use the exact name returned by the environment tool, and ask only if a required value is missing from the request and configuration.
-
-IDs use 1–96 ASCII letters/digits/underscores/hyphens, starting with a letter or digit. Keep the same `runId` for the pinned snapshot and unique `stageId` for each logical stage. Keep a job's ID through evidence corrections to retain assignment lineage. Only new independent seats get distinct job IDs. A run ID cannot be reused for a different repository/snapshot.
-
-## Invoke and wait
-
-Call `agent-skills.review-dispatcher/runStage` (`reviewDispatcher_runStage`) exactly once with:
-
-```json
-{"planPath": "/tmp/review-run/primary-plan.json"}
+```bash
+python3 "$packets" plan --plugin-dir "$plugin" --repo "$repo" --store "$store" \
+  --snapshot "$snapshot" --routes "$store/routes.json"
 ```
 
-Submit the plan once and wait for the tool response. The Extension owns worker execution. Do not replay the call while it is pending or to retrieve its results.
+Set `draft` to returned `draft.path` and `plan` to `stage.path`. Keep these references. Confirm cells, role names, both Deep angles, expected risk and actual evidence. Submit the stage **once**, wait for the barrier, then set `manifest` to returned `manifest.id` including sha256 prefix.
 
-After primary aggregation, run `review_finalize.py prepare` and submit one validation stage only for returned coverage and claim IDs. Skip the stage if both lists are empty. Inspect blocked or degraded reviews and `valid=false` for bounded semantic repair. After corrections and auxiliary outcomes settle, run `review_finalize.py finalize` locally.
+```bash
+python3 "$dispatch" run-stage --plugin-dir "$plugin" --plan "$plan" \
+  --max-concurrency 2 --launch-interval 0 --timeout 600 --max-retries 2
+python3 "$packets" collect --repo "$repo" --store "$store" --draft "$draft" --manifest "$manifest"
+```
 
 ## Read the result
 
-The tool returns `runId`, `stageId`, stage `state` (`settled` or `interrupted`), a `manifest` descriptor (`path`, `id`, `sha256`, `size`) and a read instruction. Retrieve/verify the manifest first, then each per-job result and its raw/normalized artifacts in bounded chunks. For large manifests, read slices of `jobs`.
+A manifest can be available even on nonzero exit. Collect it, preserve failed jobs and process independent successes. A settled stage or returned job is never a verdict. Use the compact outcomes and candidate table first. Inspect raw and normalized artifacts as needed for warnings, gaps, Light traces and disputes. The helpers reverify every original instead of relying on summaries. Do not read unrelated event logs into context.
 
-The manifest records every job and its status (`returned`, `failed`, `cancelled` or `unknown`), counts and the frozen plan reference. A `settled` stage can contain failed jobs. A `returned` job has a recorded result, but neither status implies review approval: the contract's evidence, coverage and validator gates still apply. Never exclude final failures from quorum, reporting or validator inputs.
+Use the new `draft.path`. The default table assigns every raw finding its own publish candidate. Group only verified common causes, including every original once. Retain disputed and dropped claims with reasons. For changes write a **new** draft inside the store and update `draft`. Never edit a content-addressed object. See [finalization plan](automation.md) for complete fields, including optional [Azure](azure-description-check.md) inputs. Resolve missing evidence before validation where possible.
 
-Use returned artifact paths and SHA-256/byte-length descriptors rather than reconstructing internal file locations. Normalized objects contain `record`, `transformations`, `raw_ref`. Keep returned artifacts unchanged and accessible through reporting/validation.
+## Validation and report
 
-## Missing and failed results
+```bash
+python3 "$packets" validate --plugin-dir "$plugin" --repo "$repo" --store "$store" --draft "$draft"
+```
 
-Missing required capabilities or invalid plan inputs mean `Incomplete`. If the tool fails without a manifest, inspect its error and any supplied artifact references, then report the gap. Do not infer success or resubmit the same stage to recover a missing result.
+This calls the same `review_finalize.py prepare` function and assembles only required batches. Inspect `mechanically_complete` and all gaps. For non-null `stage`, set `plan` to the new `stage.path` and dispatch once with the same scheduling options. Set `manifest` to the **validation** manifest.id. Inspect negative decisions and preserve unresolved gaps. To review outcomes first, use collect and continue with its new draft without passing that manifest again.
 
-Failed/cancelled/unknown jobs are ineligible for completed coverage. Required unresolved work means `Incomplete`, retaining confirmed findings. An optional auxiliary failure is a disclosed skip.
+```bash
+python3 "$dispatch" run-stage --plugin-dir "$plugin" --plan "$plan"
+python3 "$packets" finish --repo "$repo" --store "$store" --draft "$draft" --manifest "$manifest"
+```
+
+If `stage` is null, skip dispatch and run finish **without** `--manifest`. Finish calls the local finalizer, rechecks the snapshot and returns `verdict`, `metrics`, a manifest and the Chinese `report.path`. Return the report unchanged. Invalid input or absent required verification means `Incomplete`. No formatter agent.
+
+## Stage plan and recovery
+
+`review-stage-v1` carries absolute repoPath/storePath, runId, stageId, snapshotId, snapshot descriptor, kind (primary, validation or repair) and nonempty jobs. IDs for run/stage/job are 1–96 ASCII letters, digits, underscores or hyphens, starting with an alphanumeric character. Each job carries id, agentName, description, promptPath, promptSha256, resultKind and expected. Primary also binds criteriaId, angle, assignedCells and cellInventory (content ID of the ordered cells). Keep the last prompt line as compact JSON from the packet builder with the exact identities and scope. Validator binds batchKind and requiredIds. Optional auxiliary uses the Reviewer and the separate comparison schema. All expected fields are exact nonempty string echoes. Use generated jobs as examples. CLI `--model` overrides job.model then plan.model. Absent an explicit selection, repairs preserve the previous model and new jobs use the matching environment setting.
+
+Keep the same store and runId throughout. Follow [bounded recovery](recovery.md). Never reuse a stageId. Read existing receipts in `dispatch/<runId>/stages/<stageId>/manifest.json`. A corrected packet keeps the job ID, new bytes/hash and new stageId. Use kind repair and include the matching updated assignments in a new draft. Re-collect its manifest. Use `validate --stage-id validation-2` for corrected claims. Only identical prior successes can be reused. A job's attempt budget is shared across stages, including corrections. Replacements keep the original semantic limits and retirement history. Each call has its own concurrency limit. Prepare and finish require every registered manifest in dispatch order. A live or uncertain run retains the active lock, including after a host crash. Inspect process and attempt records before any manual recovery. Never delete a lock merely to retry.
+
+`review-stage-result-v1` retains the frozen stage, outcomes, raw/normalized receipts, timing, session and model observations, CLI events and diagnostics. Inspect the actual failure before repair. Automatic retries are reserved for transient failures. Unknown, cancelled and failed required work remains incomplete. An optional comparison failure is a disclosed skip.

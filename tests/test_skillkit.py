@@ -19,11 +19,29 @@ class SkillkitTests(unittest.TestCase):
     def test_review_routing_names_match_installed_workers_in_both_modes(self):
         modes = ("staged-review-workflow", "branch-review-workflow")
         with tempfile.TemporaryDirectory() as temp:
+            agent_ids = set()
             for plugin in cli.plugin_names("all"):
                 with self.subTest(plugin=plugin):
-                    output = cli.build_plugin(plugin, Path(temp) / plugin)
+                    output = cli.build_plugin(plugin, Path(temp) / "獨立 安裝" / plugin)
                     config, _ = cli.load_plugin(plugin)
                     title = config["domain"]["title"]
+                    self.assertNotIn("requiredExtension", config)
+                    agents = output / "com.github.copilot" / "agents"
+                    for role in ("review", "reviewer", "security-reviewer", "review-validator"):
+                        agent_id = f"{plugin}-{role}"
+                        self.assertNotIn(agent_id, agent_ids)
+                        agent_ids.add(agent_id)
+                        text = (agents / f"{agent_id}.agent.md").read_text(encoding="utf-8")
+                        self.assertIn(f"name: {agent_id.title().replace('-', ' ')}\n", text)
+                        if role != "review":
+                            self.assertIn(f'role_probe set to "{agent_id}"', text)
+                    for mode in modes:
+                        script = output / "skills" / mode / "scripts" / "review_dispatch.py"
+                        result = subprocess.run([sys.executable, "-B", "-S", str(script), "--help"],
+                                                cwd=temp, capture_output=True, text=True, encoding="utf-8")
+                        self.assertEqual(0, result.returncode, result.stderr)
+                        for command in ("doctor", "run-stage"):
+                            self.assertIn(command, result.stdout)
                     staged, branch = (
                         (output / "skills" / mode / "references" / "skill-routing.md").read_text(encoding="utf-8")
                         for mode in modes
@@ -41,6 +59,26 @@ class SkillkitTests(unittest.TestCase):
                         name = f"{title} {role}"
                         self.assertIn(f"`{name}`", staged)
                         self.assertIn(name, config["expected"]["workers"])
+
+    def test_cli_rejects_ambiguous_agents_unsafe_tools_and_missing_engine(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = cli.build_plugin("backend", Path(temp) / "backend")
+            config, root = cli.load_plugin("backend")
+            self.assertEqual([], cli.validate_catalog(output, config, root))
+            agents = output / "com.github.copilot" / "agents"
+            reviewer = agents / "backend-reviewer.agent.md"
+            text = reviewer.read_text(encoding="utf-8")
+            (agents / "another.md").write_text(text, encoding="utf-8")
+            (agents / "shadow.agent.md").write_text(text.replace("Backend Reviewer", "backend-reviewer"), encoding="utf-8")
+            reviewer.write_text(text.replace("tools: [read, search]", "tools: [read, execute]"), encoding="utf-8")
+            validator = agents / "backend-review-validator.agent.md"
+            validator.rename(agents / "alias.agent.md")
+            (output / "skills" / "branch-review-workflow" / "scripts" / "review_dispatch.py").unlink()
+            config["requiredExtension"] = {}
+            errors = "\n".join(cli.validate_catalog(output, config, root))
+            for diagnostic in ("another.md", "Ambiguous CLI agent selector", "Backend Reviewer", "Backend Review Validator",
+                               "review_dispatch.py", "requiredExtension"):
+                self.assertIn(diagnostic, errors)
 
     def test_links_reject_existing_target_outside_plugin(self):
         with tempfile.TemporaryDirectory() as temp:

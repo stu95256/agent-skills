@@ -161,7 +161,8 @@ class EvidenceStore:
         result = self.descriptor(data, category)
         path = Path(str(result["path"]))
         self.check_path(path.parent)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         pending = path.parent / (".pending-" + uuid.uuid4().hex)
         try:
             with pending.open("xb") as stream:
@@ -215,6 +216,9 @@ class EvidenceStore:
 
     def capture_git(self, args: list[str]) -> dict[str, object]:
         argv, result = run_git(self.repo, args)
+        if args[0] == "remote" and (result.returncode or result.stderr or
+                re.search(rb"://[^/\s]*@|[?#]", result.stdout)):
+            raise EvidenceError("refusing to persist potentially sensitive remote information")
         origin = {"argv": argv, "git_args": args, "cwd": str(self.repo), "exit_code": result.returncode, "byte_capture": True, "lazy_fetch_disabled": True}
         return self.receipt("git-capture", {"stdout": self.publish(result.stdout), "stderr": self.publish(result.stderr)}, origin)
 

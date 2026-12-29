@@ -6,6 +6,4 @@ __pycache__/
 dist/
 node_modules/
 .venv/
-*.vsix
-/tools/base64-transfer/agent-skills.7z
 TODO

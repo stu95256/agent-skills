@@ -2,10 +2,6 @@
 
 Populate only for coverage:
 ```text
-Inputs: {ASSIGNMENTS_AND_SCOPE}, {COMPLETE_ACCEPTED_RAW_OUTPUTS},
-{ACTUAL_CRITERIA_AND_PINNED_SOURCE}, {MECHANICAL_PREFLIGHT_REPORT},
-{PROGRAM_GENERATED_COVERAGE_INPUT_ID}.
-
 For every assigned cell, assess whether actual review content and supplied
 criteria/source support full inspection. Check inappropriate metadata-only
 coverage, missing relevant contracts and distinct independent assignments.
@@ -20,7 +16,7 @@ The program owns strict JSON, raw/normalized fidelity, identity checks, finding
 inventory and seat counting. Do not repeat them or emit a competing inventory.
 Identify exact missing origins/paths when decisive context is unavailable.
 
-Return input_id={PROGRAM_GENERATED_COVERAGE_INPUT_ID}. Report affected cell IDs
+Return input_id from expected. Report affected cell IDs
 and concrete semantic gaps. checked_ids/unresolved_ids partition assigned cells.
 Do not validate claim truth or a global verdict. Unresolved active failures remain
 explicit gaps; no raw_finding_inventory or per-cell recount is needed.
