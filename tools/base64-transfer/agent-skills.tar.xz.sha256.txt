@@ -1,1 +1,1 @@
-faabb5f5d23697422b7b8efa7c0a53bde3f6e5d8541c0cadcdfcf7f7c609bd57  agent-skills.tar.xz
+104cccdcd4cd9be84b7caca52ea305a8bd1f440b40a6567297449af1b4544c82  agent-skills.tar.xz
