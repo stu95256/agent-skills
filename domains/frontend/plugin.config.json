@@ -1,7 +1,7 @@
 {
   "name": "frontend-skill",
   "version": "0.2.0",
-  "description": "Frontend skills, Copilot CLI agents for staged and branch review, and VS Code implementation workflows.",
+  "description": "Frontend design discovery and review in Copilot CLI and VS Code, plus VS Code implementation workflows.",
   "domain": {
     "id": "frontend",
     "title": "Frontend"
@@ -15,6 +15,8 @@
       "azure-devops-create-pr"
     ],
     "agents": [
+      "design",
+      "design-validator",
       "review",
       "reviewer",
       "review-validator",
@@ -33,15 +35,17 @@
     ]
   },
   "expected": {
-    "skills": 47,
-    "agents": 10,
+    "skills": 49,
+    "agents": 12,
     "instructions": 2,
     "workflows": [
+      "frontend-design-workflow",
       "staged-review-workflow",
       "branch-review-workflow",
       "staged-commit-message"
     ],
     "coordinators": [
+      "Frontend Design",
       "Frontend Implementation",
       "Frontend Review",
       "VS Code Skill Creator"

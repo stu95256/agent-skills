@@ -4,6 +4,8 @@
 
 | 顯示名稱 | CLI ID | 權責 |
 |---|---|---|
+| Frontend Design | `frontend-design` | 直接查詢指定 Figma 與 MCP，討論設計缺口並輸出交接資料 |
+| Frontend Design Validator | `frontend-design-validator` | 選用的新會話，只讀核對同版設計、前後端證據與驗收條件 |
 | Frontend Review | `frontend-review` | 頂層選定 Git 範圍與技能，透過終端機執行 Python 流程 |
 | Frontend Reviewer | `frontend-reviewer` | 依單一工作包檢查完整指定範圍，也能讀取實作任務的審查檔案 |
 | Frontend Security Reviewer | `frontend-security-reviewer` | 針對指定風險檢查安全與隱私證據 |

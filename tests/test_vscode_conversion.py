@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+import yaml
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,13 +93,18 @@ class VSCodeConversionTests(unittest.TestCase):
             self.assertEqual("https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", manifest["$schema"])
             self.assertNotIn("type", manifest)
             skills = sorted(path.name for path in (out / "skills").iterdir())
-            self.assertEqual(47, len(skills))
+            self.assertEqual(49, len(skills))
             self.assertTrue(all((out / "skills" / name / "SKILL.md").is_file() for name in skills))
             agents = list((out / "com.github.copilot" / "agents").glob("*.agent.md"))
             rules = list((out / "com.github.copilot" / "rules").glob("*.instructions.md"))
-            self.assertEqual((10, 2), (len(agents), len(rules)))
+            self.assertEqual((12, 2), (len(agents), len(rules)))
             # The CLI and the existing task workflow share one Frontend Reviewer.
             agent_dir = out / "com.github.copilot" / "agents"
+            design_check = (agent_dir / "frontend-design-validator.agent.md").read_text(encoding="utf-8")
+            profile = yaml.safe_load(design_check.split("---", 2)[1])
+            self.assertEqual(["read", "search"], profile["tools"])
+            self.assertIs(True, profile["disable-model-invocation"])
+            self.assertIn("frontend-api-analysis", skills)
             implementation = (agent_dir / "frontend-implementation.agent.md").read_text(encoding="utf-8")
             self.assertIn("  - Frontend Reviewer\n", implementation)
             reviewer = (agent_dir / "frontend-reviewer.agent.md").read_text(encoding="utf-8")

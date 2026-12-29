@@ -6,15 +6,18 @@ Staged 與 Branch Review 共用 Copilot CLI 派工。Frontend Implementation 與
 
 ## 使用原則
 
-請優先選用以下三個工作入口。
+請優先選用以下四個工作入口。
 
 | Agent | 適用情境 | 最重要的輸入 |
 |---|---|---|
+| [Frontend Design](FRONTEND_DESIGN.zh-TW.md) | VS Code Chat 或 CLI 討論設計、釐清缺口 | 畫面目標、Figma 節點、可查詢的 MCP 與範圍 |
 | Frontend Implementation | 執行已核准的計畫 | 已核准計畫、驗收條件、允許修改範圍 |
 | Frontend Review | staged 或 branch review | 明確 review mode 與 Git scope |
 | VS Code Skill Creator | 建立或改善 Agent Skill | Skill 目標、正負觸發例、目的位置 |
 
 請由對應的 Coordinator 選取 Worker。實作及技能建立流程使用 Local 的 `agent/runSubagent`，傳入精確的 `agentName`、完整 `prompt` 和 `description`。共用的 Frontend Reviewer 在實作任務中沿用任務審查及修復回合格式。獨立的 Staged 與 Branch Review 則遵守凍結證據、覆蓋及驗證規則。詳見[角色分工](AGENTS.md)。
+
+設計流程不會自動派工。需要獨立查證時，在新會話手動選 **Frontend Design Validator**，操作見[驗證指南](FRONTEND_DESIGN.zh-TW.md#選用獨立查核)。
 
 ## 如何提供 Markdown
 

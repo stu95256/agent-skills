@@ -71,6 +71,14 @@
     "purpose": "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work",
     "local_adaptations": "retained in domains/frontend/skills"
   },
+  "frontend-api-analysis": {
+    "source": "project-curated",
+    "commit": "local-2026-12-29",
+    "path": "domains/frontend/skills/frontend-api-analysis",
+    "license": "Project original, no upstream code",
+    "purpose": "Trace project conventions and compare frontend operations with backend contracts.",
+    "local_adaptations": "Standalone and inline design analysis. See docs/DESIGN_ROLE_RESEARCH.zh-TW.md."
+  },
   "frontend-design": {
     "source": "adapted from https://github.com/pbakaus/impeccable; retained Anthropic design guidance",
     "commit": "local-2026-11-13; upstream 8409a564d1baee90b2dde4f7a8f06288838e3921; retained dbd4588f9e1033efb41dad4bef2f7947c8993d44",
@@ -78,6 +86,14 @@
     "license": "Apache-2.0",
     "purpose": "Choose or critique visual direction for explicit concepts, redesigns, critiques, or focused polish; excludes routine implementation.",
     "local_adaptations": "retained in domains/frontend/skills"
+  },
+  "frontend-design-workflow": {
+    "source": "project-curated",
+    "commit": "local-2026-12-29",
+    "path": "domains/frontend/skills/frontend-design-workflow",
+    "license": "Project original, no upstream code",
+    "purpose": "Discuss Figma and scoped MCP evidence, resolve design questions and prepare a versioned handoff.",
+    "local_adaptations": "Original workflow. See docs/FRONTEND_DESIGN.zh-TW.md for comparison and references."
   },
   "frontend-ui-engineering": {
     "source": "https://github.com/addyosmani/agent-skills",

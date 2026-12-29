@@ -47,6 +47,10 @@ Install a plugin through VS Code:
 
 Do not copy plugins into `~/.copilot` or install them as a second personal customization catalog.
 
+## Frontend design
+
+Choose **Frontend Design** in VS Code Chat or run `copilot --plugin-dir ./plugins/frontend --agent frontend-design` from this repository. See the [design discussion guide](domains/frontend/docs/FRONTEND_DESIGN.zh-TW.md) for MCP scope, model selection and handoff examples.
+
 ## Review through Copilot CLI
 
 See the [Ubuntu and Multica deployment guide](shared/docs/UBUNTU_REVIEW.zh-TW.md) and [Copilot CLI migration plan for Ubuntu and Multica](shared/docs/COPILOT_CLI_REVIEW_MIGRATION.zh-TW.md). The same Python engine serves a terminal, VS Code Chat through its terminal, and Multica. Deep and Light use an authenticated standalone Copilot CLI with independently configured worker models. Never rely on a VS Code shim.

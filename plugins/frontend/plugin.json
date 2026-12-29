@@ -2,5 +2,5 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "frontend-skill",
   "version": "0.2.0",
-  "description": "Frontend skills, Copilot CLI agents for staged and branch review, and VS Code implementation workflows."
+  "description": "Frontend design discovery and review in Copilot CLI and VS Code, plus VS Code implementation workflows."
 }

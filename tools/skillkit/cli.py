@@ -447,6 +447,11 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
         if name in review_agents:
             continue
         tools, roster = data.get("tools"), data.get("agents", [])
+        # Design inherits the host tool selection because MCP server IDs vary by workspace.
+        if name == "Frontend Design" and config["name"] == "frontend-skill":
+            if set(data) != {"name", "description", "disable-model-invocation"} or data.get("disable-model-invocation") is not True:
+                errors.append("Frontend Design requires manual selection and host-managed tools")
+            continue
         if not isinstance(tools, list) or not all(isinstance(item, str) for item in tools):
             errors.append(f"Invalid agent tools: {name}")
             tools = []
