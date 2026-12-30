@@ -1,5 +1,6 @@
 """Offline Copilot tests. Set M4_TEST_CLI for a real binary with a loopback model."""
 import json
+import io
 from contextlib import ExitStack
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
+from review_byok_fixture import configure_byok, set_efforts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/implementation/engine"))
 import implementation_workers as adapter
@@ -64,11 +66,13 @@ def make_writable(func, path, exc):
 
 class WorkerLab(unittest.TestCase):
     def setUp(self):
+        self.config = configure_byok(self, "one", "two")
+        set_efforts(self.config, one=["low"], two=["high", "max"])
         env = patch.dict(os.environ, {"COPILOT_GITHUB_TOKEN": "fake-catalog-token", "REVIEW_BYOK": "0"})
         env.start()
         self.addCleanup(env.stop)
         self.command = [sys.executable, str(Path(__file__).with_name("fake_copilot.py").resolve())]
-        self.models = dict(implementer="one", verifier="two", reviewer="two")
+        self.models = dict(implementer="local/one", verifier="local/two", reviewer="local/two")
 
     def exercise(self, workers):
         root = lab.create(adapter.DIGEST, adapter.REPORT, 1, copilot=True)
@@ -80,12 +84,32 @@ class WorkerLab(unittest.TestCase):
 
     def test_complete(self):
         workers = adapter.Workers(self.command, self.models)
-        self.assertEqual(workers.runtime["models"], ["one", "two"])
+        self.assertEqual(workers.runtime["models"], ["local/one", "local/two"])
         result = self.exercise(workers)
         self.assertEqual(result["status"], "completed", result["queue"])
         self.assertEqual(len(workers.sessions), 3)
         self.assertEqual(result["integrationHead"], result["queue"][0]["candidate"])
         self.assertNotIn("fake-catalog-token", json.dumps(result))
+
+    def test_byok_only_and_per_role_effort(self):
+        workers = adapter.Workers(self.command, self.models, efforts=dict(implementer="low", verifier="high", reviewer="max"))
+        self.assertEqual("byok", workers.runtime["provider"])
+        self.assertEqual(["high", "max"], workers.runtime["efforts"]["local/two"])
+        for role, level in workers.efforts.items():
+            value, proof = workers.ask(role, {})
+            self.assertEqual(level, json.loads(proof)["effort"])
+        with self.assertRaisesRegex(ValueError, "effort"):
+            adapter.Workers(self.command, self.models, efforts=dict(implementer="max"))
+        self.config.unlink()
+        with self.assertRaisesRegex(ValueError, "BYOK"):
+            adapter.Workers(self.command, self.models)
+
+    def test_three_role_picker(self):
+        runtime = adapter.probe(self.command, True)
+        stream = io.StringIO("1 2 2\nlow\nhigh\nmax\n")
+        with patch("sys.stdin", stream), patch.object(stream, "isatty", return_value=True), patch("sys.stderr", io.StringIO()):
+            self.assertEqual(dict(models=self.models, efforts=dict(implementer="low", verifier="high", reviewer="max")),
+                             adapter.pick(runtime))
 
     def test_rejection(self):
         workers = adapter.Workers(self.command + ["--fake-mode", "reject-reviewer"], self.models)
@@ -150,7 +174,7 @@ class WorkerLab(unittest.TestCase):
                 models=[dict(provider="local", id="fixture", maxPromptTokens=64000, maxOutputTokens=4096)])))
             config.chmod(0o600)
             with ExitStack() as stack, patch.object(Path, "home", return_value=home), patch.dict(
-                    os.environ, REVIEW_BYOK="1", COPILOT_PROVIDERS_CONFIG=str(config), NO_PROXY="127.0.0.1"):
+                    os.environ, COPILOT_PROVIDERS_CONFIG=str(config), NO_PROXY="127.0.0.1"):
                 stack.callback(server.shutdown)
                 binary = os.environ["M4_TEST_ORDERS_CLI" if orders else "M4_TEST_CLI"]
                 workers = adapter.Workers(adapter.executable(binary),

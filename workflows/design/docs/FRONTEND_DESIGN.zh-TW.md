@@ -56,13 +56,19 @@ packages/api-client，以及後端 MCP 的 Orders v2 規格和對應程式碼。
 
 ## 選用獨立查核
 
-一般看稿由 Frontend Design 自查。若要獨立驗證，先請主持人輸出固定版號的 JSON、已去識別的原始需求及契約節錄與允許查閱的專案路徑。另開 VS Code Chat 會話選 **Frontend Design Validator**，或從本倉庫開新 CLI 會話。
+一般看稿由 Frontend Design 自查。需要獨立驗證時，由主持人提供固定版號的 JSON 與去識別化證據。確認允許將這些資料送至所選 BYOK 端點。驗證程序不能存取專案、MCP 或其他工具，請在證據 JSON 物件中附上必要節錄。
 
-```powershell
-copilot --plugin-dir ./plugins/frontend --agent frontend-design-validator
+在原始碼或 Ubuntu 封包根目錄執行下列命令。設定檔預設位於 `~/.copilot/providers.json`，也可用 `COPILOT_PROVIDERS_CONFIG` 指定受信任的絕對路徑。Linux 上限本人讀寫，請設為 `chmod 600`。選單只讀本機設定。選擇 `default` 時省略推理強度旗標。
+
+```bash
+dispatcher="$PWD/plugins/frontend/skills/frontend-design-workflow/scripts/design_dispatch.py"
+python3 "$dispatcher" models --pick
+# 依 selection 填入模型和 effort。validate 可能計費，未提供額外證據時省略 --evidence。
+python3 "$dispatcher" validate --packet handoff.json --evidence excerpts.json \
+  --model 'provider/id' --effort default
 ```
 
-附上上述資料並指定「檢查 orders-filter 第 3 版，核對跨頁排序是否有後端契約和專案用法支持」。驗證員只有 read/search，無法直接查 MCP。只給主持人摘要時，驗證員可能無法核實原始證據。將回報貼回主持會話，指定「核對同版回報，僅重開受影響的決策」。回報不能替代使用者核准，流程不會自動派工。
+核對回傳的 `report.designId` 和 `report.revision`，僅重開受影響的決策。報告不能替代使用者核准。
 
 ## 暫停與接續
 

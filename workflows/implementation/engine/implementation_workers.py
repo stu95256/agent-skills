@@ -6,16 +6,16 @@ from pathlib import Path
 import re
 import secrets
 import signal
-import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "review/skills/staged-review-workflow/scripts"))
+from implementation_paths import REVIEW
+
+sys.path.insert(0, str(REVIEW))
 import review_copilot as transport
-import implementation_github as github
-from review_dispatch import mount_worker
+from review_dispatch import byok_choices, cli_command, mount_worker, pick_roles, valid_model_id
 from review_preflight import load_object
 
 GOAL = ('Create one native HTML button with type="button" and visible text Save. '
@@ -42,7 +42,8 @@ class Repair(ValueError):
 
 
 def executable(path):
-    path = path or shutil.which("copilot")
+    if not path:
+        return cli_command()
     require(path and Path(path).is_absolute(), "provide an absolute --cli path to standalone Copilot")
     binary = Path(path).resolve(strict=True)
     require(binary.is_file() and "copilot-shim" not in str(binary).lower()
@@ -63,32 +64,38 @@ def probe(command, models=False):
         require(version.startswith("GitHub Copilot CLI "), "unexpected CLI version")
         flags = set(re.findall(r"--[a-z][a-z0-9-]+", read("--help")))
         require(set(transport.REQUIRED_FLAGS) <= flags, "missing Copilot isolation flags")
-    byok = os.getenv("REVIEW_BYOK") == "1"
-    auth = byok or any(os.getenv(k) for k in github.TOKEN_NAMES)
-    info = dict(version=version.splitlines()[0], credentialConfigured=auth,
-                provider="byok" if byok else "github")
+    info = dict(version=version.splitlines()[0], provider="byok",
+                credentialConfigured=transport._provider_path().is_file(),
+                supportsEffort="--reasoning-effort" in flags)
     if models:
-        require(auth, "isolated worker credentials missing")
-        with tempfile.TemporaryDirectory() as tmp:
-            ids = transport.byok_models() if byok else github.github_models(command, Path(tmp))
-            pattern = r"[a-zA-Z0-9][a-zA-Z0-9._:+-]*"
-            if byok:
-                pattern += r"/[a-zA-Z0-9._:+/-]+"
-            info["models"] = sorted({m for m in ids if isinstance(m, str) and len(m) <= 256
-                                     and re.fullmatch(pattern, m) and m.lower() not in ("auto", "fusion")})
-        require(info["models"], "no selectable models")
+        catalog = byok_choices()
+        info.update(models=list(catalog), efforts=catalog)
     return info
 
 
+def pick(runtime):
+    require(sys.stdin.isatty(), "--pick requires an interactive terminal")
+    models, efforts = pick_roles(runtime["efforts"], dict(implementer="實作", verifier="驗證", reviewer="審查"))
+    require(runtime["supportsEffort"] or all(v == "default" for v in efforts.values()), "CLI lacks --reasoning-effort")
+    return dict(models=models, efforts=efforts)
+
+
+def role_efforts(values):
+    require(isinstance(values, dict) and values.keys() <= ROLES.keys(), "invalid effort roles")
+    return {role: transport.check_effort(values.get(role, "default"), transport.EFFORT_LEVELS) for role in ROLES}
+
+
 class Workers:
-    def __init__(self, command, models, timeout=120):
+    def __init__(self, command, models, timeout=120, *, efforts=None):
         self.runtime = probe(command, True)
         require(set(models) == ROLES.keys() and set(models.values()) <= set(self.runtime["models"]),
                 "select explicit model IDs from runtime --models")
         require(1 <= timeout <= 1800, "timeout must be 1..1800 seconds per worker")
         self.command, self.models, self.timeout = command, models, timeout
-        self.byok = self.runtime["provider"] == "byok"
-        self.providers = {k: transport.provider_identity(v) if self.byok else None for k, v in models.items()}
+        self.efforts = role_efforts({} if efforts is None else efforts)
+        require(self.runtime["supportsEffort"] or all(v == "default" for v in self.efforts.values()),
+                "CLI lacks --reasoning-effort")
+        self.providers = {k: transport.provider_identity(v, effort=self.efforts[k]) for k, v in models.items()}
         self.sessions = set()
         self.session_lock = threading.Lock()
         self.cancel = threading.Event()
@@ -138,10 +145,9 @@ class Workers:
             root = Path(tmp)
             plugin = mount_worker(root, (agent, "---\n---\n" + instruction), agent)
             job = dict(id=role, agentId="review-worker:" + agent, model=model, pluginDir=plugin,
-                       providerSha256=self.providers[role], prompt=instruction + "\n" + json.dumps(packet))
+                       effort=self.efforts[role], providerSha256=self.providers[role], prompt=instruction + "\n" + json.dumps(packet))
             result, = transport.run_jobs([job], plugin_dir=plugin, command=self.command,
                                          work_dir=root, timeout=self.timeout,
-                                         environment=transport._environment if self.byok else github.environment,
                                          max_retries=0, cancel=self.cancel)
         if result["status"] == "unknown":
             raise RuntimeError(role + " process state unknown, inspect the lab before proceeding")
@@ -173,7 +179,7 @@ class Workers:
             if project and value == "FAIL":
                 raise Repair(role + " rejected output: " + reply["reason"])
             require(value == "PASS", role + " rejected output")
-        proof = dict(role=role, session=session, model=model, context=context,
+        proof = dict(role=role, session=session, model=model, effort=self.efforts[role], context=context,
                      seconds=attempt.get("duration_seconds"), usage=attempt.get("usage"),
                      reason=reply["reason"], responseSha256=hashlib.sha256(attempt["raw"].encode()).hexdigest())
         return value, json.dumps(proof)

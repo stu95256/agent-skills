@@ -9,8 +9,9 @@ import subprocess
 import tempfile
 import uuid
 
-from implementation_workers import require, Repair
+from implementation_workers import require, Repair, role_efforts, valid_model_id
 from implementation_git import git
+from implementation_paths import PLUGIN
 import implementation_git as lab
 import implementation_ledger as ledger
 from review_evidence import EvidenceStore, canonical_json
@@ -90,14 +91,16 @@ def branch_review(root, policy, command, timeout):
             set(s) <= {"skill", "paths", "context"} and isinstance(s.get("skill"), str)
             and isinstance(s.get("paths"), list) for s in scopes), "authorize branchScopes in policy")
     models = policy["models"]
-    plugin = Path(__file__).resolve().parents[3] / "plugins/frontend"
+    efforts = role_efforts(policy.get("efforts", {}))
+    plugin = PLUGIN
     with ledger.controller(path):
         state = lab.status(root)
         require(state.get("deliveryStatus") == "awaiting_branch_review" and state.get("branchReview"),
                 "no pending branch review")
         store = EvidenceStore(repo, lab.child(root, "review"))
         routes = dict(profile="deep", scopes=scopes, models=dict(primary=models["reviewer"],
-                                                                 validator=models["verifier"]))
+                                                                 validator=models["verifier"]),
+                      efforts=dict(primary=efforts["reviewer"], validator=efforts["verifier"]))
         draft, primary = packets.build_plan(store, plugin, state["branchReview"]["snapshot"], routes)
 
         def dispatch(stage):
@@ -182,8 +185,9 @@ class Source:
         require(isinstance(self.rules, dict), "missing check runners")
         models = policy.get("models")
         require(isinstance(models, dict) and set(models) == {"implementer", "verifier", "reviewer"}
-                and all(isinstance(m, str) and m.strip() and m.lower() not in ("auto", "fusion")
-                        for m in models.values()), "explicit role models required")
+                and all(isinstance(m, str) and valid_model_id(m)
+                        for m in models.values()), "explicit BYOK provider/id role models required")
+        role_efforts(policy.get("efforts", {}))
         self.container = None
         for task in plan["tasks"]:
             self.validate_rules(task["checks"], set(task["writes"]), set(task["reads"] + task["writes"]))

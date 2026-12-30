@@ -27,6 +27,7 @@ source-check 只檢查設計、Plan、路徑、授權與檢查器。source 另�
     "verifier": "<primary>",
     "reviewer": "<review>"
   },
+  "efforts": {"implementer": "default", "verifier": "default", "reviewer": "default"},
   "scope": ["src/orders/query.ts", "src/orders/empty.js"],
   "reads": ["src/orders/query.ts", "src/orders/empty.js", "src/orders/client.ts"],
   "checks": ["AC1", "client", "empty"],
@@ -48,7 +49,7 @@ source-check 只檢查設計、Plan、路徑、授權與檢查器。source 另�
 
 ## 執行
 
-`doctor --repo REPO` 從提交盤點根目錄的套件管理器、鎖檔、測試和建置腳本、可能的 API 入口。source-check 只分析明列檔案，額外提供呼叫名稱。這些提示不能推定已遵循 API 契約。套件管理器可從明確的 packageManager 或唯一鎖檔推導。宣告與鎖檔衝突時 package 檢查會停止。請在 tasks.reads 和 policy.reads 中明列必要的鎖檔與 package.json。模型 ID 可省略，預設直接讀取 policy.models。
+`doctor --repo REPO` 從提交盤點根目錄的套件管理器、鎖檔、測試和建置腳本、可能的 API 入口。source-check 只分析明列檔案，額外提供呼叫名稱。這些提示不能推定已遵循 API 契約。套件管理器可從明確的 packageManager 或唯一鎖檔推導。宣告與鎖檔衝突時 package 檢查會停止。請在 tasks.reads 和 policy.reads 中明列必要的鎖檔與 package.json。模型 ID 可省略，預設直接讀取 policy.models。三個角色均須使用本機 BYOK 清單中的完整 provider/id。可用 `runtime --pick` 取得候選設定。policy.efforts 可逐角色設定，缺少時使用 default。分支審查沿用 reviewer 與 verifier 的模型和強度，復原時須維持原始 policy。
 
 ```powershell
 $inputs = @('./plan.json', '--repo', 'D:/projects/shop', '--design', './design.json', '--policy', 'D:/control/shop-policy.json')

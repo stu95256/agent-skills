@@ -54,13 +54,13 @@ Do not copy plugins into `~/.copilot` or install them as a second personal custo
 
 ## Frontend design
 
-Choose **Frontend Design** in VS Code Chat or run `copilot --plugin-dir ./plugins/frontend --agent frontend-design` from this repository. See the [design discussion guide](workflows/design/docs/FRONTEND_DESIGN.zh-TW.md) for MCP scope, model selection and handoff examples.
+Choose **Frontend Design** in VS Code Chat or run `copilot --plugin-dir ./plugins/frontend --agent frontend-design` from this repository. For independent BYOK validation use `python3 plugins/frontend/skills/frontend-design-workflow/scripts/design_dispatch.py models --pick`. See the [design discussion guide](workflows/design/docs/FRONTEND_DESIGN.zh-TW.md) for MCP scope, model selection and handoff examples.
 
 ## Frontend implementation
 
 The current implementation agent runs in VS Code Local. Use the [V2 CLI](workflows/implementation/docs/implementation-v2/CLI.zh-TW.md) to inspect a repository, validate a plan, simulate parallel tasks or test Git integration in a fresh temporary repository. The [V2 specification](workflows/implementation/docs/implementation-v2/SPEC.zh-TW.md) describes the worktree engine. Implementation ends with local results and verification evidence. A separate workflow handles pull requests.
 
-From this source checkout, use the [M4 lab prompt](.github/prompts/frontend-implementation-lab.prompt.md) or `uv run scripts/implementation.py runtime` to check standalone Copilot CLI support. The optional `copilot-lab` exercise runs three isolated sessions against a built-in HTML task. Remote model calls may incur charges.
+After copying `plugins/` to another machine, run `uv run plugins/frontend/skills/incremental-implementation/scripts/implementation.py runtime --pick` to select BYOK models and reasoning efforts for all three roles. See the [standalone plugin guide](plugins/frontend/skills/incremental-implementation/references/implementation-v2.md). In the source checkout, use the [M4 lab prompt](.github/prompts/frontend-implementation-lab.prompt.md) or `uv run scripts/implementation.py runtime` to check standalone Copilot CLI support. The optional `copilot-lab` exercise runs three isolated sessions against a built-in HTML task. Remote model calls may incur charges.
 
 Run `uv run scripts/implementation.py orders-lab --offline` with Node.js 18+ for a four-task orders page with parallel worktrees, bounded repairs and Node checks. This mode uses fixed worker responses. See the [CLI guide](workflows/implementation/docs/implementation-v2/CLI.zh-TW.md) for preview instructions and the optional 13-session Copilot run.
 

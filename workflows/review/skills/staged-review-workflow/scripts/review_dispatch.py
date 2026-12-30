@@ -148,14 +148,19 @@ def valid_model_id(value):
     return len(value) <= 256 and re.fullmatch(part + "/" + part + r"(?:/[a-zA-Z0-9._:+-]+)*", value)
 
 
+def byok_choices():
+    efforts = {mid: levels for mid, levels in review_copilot.byok_catalog() if valid_model_id(mid)}
+    if not efforts:
+        raise EvidenceError("no selectable BYOK models. Check providers.json")
+    return efforts
+
+
 def model_options():
     configured = {kind: requested_model(kind) for kind, key in MODEL_VARS.items() if os.getenv(key, "").strip()}
     missing = [kind for kind in MODEL_VARS if kind not in configured]
-    efforts = {mid: levels for mid, levels in review_copilot.byok_catalog() if valid_model_id(mid)}
+    efforts = byok_choices()
     choices = list(efforts)
     presets = {kind: requested_effort(kind) for kind, key in EFFORT_VARS.items() if os.getenv(key)}
-    if not choices:
-        raise EvidenceError("no selectable BYOK models. Check providers.json")
     for kind, model in configured.items():
         if model not in choices:
             raise EvidenceError(f"{MODEL_VARS[kind]} is not a configured BYOK model")
@@ -164,32 +169,32 @@ def model_options():
                 efforts=efforts, configuredEfforts=presets)
 
 
-def pick_models(options):
-    selected = dict(options["configured"])
-    missing = options["missing"]
+def pick_roles(catalog, labels, configured=None, presets=None):
+    selected = dict(configured or {})
+    missing = [role for role in labels if role not in selected]
     if missing:
-        choices = options["choices"]
+        choices = list(catalog)
         menu = {str(i): mid for i, mid in enumerate(choices, 1)}
         for i, mid in menu.items():
-            levels = ", ".join(options["efforts"][mid]) or "default"
+            levels = ", ".join(catalog[mid]) or "default"
             print(f"{i}. {mid} ({levels})", file=sys.stderr)
-        label = ("輸入一個編號共用，或依序輸入初審與驗證兩個編號（空格分隔）" if len(missing) == 2
-                 else "請選擇" + ("初審" if missing[0] == "primary" else "驗證") + "模型編號")
+        names = "、".join(labels[role] for role in missing)
+        label = f"輸入一個編號共用，或依序輸入{names}的編號（空格分隔）" if len(missing) > 1 else f"請選擇{names}模型編號"
         while True:
             print(label + "，按 Enter 取消 > ", end="", flush=True, file=sys.stderr)
             numbers = sys.stdin.readline().split()
             if not numbers:
                 raise EvidenceError("model selection cancelled")
-            if len(numbers) == 1 and len(missing) == 2:
-                numbers *= 2
+            if len(numbers) == 1:
+                numbers *= len(missing)
             if len(numbers) == len(missing) and all(n in menu for n in numbers):
                 selected.update(zip(missing, (menu[n] for n in numbers)))
                 break
-    efforts = []
-    for role, label in (("primary", "初審"), ("validator", "驗證")):
+    efforts = {}
+    for role, label in labels.items():
         mid = selected[role]
-        levels = options["efforts"][mid]
-        value = options["configuredEfforts"].get(role)
+        levels = catalog[mid]
+        value = (presets or {}).get(role)
         if value is None and levels:
             menu = ["default", *levels]
             print(f"{label} {mid} effort（default 使用模型預設值）", file=sys.stderr)
@@ -205,8 +210,14 @@ def pick_models(options):
                 if answer in {str(i) for i in range(1, len(menu) + 1)}:
                     value = menu[int(answer) - 1]
                     break
-        efforts.append(review_copilot.check_effort(value or "default", levels))
-    return selected["primary"], selected["validator"], *efforts
+        efforts[role] = review_copilot.check_effort(value or "default", levels)
+    return selected, efforts
+
+
+def pick_models(options):
+    selected, efforts = pick_roles(options["efforts"], {"primary": "初審", "validator": "驗證"},
+                                   options["configured"], options["configuredEfforts"])
+    return selected["primary"], selected["validator"], efforts["primary"], efforts["validator"]
 
 
 @contextmanager

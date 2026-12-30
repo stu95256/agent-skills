@@ -20,9 +20,7 @@ from jsonschema import Draft202012Validator
 import implementation_ledger as ledger
 import implementation_git as lab
 
-WORKFLOWS = Path(__file__).resolve().parents[2]
-SPEC = WORKFLOWS / "implementation/docs/implementation-v2"
-DESIGN = WORKFLOWS / "design/skills/frontend-design-workflow/references/handoff.schema.json"
+from implementation_paths import DESIGN, SPEC
 
 
 def require(value, reason):
@@ -265,6 +263,7 @@ def main():
                 continue
         if name == "runtime":
             p.add_argument("--models", action="store_true")
+            p.add_argument("--pick", action="store_true", help="select authorized BYOK model and effort candidates")
         else:
             if name == "orders-lab":
                 mode = p.add_mutually_exclusive_group(required=True)
@@ -274,6 +273,10 @@ def main():
                 p.add_argument("--repairs", type=int, choices=range(4), default=1)
             else:
                 p.add_argument("--model", required=not name.startswith("source"))
+            if not name.startswith("source"):
+                p.add_argument("--effort", default="default")
+                p.add_argument("--verifier-effort")
+                p.add_argument("--reviewer-effort")
             p.add_argument("--verifier-model")
             p.add_argument("--reviewer-model")
             p.add_argument("--timeout", type=int, default=120)
@@ -321,7 +324,7 @@ def main():
             require(settings.get("worker") == "source" and settings["policyHash"] ==
                     hashlib.sha256(json.dumps(policy, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
                     "review policy mismatch")
-            workers = adapter.Workers(adapter.executable(args.cli), policy["models"], args.timeout)
+            workers = adapter.Workers(adapter.executable(args.cli), policy["models"], args.timeout, efforts=policy.get("efforts", {}))
             require(workers.providers == settings["providers"], "provider changed")
             output.update(branch_review(root, policy, workers.command, args.timeout))
         elif args.command == "source-accept":
@@ -355,12 +358,12 @@ def main():
                 project.authorize(models)
                 if resume:
                     project.check_resume(root, settings)
-                workers = adapter.Workers(adapter.executable(args.cli), models, args.timeout)
+                workers = adapter.Workers(adapter.executable(args.cli), models, args.timeout, efforts=policy.get("efforts", {}))
                 project.workers, project.cancel = workers, workers.cancel
                 require(head(repo) == plan["baseSha"], "target HEAD moved")
                 if not resume:
                     root = lab.create(digest, report, args.slots, project=project)
-                output.update(root=str(root), roleModels=models, sourceReadOnly=True, executionEnabled=True)
+                output.update(root=str(root), roleModels=models, roleEfforts=workers.efforts, sourceReadOnly=True, executionEnabled=True)
                 print(f"Source worktrees: {root}", file=sys.stderr, flush=True)
                 workers.run(lab, root, project)
                 output.update(lab.status(root))
@@ -368,15 +371,20 @@ def main():
             import implementation_workers as adapter
             offline = getattr(args, "offline", False)
             if offline:
-                require(not (args.cli or args.verifier_model or args.reviewer_model), "offline mode cannot use CLI options")
+                require(not (args.cli or args.verifier_model or args.reviewer_model or args.effort != "default"
+                             or args.verifier_effort or args.reviewer_effort), "offline mode cannot use CLI options")
             else:
                 command = adapter.executable(args.cli)
             if args.command == "runtime":
-                output.update(adapter.probe(command, args.models), status="inventory_only")
+                output.update(adapter.probe(command, args.models or args.pick), status="inventory_only")
+                if args.pick:
+                    output["selection"] = adapter.pick(output)
             else:
                 models = dict(implementer=args.model, verifier=args.verifier_model or args.model,
                               reviewer=args.reviewer_model or args.model)
-                workers = None if offline else adapter.Workers(command, models, args.timeout)
+                efforts = dict(implementer=args.effort, verifier=args.verifier_effort or args.effort,
+                               reviewer=args.reviewer_effort or args.effort)
+                workers = None if offline else adapter.Workers(command, models, args.timeout, efforts=efforts)
                 project = None
                 if args.command == "orders-lab":
                     from implementation_orders import Orders
@@ -388,7 +396,7 @@ def main():
                 output.update(root=str(root), labOnly=True)
                 print(f"M4 lab: {root}", file=sys.stderr, flush=True)
                 if workers:
-                    output.update(runtime=workers.runtime, roleModels=models)
+                    output.update(runtime=workers.runtime, roleModels=models, roleEfforts=workers.efforts)
                     workers.run(lab, root, project)
                 else:
                     lab.drive(root, project.digest, project.report, workers=project, project=project)

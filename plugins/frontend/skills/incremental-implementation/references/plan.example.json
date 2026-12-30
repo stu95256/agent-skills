@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 2,
+  "planId": "orders",
+  "revision": 1,
+  "design": {
+    "designId": "orders-filter",
+    "revision": 4,
+    "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "scope": [
+    "src/orders/query.ts",
+    "src/orders/filters.ts",
+    "src/orders/table.ts",
+    "src/orders/page.ts"
+  ],
+  "baseline": [
+    "orders.v2"
+  ],
+  "acceptance": [
+    {
+      "id": "AC1",
+      "source": "D1",
+      "expected": "載入第一頁",
+      "counterexample": "請求傳入錯誤頁碼",
+      "check": "AC1"
+    },
+    {
+      "id": "AC2",
+      "source": "D1",
+      "expected": "清除時保留排序",
+      "counterexample": "降冪變升冪",
+      "check": "AC2"
+    },
+    {
+      "id": "AC3",
+      "source": "D1",
+      "expected": "顯示空結果",
+      "counterexample": "清單殘留舊資料",
+      "check": "AC3"
+    },
+    {
+      "id": "AC4",
+      "source": "D1",
+      "expected": "按清除後更新列表",
+      "counterexample": "按鈕未綁定",
+      "check": "AC4"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "goal": "串接既有查詢",
+      "sources": [
+        "D1"
+      ],
+      "owns": [
+        "AC1"
+      ],
+      "contributesTo": [],
+      "after": [],
+      "requires": [
+        "orders.v2"
+      ],
+      "provides": [
+        "query.v1"
+      ],
+      "reads": [],
+      "writes": [
+        "src/orders/query.ts"
+      ],
+      "resources": [],
+      "checks": [
+        "AC1"
+      ],
+      "constraints": [
+        "沿用既有訂單頁元件"
+      ]
+    },
+    {
+      "id": "T2",
+      "goal": "清除篩選",
+      "sources": [
+        "D1"
+      ],
+      "owns": [
+        "AC2"
+      ],
+      "contributesTo": [],
+      "after": [],
+      "requires": [
+        "query.v1"
+      ],
+      "provides": [
+        "filters.v1"
+      ],
+      "reads": [
+        "src/orders/query.ts"
+      ],
+      "writes": [
+        "src/orders/filters.ts"
+      ],
+      "resources": [],
+      "checks": [
+        "AC2"
+      ],
+      "constraints": [
+        "沿用既有訂單頁元件"
+      ]
+    },
+    {
+      "id": "T3",
+      "goal": "空結果狀態",
+      "sources": [
+        "D1"
+      ],
+      "owns": [
+        "AC3"
+      ],
+      "contributesTo": [],
+      "after": [],
+      "requires": [
+        "query.v1"
+      ],
+      "provides": [
+        "table.v1"
+      ],
+      "reads": [
+        "src/orders/query.ts"
+      ],
+      "writes": [
+        "src/orders/table.ts"
+      ],
+      "resources": [],
+      "checks": [
+        "AC3"
+      ],
+      "constraints": [
+        "沿用既有訂單頁元件"
+      ]
+    },
+    {
+      "id": "T4",
+      "goal": "整合頁面",
+      "sources": [
+        "D1"
+      ],
+      "owns": [
+        "AC4"
+      ],
+      "contributesTo": [],
+      "after": [],
+      "requires": [
+        "filters.v1",
+        "table.v1"
+      ],
+      "provides": [],
+      "reads": [
+        "src/orders/filters.ts",
+        "src/orders/table.ts"
+      ],
+      "writes": [
+        "src/orders/page.ts"
+      ],
+      "resources": [],
+      "checks": [
+        "AC4"
+      ],
+      "constraints": [
+        "沿用既有訂單頁元件"
+      ]
+    }
+  ],
+  "finalChecks": [
+    "typecheck",
+    "build",
+    "integration"
+  ]
+}

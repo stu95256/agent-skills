@@ -58,11 +58,15 @@ uv run scripts/implementation.py runtime --cli "$cli"
 uv run scripts/implementation.py runtime --cli "$cli" --models
 ```
 
-若遇到 copilot-shim，將 $cli 改為獨立 Copilot 執行檔絕對路徑。runtime 只檢查版本、必要旗標與認證設定是否存在。加上 --models 才查詢 GitHub 模型清單或讀取靜態 BYOK 設定。隔離程序不沿用互動登入，使用 COPILOT_GITHUB_TOKEN、GH_TOKEN、GITHUB_TOKEN 的第一個可用值。BYOK 沿用 Review 的 REVIEW_BYOK=1 和受信任的 COPILOT_PROVIDERS_CONFIG。不要把憑證貼入對話或命令。遠端模型會收到測試資料且可能計費。
+Implementation 派工一律使用 BYOK。若遇到 copilot-shim，請省略 `--cli` 讓程式尋找獨立 CLI，或指定可信任的絕對路徑。預設讀取 `~/.copilot/providers.json`，也可用 `COPILOT_PROVIDERS_CONFIG` 指定私人設定檔。Ubuntu 上限本人讀寫，請設為 `chmod 600`。遠端供應商會收到任務資料且可能計費。
+
+`runtime --models` 只列出本機設定的 `provider/id` 與各模型支援的 effort。`runtime --pick` 會詢問實作、驗證與審查三個角色，可輸入一個共用編號或三個編號，各自選 effort。回傳的 `selection.models` 與 `selection.efforts` 供核對，不能自動授權。選 `default` 時不傳推理強度旗標。Lab 可用 `--effort` 設定共用等級，另以 `--verifier-effort` 和 `--reviewer-effort` 覆寫。正式 source 只使用已核准的 policy。
+
+只複製 `plugins/` 部署時，請在 `plugins/frontend/skills/incremental-implementation/` 目錄執行 `uv run scripts/implementation.py runtime --pick`。也可在已安裝 `jsonschema==4.26.0` 的 Python 3.10+ 環境中用 `python3 scripts/implementation.py`。實際任務依檢查項目準備 Git、Node.js 或其他工具。
 
 VS Code Chat 可使用 [frontend-implementation-lab 提示檔](../../../../.github/prompts/frontend-implementation-lab.prompt.md)。在 Copilot CLI 互動模式可要求讀取並執行同一份提示檔，或直接貼上這段指令。
 
-> 在 agent-skills 根目錄執行 uv run scripts/implementation.py runtime --models。列出可用的 Sonnet 和 Opus ID，讓我選擇實作、驗收與審查模型。選定後執行下方 copilot-lab 命令，報告三個 session、檢查結果和 integrationHead。失敗時保留 root，停止派工，不做 PR。
+> 在 agent-skills 根目錄執行 uv run scripts/implementation.py runtime --models。列出可用的 BYOK 模型，讓我選擇實作、驗收與審查模型和推理強度。選定後執行下方 copilot-lab 命令，報告三個 session、檢查結果和 integrationHead。失敗時保留 root，停止派工，不做 PR。
 
 ```powershell
 $primary = Read-Host '實作與驗收模型 ID'

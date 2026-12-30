@@ -16,6 +16,39 @@ from skillkit import cli
 
 
 class SkillkitTests(unittest.TestCase):
+    def test_implementation_runs_from_relocated_frontend_plugin(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            plugin = cli.build_plugin("frontend", root / "relocated plugin")
+            skill = plugin / "skills/incremental-implementation"
+            scripts = skill / "scripts"
+            result = subprocess.run(
+                [sys.executable, "-B", str(scripts / "implementation.py"), "plan",
+                 str(skill / "references/plan.example.json")],
+                cwd=root, capture_output=True, check=True)
+            self.assertEqual("preview_only", json.loads(result.stdout)["status"])
+            # Import in a fresh interpreter so source-checkout imports cannot mask missing plugin files.
+            probe = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import implementation as engine
+import implementation_orders as orders
+import implementation_source as source
+import review_dispatch as review
+plugin = Path(sys.argv[2])
+assert source.PLUGIN == plugin
+assert Path(review.__file__).resolve().is_relative_to(plugin)
+assert review.plugin_roles(plugin)[0] == 'Frontend'
+assert engine.DESIGN.is_relative_to(plugin) and engine.DESIGN.is_file()
+assert (orders.SOURCE / 'check.mjs').is_file()
+"""
+            subprocess.run([sys.executable, "-B", "-c", probe, str(scripts), str(plugin)], cwd=root, check=True)
+            (scripts / "implementation_paths.py").unlink()
+            config, domain = cli.load_plugin("frontend")
+            errors = cli.validate_catalog(plugin, config, domain)
+            self.assertTrue(any("implementation_paths.py" in error for error in errors))
+
     def test_workflow_selection_and_source_locations(self):
         frontend, domain = cli.load_plugin("frontend")
         backend, _ = cli.load_plugin("backend")

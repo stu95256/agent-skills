@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from review_byok_fixture import configure_byok, set_efforts
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/implementation/engine"))
@@ -88,7 +89,9 @@ class SourceTests(unittest.TestCase):
             lab.status(root)
 
     def test_resume_and_deep_review(self):
-        self.options["models"] = dict.fromkeys(("implementer", "verifier", "reviewer"), "one")
+        set_efforts(configure_byok(self, "one"), one=["high", "low"])
+        self.options["models"] = dict.fromkeys(("implementer", "verifier", "reviewer"), "local/one")
+        self.options["efforts"] = dict(verifier="low", reviewer="high")
         self.options["branchScopes"] = [dict(skill="code-review-and-quality", paths=[QUERY, EMPTY], context=[CLIENT])]
         self.policy.write_text(json.dumps(self.options))
         project = self.project()
@@ -201,6 +204,7 @@ class SourceTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("M4_TEST_SOURCE_CLI"), "optional source CLI")
     def test_real_source(self):
+        self.options["efforts"] = dict(implementer="low", verifier="high", reviewer="high")
         self.options["branchScopes"] = [dict(skill="code-review-and-quality", paths=[QUERY, EMPTY], context=[CLIENT])]
         self.policy.write_text(json.dumps(self.options))
         config = self.home / ".copilot/providers.json"
@@ -209,9 +213,10 @@ class SourceTests(unittest.TestCase):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             config.write_text(json.dumps(dict(
                 providers=[dict(name="local", type="openai", baseUrl=f"http://127.0.0.1:{server.server_port}/v1")],
-                models=[dict(provider="local", id="fixture", maxPromptTokens=64000, maxOutputTokens=4096)])))
+                models=[dict(provider="local", id="fixture", maxPromptTokens=64000, maxOutputTokens=4096,
+                             capabilities=dict(supports=dict(reasoning_effort=["low", "high"])))])))
             config.chmod(0o600)
-            env = dict(os.environ, USERPROFILE=str(self.home), HOME=str(self.home), REVIEW_BYOK="1",
+            env = dict(os.environ, USERPROFILE=str(self.home), HOME=str(self.home),
                        COPILOT_PROVIDERS_CONFIG=str(config), NO_PROXY="127.0.0.1")
             try:
                 proc = subprocess.run([sys.executable, engine.__file__, "source", *self.args,

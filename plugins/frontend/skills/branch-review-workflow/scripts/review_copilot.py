@@ -347,8 +347,8 @@ def _process_options():
             if os.name == "nt" else {"start_new_session": True})
 
 
-def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, secrets, environment):
-    env = environment(root, job, secrets)
+def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, secrets):
+    env = _environment(root, job, secrets)
     cwd = root / "work"
     cwd.mkdir()
     agent_id = job["agentId"]
@@ -431,7 +431,7 @@ def _redact(attempt, secrets):
 
 def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir: Path,
              max_concurrency=2, launch_interval=0., timeout=600., max_retries=2,
-             cancel: threading.Event | None = None, on_start=None, on_finish=None, environment=_environment) -> list[dict]:
+             cancel: threading.Event | None = None, on_start=None, on_finish=None) -> list[dict]:
     """Run prepared, non-reused jobs. Journal callbacks mutate and persist attempts.
 
     One future represents one invocation. Delayed retries hold no capacity.
@@ -473,7 +473,7 @@ def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir
         secrets = []
         try:
             with tempfile.TemporaryDirectory(dir=work_dir) as directory:
-                _invoke(job, attempt, command, plugin_dir, Path(directory).resolve(), timeout, cancel, launch, secrets, environment)
+                _invoke(job, attempt, command, plugin_dir, Path(directory).resolve(), timeout, cancel, launch, secrets)
         except (OSError, ValueError) as exc:
             attempt.update(error=f"worker I/O failure: {exc}", retryable=False)
             if attempt["status"] != "unknown":

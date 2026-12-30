@@ -152,6 +152,18 @@ def tracked_skills(config: dict, domain_root: Path) -> dict[str, Path]:
     return skills
 
 
+def implementation_files():
+    """Only ship the controller, its offline exercise and its plan resources."""
+    root = WORKFLOWS / "implementation"
+    for name in ("implementation", "implementation_git", "implementation_ledger", "implementation_orders",
+                 "implementation_paths", "implementation_source", "implementation_workers"):
+        yield root / "engine" / f"{name}.py", f"scripts/{name}.py"
+    for name in ("check.mjs", "data.json", "index.html", "orders.mjs"):
+        yield root / "engine/fixtures/orders" / name, f"scripts/fixtures/orders/{name}"
+    for name in ("protocol.schema.json", "plan.example.json"):
+        yield root / "docs/implementation-v2" / name, f"references/{name}"
+
+
 def build_plugin(plugin: str, output: Path | None = None) -> Path:
     config, domain_root = load_plugin(plugin)
     domain = config["domain"]
@@ -214,6 +226,11 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
             raise ValueError(f"Duplicate skill slug '{slug}' in plugin '{plugin}'")
         slugs.add(slug)
         destination = skills_out / slug
+        if slug == "incremental-implementation":
+            for resource, relative in implementation_files():
+                target = destination / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(resource, target)
         if slug in REVIEW_MODES:
             review_core = root / "core" / "references"
             if review_core.is_dir():
@@ -458,6 +475,15 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
         errors.append(f"Missing expected agent: {missing}")
     referenced = set()
     review_agents = set()
+    if "implementation" in config.get("workflows", []):
+        for source, relative in implementation_files():
+            target = output / "skills/incremental-implementation" / relative
+            if not target.is_file() or target.read_text(encoding="utf-8") != source.read_text(encoding="utf-8"):
+                errors.append(f"Missing or stale implementation resource: {relative}")
+        for relative in ("frontend-design-workflow/references/handoff.schema.json",
+                         "staged-review-workflow/scripts/review_dispatch.py"):
+            if not (output / "skills" / relative).is_file():
+                errors.append(f"Missing implementation dependency: {relative}")
     if "requiredExtension" in config:
         errors.append("Unsupported requiredExtension in CLI plugin")
     if "review" in config.get("workflows", []):
