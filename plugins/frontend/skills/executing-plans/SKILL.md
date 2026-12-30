@@ -12,7 +12,7 @@ Execute an approved plan in dependency order and prove each acceptance criterion
 
 1. Read the complete plan and any authoritative specification. Identify contradictions, missing prerequisites, and protected side effects before editing.
 2. Confirm an isolated feature branch or worktree. Do not implement directly on the protected default branch without explicit approval.
-3. Create one tracked task per plan item and record the starting Git SHA.
+3. Create one tracked task per implementation item and record the starting Git SHA. Leave PR work to the separate workflow before dispatch.
 4. For each task:
    - mark it in progress;
    - inspect relevant code and usages;
@@ -22,7 +22,7 @@ Execute an approved plan in dependency order and prove each acceptance criterion
    - mark it complete only when its criteria pass.
 5. Preserve the user's selected execution method. Inline execution completes the plan in the current session with one independent final review when available. Use `subagent-driven-development` when independent per-task implementation/review is requested and the required workers are available. Keep dependent tasks sequential and use fresh invocations for every repair.
 6. After all tasks, review the full diff and run relevant integration tests, lint, typecheck, build, and runtime checks.
-7. Report completed tasks, exact verification results, skipped checks, coordinator rulings, and remaining risks.
+7. Report completed tasks, exact verification results, skipped checks, coordinator rulings, and remaining risks. Stop there. Exclude PR preparation from implementation tasks and acceptance. Never draft PR content, create or update a pull request, or trigger a PR workflow.
 
 ## Stop Conditions
 

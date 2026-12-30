@@ -61,7 +61,7 @@ Write the ledger after every state transition. On restart or context compaction,
 ### 1. Pin scope
 
 1. Record `BASE=$(git rev-parse HEAD)` and current `git status --short`.
-2. Extract the full task with `scripts/task-brief`.
+2. Extract the implementation task with `scripts/task-brief`. Leave PR-only items to the separate workflow before dispatch. For mixed items retain the implementation and verification requirements only.
 3. Fill [templates/task-packet.md](templates/task-packet.md) with the exact goal, requirements, paths, constraints, output contract, and completion checks.
 4. Update the ledger to `implementing`.
 
@@ -113,7 +113,7 @@ After all tasks:
 2. Invoke `agent/runSubagent` with `agentName="Frontend Verifier"`, `description`, and the original requirements, final diff, and complete verification contract in `prompt`.
 3. When the work spans multiple tasks or commits, run **Frontend Review** in branch mode as a separate top-level workflow. Do not invoke that coordinator as a subagent because nested subagents are disabled by default.
 4. Confirm every task is `approved`, the plan hash still matches, and `git status` contains only expected files.
-5. Report files changed, exact commands/results, review findings addressed, and remaining risks.
+5. Report files changed, exact commands/results, review findings addressed, and remaining risks. Stop there. PR preparation belongs to a separate workflow. Never draft PR content, create or update a pull request, or trigger a PR workflow. Exclude those actions from task packets and acceptance gates.
 
 ## Failure rules
 

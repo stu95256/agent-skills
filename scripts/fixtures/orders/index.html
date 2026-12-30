@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>訂單查詢</title>
+<style>
+body { font: 1rem/1.6 system-ui; color:#173449; background:#edf3f7; margin:8vh auto; max-width:36rem; padding:1rem }
+main { background:white; padding:2rem; border-radius:1rem }
+button,select { font:inherit; padding:.5rem; border-radius:.5rem; border:1px solid #37637d }
+button { color:white; background:#175579; cursor:pointer }
+output { display:block; padding:1rem 0 }
+</style>
+<main>
+<h1>訂單查詢</h1>
+<label>付款狀態 <select><option value="*">全部</option><option value="paid">已付款</option><option value="pending">待付款</option><option value="void">已取消</option></select></label>
+<button type="button" disabled>清除篩選</button>
+<output aria-live="polite">載入中…</output>
+</main>
+<script type="module">
+import {orders} from './orders.mjs'
+const select = document.querySelector('select')
+const button = document.querySelector('button')
+const output = document.querySelector('output')
+try {
+  const files = await Promise.all(['query','filters','table','page','data'].map(async key => {
+    const response = await fetch('./' + key + '.json')
+    if (!response.ok) throw Error()
+    return response.json()
+  }))
+  const model = orders(...files)
+  function render(view) {
+    select.value = view.selected
+    output.textContent = view.text
+  }
+  select.onchange = () => { model.select(select.value); render(model.view()) }
+  button.textContent = files[3].label
+  button.onclick = () => render(model.clear())
+  button.disabled = false
+  render(model.view())
+} catch { output.textContent = '無法載入訂單' }
+</script>
+</html>

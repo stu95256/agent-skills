@@ -216,20 +216,31 @@ def _parse(attempt: dict, home: Path, requested: str) -> None:
     attempt["sessionId"] = session
     saved = _saved_events(home, session, attempt)
     all_events = events + saved
+    # CLI 1.0.129 can report the bare BYOK model in usage. Only accept
+    # that spelling when session.start binds it to the requested provider.
+    selected = [e["data"].get("selectedModel") for e in all_events
+                if e["type"] == "session.start" and e.get("data", {}).get("selectedModel")]
+    if any(model != requested for model in selected):
+        raise ValueError("session selected a different model")
+    accepted = {requested}
+    if selected and "/" in requested:
+        accepted.add(requested.split("/", 1)[1])
     # Never sum two copies of streamed usage. Check model observations in both.
     streamed = {event["type"] for event in events}
     supplement = [event for event in saved if event["type"] not in streamed]
     _usage(attempt, events + supplement)
     for event in all_events:
         data = event.get("data", {})
-        if event["type"] == "assistant.usage" and data.get("model") not in (None, requested):
+        if event["type"] == "assistant.usage" and data.get("model") is not None and data["model"] not in accepted:
             raise ValueError("observed worker model differs from requested model")
         if event["type"] == "session.shutdown" and any(
-                name != requested for name in (data.get("modelMetrics") or {})):
+                name not in accepted for name in (data.get("modelMetrics") or {})):
             raise ValueError("session models differ from requested model")
     if _count(result.get("exitCode")) != 0:
         raise ValueError("Copilot result reports failure")
-    if attempt["actualModel"] is not None and attempt["actualModel"] != requested:
+    if attempt["actualModel"] in accepted:
+        attempt["actualModel"] = requested
+    elif attempt["actualModel"] is not None:
         raise ValueError("observed worker model differs from requested model")
     for event in all_events:
         kind, data = event["type"], event.get("data", {})
@@ -380,7 +391,11 @@ def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, se
     env = _environment(root, job, secrets)
     cwd = root / "work"
     cwd.mkdir()
-    argv = [*command, *FLAGS, "--agent=" + job["agentId"], "--model=" + job["model"],
+    agent_id = job["agentId"]
+    if job.get("agentSha256") and ":" not in agent_id:
+        # CLI 1.0.129 resolves agents in the isolated plugin by qualified ID.
+        agent_id = "review-worker:" + agent_id
+    argv = [*command, *FLAGS, "--agent=" + agent_id, "--model=" + job["model"],
             "--plugin-dir=" + str(job.get("pluginDir", plugin_dir))]
     # Regular file descriptors avoid a blocked stdin write on Windows when a
     # worker doesn't read a large prompt. Preserve partial output on timeout.

@@ -26,4 +26,6 @@ Invoke the actual `agent/runSubagent` tool with `agentName` set to an exact case
 6. If verification or review fails, invoke a new **{{Domain}} Implementer** with the complete task contract plus findings, then rerun fresh verifier and reviewer invocations. Cap the same-task repair loop at three rounds and report any unresolved blocker.
 7. After all tasks, run repository-level relevant checks and report changed files, exact commands/results, skipped checks, and remaining risks.
 
+Stop at the local implementation and verification report. Never draft a PR title, body or template, open or update a pull request, or dispatch a PR workflow. A separate workflow owns that work. Exclude PR tasks from worker packets and completion gates.
+
 Each subagent invocation is stateless and cannot receive follow-up questions. Do not commit, push, merge, publish, or rewrite history unless the user explicitly requests it.

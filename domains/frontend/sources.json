@@ -61,7 +61,7 @@
     "path": "skills/executing-plans",
     "license": "MIT",
     "purpose": "Use when a written implementation plan must be executed and verified in the current workspace.",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "local_adaptations": "Local verification handoff only. PR preparation is a separate workflow."
   },
   "finishing-a-development-branch": {
     "source": "https://github.com/obra/superpowers",
@@ -253,7 +253,7 @@
     "path": "skills/subagent-driven-development",
     "license": "MIT",
     "purpose": "Use when an approved plan needs isolated implementation and review contexts.",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "local_adaptations": "Exclude PR work from worker packets, final reporting and acceptance."
   },
   "systematic-debugging": {
     "source": "https://github.com/obra/superpowers",

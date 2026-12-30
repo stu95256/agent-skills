@@ -77,6 +77,12 @@ docs/tasks/TASK-123.md
 
 ## Frontend Implementation
 
+若要從已核准的 Plan 和原始碼提交產生本機補丁，請使用 [source 操作指南](implementation-v2/SOURCE.zh-TW.md)。此入口只在隔離副本修改授權檔案，保留原倉庫的分支與未提交變更。
+
+要在原始碼倉庫測試 VS Code Chat 或 Copilot CLI 的三角色派工，請使用 [M4 隔離實驗](implementation-v2/CLI.zh-TW.md)。可在暫存倉庫執行單一按鈕或四任務訂單頁。
+
+實作止於本機成果與驗證報告。PR 標題、描述、建立與更新由另外的流程負責，不列入實作驗收，也不自動觸發。已授權的本機 Task 整合與程式碼審查照常進行。
+
 ### 何時使用
 
 已經有明確且核准的 implementation plan，需要依序實作、驗證與 review 時使用。需求與可執行計畫應先補齊，再交由此 Agent 實作。

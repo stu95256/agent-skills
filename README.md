@@ -51,6 +51,18 @@ Do not copy plugins into `~/.copilot` or install them as a second personal custo
 
 Choose **Frontend Design** in VS Code Chat or run `copilot --plugin-dir ./plugins/frontend --agent frontend-design` from this repository. See the [design discussion guide](domains/frontend/docs/FRONTEND_DESIGN.zh-TW.md) for MCP scope, model selection and handoff examples.
 
+## Frontend implementation
+
+The current implementation agent runs in VS Code Local. Use the [V2 CLI](domains/frontend/docs/implementation-v2/CLI.zh-TW.md) to inspect a repository, validate a plan, simulate parallel tasks or test Git integration in a fresh temporary repository. The [V2 specification](domains/frontend/docs/implementation-v2/SPEC.zh-TW.md) describes the worktree engine. Implementation ends with local results and verification evidence. A separate workflow handles pull requests.
+
+From this source checkout, use the [M4 lab prompt](.github/prompts/frontend-implementation-lab.prompt.md) or `uv run scripts/implementation.py runtime` to check standalone Copilot CLI support. The optional `copilot-lab` exercise runs three isolated sessions against a built-in HTML task. Remote model calls may incur charges.
+
+Run `uv run scripts/implementation.py orders-lab --offline` with Node.js 18+ for a four-task orders page with parallel worktrees, bounded repairs and Node checks. This mode uses fixed worker responses. See the [CLI guide](domains/frontend/docs/implementation-v2/CLI.zh-TW.md) for preview instructions and the optional 13-session Copilot run.
+
+For an approved project, [source-check and source](domains/frontend/docs/implementation-v2/SOURCE.zh-TW.md) prepare a local patch from explicitly authorized committed files. The [source prompt](.github/prompts/frontend-implementation-source.prompt.md) guides both chat entry points. The target checkout stays unchanged.
+
+Select [frontend-implementation-v2](.github/agents/frontend-implementation-v2.agent.md) from this checkout or launch `copilot --agent=frontend-implementation-v2`. Use `source-resume` after interruption. A patch awaits Deep Branch Review until `source-review` or `source-accept` verifies it. See [M4 acceptance](domains/frontend/docs/implementation-v2/ACCEPTANCE.zh-TW.md) for offline and platform checks.
+
 ## Review through Copilot CLI
 
 See the [Ubuntu and Multica deployment guide](shared/docs/UBUNTU_REVIEW.zh-TW.md) and [Copilot CLI migration plan for Ubuntu and Multica](shared/docs/COPILOT_CLI_REVIEW_MIGRATION.zh-TW.md). The same Python engine serves a terminal, VS Code Chat through its terminal, and Multica. Deep and Light use an authenticated standalone Copilot CLI with independently configured worker models. Never rely on a VS Code shim.

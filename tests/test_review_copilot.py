@@ -17,6 +17,24 @@ import review_copilot as cli
 
 
 class CopilotTests(unittest.TestCase):
+    def test_provider_binding_for_bare_usage(self):
+        for selected, observed, valid in (("local/demo", "demo", True), ("other/demo", "demo", False),
+                                          (None, "demo", False), ("local/demo", "other", False)):
+            events = [
+                dict(type="session.start", data=dict(sessionId="abc", selectedModel=selected)),
+                dict(type="assistant.message", data=dict(content="ok")),
+                dict(type="session.shutdown", data=dict(modelMetrics={observed: {}})),
+                dict(type="result", sessionId="abc", exitCode=0),
+            ]
+            attempt = dict(stdout=b"\n".join(json.dumps(e).encode() for e in events),
+                           usage=dict.fromkeys(cli.METRICS), actualModel=None)
+            if valid:
+                cli._parse(attempt, self.root, "local/demo")
+                self.assertEqual(attempt["actualModel"], "local/demo")
+            else:
+                with self.assertRaises(ValueError):
+                    cli._parse(attempt, self.root, "local/demo")
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="審查 offline ")
         self.addCleanup(tmp.cleanup)

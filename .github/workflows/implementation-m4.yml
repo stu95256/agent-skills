@@ -1,0 +1,50 @@
+name: M4 isolated acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Prepare standalone CLI
+        shell: pwsh
+        run: |
+          $platform = if ($IsWindows) { 'win32-x64' } else { 'linux-x64' }
+          $package = "@github/copilot-$platform"
+          $prefix = Join-Path $env:RUNNER_TEMP 'copilot-runtime'
+          npm install --prefix $prefix --ignore-scripts --no-audit --no-fund "$package@1.0.129"
+          if ($LASTEXITCODE) { throw 'CLI installation failed' }
+          $binary = if ($IsWindows) { 'copilot.exe' } else { 'copilot' }
+          $cli = Join-Path $prefix "node_modules/$package/$binary"
+          if (!(Test-Path -LiteralPath $cli -PathType Leaf)) { throw 'Standalone binary missing' }
+          if (!$IsWindows) { chmod +x $cli }
+          foreach ($key in 'M4_TEST_CLI','M4_TEST_ORDERS_CLI','M4_TEST_SOURCE_CLI') {
+            "$key=$cli" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+      - name: Prepare local container fixture
+        if: runner.os == 'Linux'
+        run: |
+          docker pull node:22-bookworm-slim
+          image=$(docker image inspect node:22-bookworm-slim --format '{{index .RepoDigests 0}}')
+          test -n "$image"
+          echo "M4_DOCKER_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Verify implementation with loopback model
+        run: python tests/run_m4.py

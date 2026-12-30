@@ -24,6 +24,17 @@ def emit(event: dict) -> None:
 
 
 def record(packet: dict) -> dict:
+    if packet.get("protocol") == "implementation-lab-v2":
+        role = packet["role"]
+        assert option("--agent") == "review-worker:implementation-" + role
+        value = '<button type="button">Save</button>' if role == "implementer" else "PASS"
+        mode = option("--fake-mode")
+        if mode == "reject-" + role:
+            value = "FAIL"
+        if mode == "unsafe":
+            value = '<button type="button" onclick="send()">Save</button>'
+        return dict(nonce="old" if mode == "stale" else packet["nonce"], value=value,
+                    status="DONE_WITH_CONCERNS" if mode == "concerns" else "DONE", reason="fixture assessment")
     if "nonce" in packet:
         return {"nonce": packet["nonce"], "role_probe": option("--agent")}
     if "record" in packet:

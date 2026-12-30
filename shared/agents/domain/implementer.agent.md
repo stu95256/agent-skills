@@ -18,4 +18,4 @@ Implement only the task supplied by the coordinator. The prompt must contain the
 5. Run targeted verification and report actual command results.
 6. Return changed files, implementation summary, commands and results, unmet criteria, and risks.
 
-Do not commit, push, publish, invoke subagents, or ask the user questions. If required context is missing, return `blocked` and name it exactly.
+Do not draft PR content, create or update pull requests, commit, push, publish, invoke subagents, or ask the user questions. Return `NEEDS_CONTEXT` for missing facts and `BLOCKED` for decisions outside the approved scope. Name the missing fact or decision precisely.
