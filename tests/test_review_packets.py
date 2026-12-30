@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from review_byok_fixture import configure_byok, set_efforts
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "workflows/review/skills/staged-review-workflow/scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -23,6 +25,7 @@ FAKE = [sys.executable, str(ROOT / "tests/fake_copilot.py")]
 
 class PacketTests(unittest.TestCase):
     def setUp(self):
+        self.config = configure_byok(self, "review-test", "validation-test", "chosen-a", "chosen-b", "changed")
         temp = tempfile.TemporaryDirectory(prefix="離線 review ")
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
@@ -31,7 +34,7 @@ class PacketTests(unittest.TestCase):
         self.git("init", "-q", "-b", "master")
         self.store = EvidenceStore(self.repo, self.base / "store")
         self.plugin = ROOT / "plugins/backend"
-        env = patch.dict(os.environ, REVIEW_MODEL="review-test", REVIEW_VALIDATOR_MODEL="validation-test")
+        env = patch.dict(os.environ, REVIEW_MODEL="local/review-test", REVIEW_VALIDATOR_MODEL="local/validation-test")
         env.start()
         self.addCleanup(env.stop)
 
@@ -63,13 +66,16 @@ class PacketTests(unittest.TestCase):
         return packets.build_plan(self.store, self.plugin, self.ref, routes)
 
     def test_models_pinned_across_stages_without_shell_settings(self):
-        models = {"primary": "chosen-a", "validator": "chosen-b"}
+        set_efforts(self.config, **{"chosen-a": ["low"], "chosen-b": ["high"]})
+        models = {"primary": "local/chosen-a", "validator": "local/chosen-b"}
         with patch.dict(os.environ, REVIEW_MODEL="", REVIEW_VALIDATOR_MODEL=""):
-            draft, ref = self.fixture(models=models)
-            self.assertEqual({"chosen-a"}, {job["model"] for job in read_record(self.store, ref)["jobs"]})
+            draft, ref = self.fixture(models=models, efforts={"primary": "low", "validator": "high"})
+            self.assertEqual({"low"}, {job["effort"] for job in read_record(self.store, ref)["jobs"]})
+            self.assertEqual({"local/chosen-a"}, {job["model"] for job in read_record(self.store, ref)["jobs"]})
             self.stage(draft, ref)
             check = packets.validation_plan(self.store, self.plugin, draft)
-            self.assertEqual({"chosen-b"}, {job["model"] for job in read_record(self.store, check["stage"])["jobs"]})
+            self.assertEqual({"high"}, {job["effort"] for job in read_record(self.store, check["stage"])["jobs"]})
+            self.assertEqual({"local/chosen-b"}, {job["model"] for job in read_record(self.store, check["stage"])["jobs"]})
             self.stage(draft, check["stage"])
             self.assertEqual("Approve", packets.finish(self.store, draft)["verdict"])
 
@@ -161,7 +167,7 @@ class PacketTests(unittest.TestCase):
             packets.finish(self.store, stale)
         lock.rmdir()
         plan = read_record(self.store, ref)
-        plan.update(kind="repair", stageId="fix", model="changed")
+        plan.update(kind="repair", stageId="fix", model="local/changed")
         self.stage(draft, packets.freeze(self.store, plan), "--fake-mode", "malformed")
         with self.assertRaisesRegex(ValueError, "omits"):
             packets.finish(self.store, stale)

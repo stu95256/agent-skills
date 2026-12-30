@@ -12,6 +12,8 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from review_byok_fixture import configure_byok, set_efforts
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "workflows/review/skills/staged-review-workflow/scripts"))
 import review_dispatch as dispatch
@@ -25,6 +27,7 @@ PLUGIN = ROOT / "plugins/backend"
 
 class DispatchTests(unittest.TestCase):
     def setUp(self):
+        self.config = configure_byok(self, "test-one", "test-two", "test-three", "probe")
         temp = tempfile.TemporaryDirectory(prefix="中文 Review ")
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
@@ -38,7 +41,7 @@ class DispatchTests(unittest.TestCase):
         self.snapshot = snapshot["snapshot_id"]
         self.ref = self.store.publish(canonical_json(snapshot))
         self.plan = dict(schema="review-stage-v1", repoPath=str(repo), storePath=str(self.store.root),
-                         runId="run", stageId="first", snapshotId=self.snapshot, snapshot=self.ref, kind="primary", model="test-one",
+                         runId="run", stageId="first", snapshotId=self.snapshot, snapshot=self.ref, kind="primary", model="local/test-one",
                          jobs=[self.job("one"), self.job("two")])
 
     def job(self, name):
@@ -96,19 +99,33 @@ class DispatchTests(unittest.TestCase):
         with self.assertRaises((OSError, ValueError)):
             self.submit()
 
+    def test_effort_validation_repair_and_reuse(self):
+        set_efforts(self.config, **{"test-one": ["low", "high"]})
+        with self.assertRaisesRegex(ValueError, "effort"):
+            self.submit(effort="max")
+        self.submit(effort="low")
+        self.plan.update(kind="repair", stageId="same")
+        del self.plan["model"]
+        for row in self.results(self.submit()):
+            self.assertTrue(row["reused"])
+            self.assertEqual("low", row["attempts"][-1]["effort"])
+        self.plan.update(stageId="different")
+        for row in self.results(self.submit(effort="high")):
+            self.assertEqual(["low", "high"], [a["effort"] for a in row["attempts"]])
+
     def test_repair_identity_model_prompt_and_retry_budget(self):
         self.submit()
-        self.plan.update(kind="repair", stageId="fix", model="test-two")
+        self.plan.update(kind="repair", stageId="fix", model="local/test-two")
         a, b = self.results(self.submit())
         self.assertEqual(2, len(a["attempts"]))
-        self.assertEqual("test-two", b["attempts"][-1]["model"])
+        self.assertEqual("local/test-two", b["attempts"][-1]["model"])
         self.plan.update(stageId="more")
         job = self.plan["jobs"][0]
         updated = self.store.publish(b"new\n" + Path(job["promptPath"]).read_bytes())
         job.update(promptPath=updated["path"], promptSha256=updated["sha256"])
         a, b = self.results(self.submit())
         self.assertEqual([3, 2], [len(x["attempts"]) for x in (a, b)])
-        self.plan.update(stageId="last", model="test-three")
+        self.plan.update(stageId="last", model="local/test-three")
         a, b = self.results(self.submit())
         self.assertEqual(["failed", "returned"], [a["status"], b["status"]])
 
@@ -164,7 +181,7 @@ class DispatchTests(unittest.TestCase):
     def test_live_probe_only_with_fake_and_relocated_plugin(self):
         copy = self.base / "套件 folder"
         shutil.copytree(PLUGIN, copy)
-        self.assertTrue(dispatch.doctor(copy, live=True, command=FAKE, model="probe")["ok"])
+        self.assertTrue(dispatch.doctor(copy, live=True, command=FAKE, model="local/probe")["ok"])
         agents = copy / "com.github.copilot/agents"
         shutil.copyfile(agents / "backend-reviewer.agent.md", agents / "extra.agent.md")
         with self.assertRaises(ValueError):

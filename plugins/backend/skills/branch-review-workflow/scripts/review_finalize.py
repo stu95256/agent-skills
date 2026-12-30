@@ -89,9 +89,9 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
                         if not session or sessions.setdefault(session, identity) != identity:
                             raise EvidenceError("worker session reused across attempts")
                 if outcome["status"] == "returned" and any(attempt.get(k) != job.get(k) for k in (
-                        "agentId", "agentSha256", "model", "providerSha256", "criteriaId",
+                        "agentId", "agentSha256", "model", "effort", "providerSha256", "criteriaId",
                         "assignedCells", "cellInventory", "angle", "requiredIds")):
-                    raise EvidenceError("returned attempt has different CLI role, model or packet")
+                    raise EvidenceError("returned attempt has different CLI role, model, effort or packet")
             if outcome["status"] == "returned":
                 if any(attempt.get(k) != v for k, v in {
                     "jobId": jid, "agentName": job["agentName"], "resultKind": job["resultKind"],

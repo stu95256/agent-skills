@@ -40,7 +40,7 @@ printf 'bundle=%q\n' "$bundle"
 
 記下 `bundle` 的絕對路徑。若已取得完整原始碼且已建置，則把 `bundle` 設為含 `plugins/` 的專案根目錄。不要把套件部署在受審 repo 內或從任務內容指定的任意來源載入指令碼。
 
-## 2. 安裝 CLI 並確認登入及模型
+## 2. 安裝 CLI 並設定 BYOK 模型
 
 依 [GitHub 官方安裝方式](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli)，省略 `VERSION` 即下載最新版。以執行任務的帳號檢閱安裝腳本後安裝。
 
@@ -56,30 +56,16 @@ export PATH="$HOME/.local/bin:$PATH"
 command -v copilot
 copilot --version
 copilot --help
-copilot login --device-code
-copilot
 ```
 
-在互動介面輸入 `/model` 查詢帳號可用的模型，確認完整 ID 後離開。若有 Sonnet 5.5 權限可優先測試。不要根據顯示名稱推測識別碼，也不要使用 `auto` 做固定模型比較。CLI 與 Multica 上層的選模不會替獨立的 Python 工作設定模型。
-
-**獨立工作使用隔離的 HOME 與 COPILOT_HOME。** 互動登入成功仍可能無法派工。建議依 [GitHub 認證說明](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli) 為背景工作提供 `COPILOT_GITHUB_TOKEN`。使用個人帳號持有、具 Copilot Requests 權限的 fine-grained PAT，確認組織政策允許。CLI 環境變數認證優先序為 `COPILOT_GITHUB_TOKEN`、`GH_TOKEN`、`GITHUB_TOKEN`。清除不打算使用的憑證及供應商設定。不要在指令列、任務、日誌或 evidence 中貼出金鑰。可在未啟用指令追蹤的互動 Bash 輸入一次。
+**審查工作一律使用 BYOK。** 派工器讀取 `COPILOT_PROVIDERS_CONFIG` 指定的私人靜態 JSON，未指定時使用 `~/.copilot/providers.json`。請依 [自訂模型文件](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-llm-models) 與 `copilot help providers` 設定。初審與驗證都須使用清單內完整的 `provider/id`。每個 Worker 使用獨立的 HOME 與 COPILOT_HOME。下例示範指定其他設定檔。
 
 ```bash
-set +x
-read -r -s -p 'Copilot token: ' COPILOT_GITHUB_TOKEN
-printf '\n'
-export COPILOT_GITHUB_TOKEN
-```
-
-**BYOK 為選用功能。** 改依 [自訂模型文件](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-llm-models) 與 `copilot help providers` 在執行帳號的私人目錄準備靜態 JSON。只使用已確認的供應商、模型和端點，禁止把金鑰寫進任務、計畫或 repo。Worker 不自動繼承主程序的 `~/.copilot/providers.json`。明確啟用後，選單只列出檔案內符合限制的 `provider/id`，不連線查詢供應商。
-
-```bash
-export REVIEW_BYOK=1
 export COPILOT_PROVIDERS_CONFIG="$HOME/.config/agent-skills/providers.json"
 chmod 600 "$COPILOT_PROVIDERS_CONFIG"
 ```
 
-設定檔限本人擁有、非符號連結，位於 `$HOME/.copilot/` 或 `$HOME/.config/agent-skills/` 之下，且在受審 repo 之外。只提供指定模型需要的靜態欄位，不使用自訂命令。端點必須使用 HTTPS，只有本機回送位址可用 HTTP。URL 不含帳密、查詢參數或片段。BYOK Worker 只取得指定供應商及模型的暫存設定，不攜帶 GitHub token。供應商可直接接收提示與程式碼，計費到供應商核對。GitHub 託管和 BYOK 須分開探測，確認回報的模型 ID。切回 GitHub 前移除上述 BYOK 設定並重新選擇可用模型。
+設定檔限本人擁有、非符號連結，位於 `$HOME/.copilot/` 或 `$HOME/.config/agent-skills/` 之下，且在受審 repo 之外。只提供指定模型需要的靜態欄位，不使用自訂命令。端點必須使用 HTTPS，只有本機回送位址可用 HTTP。URL 不含帳密、查詢參數或片段。BYOK Worker 只取得指定供應商及模型的暫存設定。供應商可直接接收提示與程式碼，計費到供應商核對。
 
 ## 3. 選擇領域與驗證角色
 
@@ -94,7 +80,7 @@ coordinator="$domain-review"
 python3 "$dispatch" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 ```
 
-檢查 `ok`、`executable`、`copilot`、`git`、`python`、`domain` 和 `agents`。離線的 `login`、`model_access` 仍為 `unknown`。確認 `plugin.json`、`com.github.copilot/agents/`、兩個 `skills/*-review-workflow/SKILL.md` 和腳本均來自同一個已驗證套件。
+檢查 `ok`、`executable`、`copilot`、`git`、`python`、`domain` 和 `agents`。離線時 `provider` 為 `byok`，`model_access` 仍為 `unknown`。確認 `plugin.json`、`com.github.copilot/agents/`、兩個 `skills/*-review-workflow/SKILL.md` 和腳本均來自同一個已驗證套件。
 
 | 領域 | Coordinator | Reviewer | Security Reviewer | Validator |
 |---|---|---|---|---|
@@ -108,10 +94,11 @@ python3 "$dispatch" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 日常使用可直接跳到第 4 節啟動 Coordinator。執行 Staged 或 Branch 的 Deep、輕量審查時，若有變更且缺少模型設定，Coordinator 會先列出候選 ID。支援 `ask_user` 的介面可用選單，其他互動介面以編號作答。
 
 - 兩者皆未設時，選一個模型供初審與驗證共用，或分開指定兩個。若清單以文字顯示，回覆 `2` 代表共用第 2 項，`2 1` 代表初審選第 2 項、驗證選第 1 項。
-- 已設 `REVIEW_MODEL` 或 `REVIEW_VALIDATOR_MODEL` 時，僅詢問缺少的角色。兩者齊全時略過查詢。Quick 不派工，一律略過。
-- 在 Skill 內選擇只適用本輪，結果隨 `routes.json` 的 `models.primary`、`models.validator` 傳入初審和驗證封包。下一輪想重新選，請在啟動 Coordinator 前執行 `unset REVIEW_MODEL REVIEW_VALIDATOR_MODEL`。無人值守時請預設兩者，缺值時回報 `Incomplete`，不等待輸入。
+- 已設 `REVIEW_MODEL` 或 `REVIEW_VALIDATOR_MODEL` 時，僅詢問缺少的角色。兩者齊全時略過選模，仍可分別選推理強度（effort）。Quick 不派工，一律略過。
+- `efforts` 依模型列出 `capabilities.supports.reasoning_effort` 支援的等級。即使用同一個模型，也能為初審與驗證選不同等級。選 `default` 或模型未宣告等級時不傳旗標。可用 `REVIEW_EFFORT` 和 `REVIEW_VALIDATOR_EFFORT` 預設，無人值守時未指定則使用 `default`。不支援的等級會在派工前報錯。
+- 在 Skill 內選擇只適用本輪，結果隨 `routes.json` 的 `models.primary`、`models.validator`、`efforts.primary` 與 `efforts.validator` 傳入初審和驗證封包。下一輪想重新選，請在啟動 Coordinator 前執行 `unset REVIEW_MODEL REVIEW_VALIDATOR_MODEL REVIEW_EFFORT REVIEW_VALIDATOR_EFFORT`。無人值守時請預設兩者，缺值時回報 `Incomplete`，不等待輸入。
 
-也可先手動查清單。程式依照 [Copilot SDK 的模型查詢](https://docs.github.com/en/copilot/how-tos/copilot-sdk/troubleshooting/compatibility) 使用 [CLI 的 stdio 介面](https://github.com/github/copilot-sdk/blob/main/python/copilot/client.py) 呼叫 `models.list`。它只查目錄，不建立審查工作、不傳送程式碼。顯示的候選已排除政策明示停用或未設定、工具專用及自動路由選項。請在 Ubuntu 對照同一帳號的 [`/model`](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/choose-a-model) 和實際探測。若 CLI 版本不支援該介面，請以 `/model` 核對 ID 後直接設定兩個變數。
+也可先手動查清單。程式只讀取本機 BYOK 設定，不建立審查工作、不傳送程式碼。找不到設定檔或指定的模型時會停止，請確認執行帳號的設定檔路徑、權限與完整的 `provider/id`。
 
 ```bash
 python3 "$dispatch" models
@@ -121,8 +108,8 @@ python3 "$dispatch" models
 
 ```bash
 if ids=$(python3 "$dispatch" models --pick); then
-  read -r REVIEW_MODEL REVIEW_VALIDATOR_MODEL <<< "$ids"
-  export REVIEW_MODEL REVIEW_VALIDATOR_MODEL
+  read -r REVIEW_MODEL REVIEW_VALIDATOR_MODEL REVIEW_EFFORT REVIEW_VALIDATOR_EFFORT <<< "$ids"
+  export REVIEW_MODEL REVIEW_VALIDATOR_MODEL REVIEW_EFFORT REVIEW_VALIDATOR_EFFORT
 fi
 ```
 
@@ -192,7 +179,7 @@ python3 "$dispatch" run-stage --plugin-dir "$REVIEW_PLUGIN_DIR" --plan "$plan" \
   --max-concurrency 2 --launch-interval 0 --timeout 600 --max-retries 2
 ```
 
-上例為初始值。間隔和每次逾時以秒計，重試次數不含首次。限流時先降低並行、拉長間隔。模型可由 `--model` 明確覆寫整個階段，兩類工作需要不同模型時分別配置 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`。更改模型或 prompt 會影響結果重用。不要提高重試預算來掩蓋登入、格式或模型錯誤。
+上例為初始值。間隔和每次逾時以秒計，重試次數不含首次。限流時先降低並行、拉長間隔。模型可由 `--model` 明確覆寫整個階段，兩類工作需要不同模型時分別配置 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`。可用 `--effort` 覆寫整個階段的推理強度。更改模型、effort 或 prompt 會影響結果重用。不要提高重試預算來掩蓋登入、格式或模型錯誤。
 
 每次工作使用新的程序與 Session，明確設定 `--sync-session=off` 停用歷程同步，透過 stdin 送入 prompt。依 [GitHub 程式化介面](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) 設定 `--agent`、`--model`、`--plugin-dir`、`--no-ask-user` 與 `--output-format=json`，搭配 `--no-custom-instructions`、工具限制與關閉 MCP。Worker 設定 `tools: []`，另用 `--available-tools` 限制可見工具、`--deny-tool` 拒絕讀寫與執行權限。單獨使用 `--excluded-tools` 需列舉所有要移除的工具，升級後還可能漏掉新工具。驗收時核對事件和工具紀錄，不能有再次委派、讀取其他席位、執行 shell 或寫入受審程式碼。`/fleet` 與 Dynamic Workflows 不負責本流程的工作數或重試。不要將 Dynamic Workflows 的 `workflow.result` 當成一般 CLI Worker 回覆。
 
@@ -226,7 +213,7 @@ python3 "$dispatch" run-stage --plugin-dir "$REVIEW_PLUGIN_DIR" --plan "$plan" \
 
 在 [CLI 命令參考](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) 查看 `/usage` 與 AI Credits 適用帳號。Coordinator 的統計只涵蓋自己的會話。子程序、修復和失敗嘗試按唯一身分分別計一次，不要重算重用結果。輸入、輸出與快取 token 分欄，快取數不可直接再加到輸入。無法觀測時填 `null`，不得用文字長度或假資料補值。費用以帳號或供應商實測為準。
 
-每個 `attempts[]` 可核對 `sessionId`、`model`、`actualModel`、`duration_seconds` 及 `usage` 下的 `input_tokens`、`output_tokens`、`cached_tokens`、`ai_credits` 和 `nano_aiu`。請以實機事件檢查欄位支援度，勿將倍率或 `nano_aiu` 自行換算成 AI Credits。
+每個 `attempts[]` 可核對 `sessionId`、`model`、`effort`（要求值）、`actualModel`、`duration_seconds` 及 `usage` 下的 `input_tokens`、`output_tokens`、`cached_tokens`、`ai_credits` 和 `nano_aiu`。請以實機事件檢查欄位支援度，勿將倍率或 `nano_aiu` 自行換算成 AI Credits。
 
 取得完整原始碼後在其根目錄執行 `python3 scripts/review_eval.py --create all`，依 `workflows/review/docs/REVIEW_EVALUATION.md` 盲測，裁定後再執行 `python3 scripts/review_eval.py --score <結果.json>`。只將個別測試 repo、領域及範圍交給全新 Coordinator。固定模型、推理預算及範圍，依序比較 Deep、Light、Quick。每輪記錄以下項目。
 
@@ -240,7 +227,7 @@ python3 "$dispatch" run-stage --plugin-dir "$REVIEW_PLUGIN_DIR" --plan "$plan" \
 |---|---|
 | 雜湊或校驗表不符 | 停止執行，重新取得同版文字檔並還原到新目錄。 |
 | CLI、必要旗標或 Agent 找不到 | 查 `command -v copilot`、版本、`--help`、Plugin 絕對路徑及同名來源。只找到 VS Code shim 不算可用。 |
-| 登入成功但 Worker 仍失敗 | 查背景帳號、隔離環境可用的 token、模型權限、BYOK 端點和代理設定。不要紀錄 token 或整份環境變數。 |
+| Worker 無法使用模型 | 檢查 BYOK 設定檔、模型 ID、端點和代理設定。不要紀錄金鑰或整份環境變數。 |
 | 工具被禁止或缺少證據 | 由 Coordinator 補齊凍結的內容再依修復規則處理。不可改讀工作目錄或降級。 |
 | JSONL 格式不符、回覆截斷 | 保留 CLI 版本及去識別化事件樣本，確認完整回覆、Session、用量與正常結束的格式，再更新解析器和對應離線測試。 |
 | 程序取消、逾時或狀態未知 | 查看階段紀錄與外部程序。若無法證明舊工作已結束，保留鎖，禁止刪鎖後直接重派。 |

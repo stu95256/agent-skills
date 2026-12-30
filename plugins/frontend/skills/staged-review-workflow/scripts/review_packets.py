@@ -11,7 +11,9 @@ import sys
 import tempfile
 import uuid
 
-from review_dispatch import MODEL_VARS, cancellation, plugin_roles, requested_model, required, run_stage, safe_id
+from review_copilot import provider_identity
+from review_dispatch import (MODEL_VARS, cancellation, plugin_roles, requested_effort, requested_model,
+                             required, run_stage, safe_id)
 from review_evidence import EvidenceError, EvidenceStore, canonical_json
 from review_finalize import content_id, finalize, prepare, read_record, render_report, stage_results
 from review_preflight import SEATS, load_object, profile_name, string_ids, validate_plan
@@ -53,6 +55,8 @@ def stage(store, draft, kind, stage_id, jobs):
         for job in jobs:
             role = "validator" if job["resultKind"] == "validator" else "primary"
             job["model"] = requested_model(role, required(draft["models"][role]))
+            if "efforts" in draft:
+                job["effort"] = draft["efforts"][role]
     return freeze(store, dict(schema="review-stage-v1", kind=kind, stageId=safe_id(stage_id),
                               runId=draft["runId"], snapshotId=draft["preflight"]["snapshot_id"],
                               snapshot=draft["snapshot"], repoPath=str(store.repo), storePath=str(store.root),
@@ -131,11 +135,20 @@ def build_plan(store, plugin, snapshot_ref, routes):
                  snapshot=snapshot_ref, preflight=pp, stage_manifests=[], candidates=[], validations=[],
                  required_gaps=routes.get("required_gaps", []), limits=routes.get("limits", []),
                  auxiliary=[dict(status="skipped", reason=required(routes.get("azure_skip", "未提供可比對的 Azure 資料")))])
+    if "efforts" in routes and "models" not in routes:
+        raise EvidenceError("efforts require explicit models")
     if "models" in routes:
         models = routes["models"]
         if not isinstance(models, dict) or models.keys() != MODEL_VARS.keys():
             raise EvidenceError("models must include primary and validator IDs")
         draft["models"] = {role: requested_model(role, required(mid)) for role, mid in models.items()}
+        efforts = routes.get("efforts", {})
+        if not isinstance(efforts, dict) or efforts.keys() - MODEL_VARS.keys():
+            raise EvidenceError("invalid effort roles")
+        draft["efforts"] = {role: requested_effort(role, required(efforts[role]) if role in efforts else None)
+                            for role in MODEL_VARS}
+        for role, mid in draft["models"].items():
+            provider_identity(mid, store.boundaries, effort=draft["efforts"][role])
     inventory = {snapshot["patch"]["id"]: snapshot["patch"]}
     jobs, covered = [], set()
     schema = instructions(plugin, "subagent")

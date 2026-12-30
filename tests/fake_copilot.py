@@ -36,7 +36,8 @@ def record(packet: dict) -> dict:
         return dict(nonce="old" if mode == "stale" else packet["nonce"], value=value,
                     status="DONE_WITH_CONCERNS" if mode == "concerns" else "DONE", reason="fixture assessment")
     if "nonce" in packet:
-        return {"nonce": packet["nonce"], "role_probe": option("--agent")}
+        assert option("--agent").startswith("review-worker:")
+        return {"nonce": packet["nonce"], "role_probe": option("--agent").split(":", 1)[1]}
     if "record" in packet:
         return packet["record"]
     expected = packet["expected"]
@@ -109,7 +110,7 @@ pathlib.Path('done').touch()
         print("GitHub Copilot CLI 0.0.0-offline")
         return 0
     if "--help" in sys.argv:
-        print("--agent --model --plugin-dir --output-format --no-ask-user --no-custom-instructions "
+        print("--agent --model --reasoning-effort --plugin-dir --output-format --no-ask-user --no-custom-instructions "
               "--sync-session --available-tools --excluded-tools --deny-tool --disable-builtin-mcps --disable-mcp-server")
         return 0
     mode = option("--fake-mode", "success")

@@ -4,7 +4,7 @@ Use one trusted, absolute `REVIEW_PLUGIN_DIR` for the requested domain. Read thi
 
 ## Prepare once
 
-Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. A worker uses a new temporary HOME and COPILOT_HOME. Provide a dedicated authorized token through the execution environment or explicitly configured BYOK. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact.
+Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. A worker uses a new temporary HOME and COPILOT_HOME. Workers use only BYOK models listed in the private static `COPILOT_PROVIDERS_CONFIG` file (default `~/.copilot/providers.json`). Always use the full `provider/id`. Never request credentials in chat or switch providers on failure. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact.
 
 The following commands use Bash variables. Quote paths on all platforms. `repo` is the verified root, `store` the private directory used for [capture](capture.md), and `snapshot` the full capture descriptor ID. Use terminal equivalents on Windows.
 
@@ -20,11 +20,12 @@ This check does not contact a model. Missing capabilities mean `Incomplete`. Nev
 
 ## Choose worker models
 
-Once per nonempty Deep or Light run, execute `python3 "$dispatch" models`. Skip for Quick. This checks `REVIEW_MODEL` (primary) and `REVIEW_VALIDATOR_MODEL` (validator). If both are configured, use them without asking or looking up models. Otherwise the command returns the missing roles and candidate IDs from the isolated CLI account or explicitly enabled static BYOK configuration. Catalog membership does not prove access.
+Once per nonempty Deep or Light run, execute `python3 "$dispatch" models`. Skip for Quick. The command reads local BYOK models, their supported reasoning levels (`efforts` keyed by full model ID), and optional presets for each role. Catalog membership does not prove access.
 
-1. Keep the returned `configured` IDs. For `missing` roles only, present the actual `choices` in the user's language using the host's question picker (`ask_user` when available). If both are missing, one selection applies to both. Offer a separate-model option for users who want to choose each role. If a picker is unavailable or too small, show a numbered list in chat and accept one number or two in primary, validator order. Wait for an explicit answer. Never guess, select automatically, inherit the chat model or pass user text to a shell.
-2. Resolve selections to exact listed IDs. Save both in the top-level `models` field of routes.json, e.g. `{"primary":"<reviewer-id>","validator":"<validator-id>"}`. The packet builder pins them for both stages. Keep the choices local to this run. Do not assume shell variables persist between calls.
-3. On cancellation stop. If unattended, report `Incomplete` with missing settings. On lookup failure explain the error, advise checking `/model` with the worker account and setting both IDs explicitly. Do not launch workers without selections. Never use the terminal-only `--pick` from a tool call.
+1. Keep `configured` IDs from `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL`. For `missing` roles, present `choices` using the host's question picker (`ask_user` when available) or a numbered list in the user's language. Allow one shared selection or separate selections in primary, validator order. Wait for explicit choices.
+2. Even when both models are preset, check `configuredEfforts` from `REVIEW_EFFORT` and `REVIEW_VALIDATOR_EFFORT`. For each unset role with supported levels, ask for reasoning effort using only `default` and the chosen model's `efforts` list. Offer independent choices even for a shared model. Explain that `default` omits the CLI flag. For an empty list use `default` without asking. Reject incompatible presets.
+3. Record exact IDs and levels in the top-level `models` and `efforts` fields of routes.json. The packet builder pins them for both stages. Keep choices local to this run. Never infer from the chat model, pass user text to a shell or rely on shell variables persisting across calls.
+4. Stop on cancellation. If unattended, report `Incomplete` for missing model IDs and use `default` for unset efforts. On lookup failure check the private BYOK configuration and both provider/id values. Never call terminal-only `--pick` from a tool.
 
 ## Plan and primary stage
 
@@ -34,6 +35,7 @@ After [routing](skill-routing.md), save a UTF-8 object as `$store/routes.json`. 
 {
   "profile": "deep",
   "models": {"primary":"<reviewer-id>","validator":"<validator-id>"},
+  "efforts": {"primary":"default","validator":"default"},
   "scopes": [
     {"skill":"code-review-and-quality","paths":["src/key.ts"],"context":["src/caller.ts"],"risk":"routine"},
     {"skill":"query-cache-review","paths":["src/key.ts"],"question":"Does locale still disambiguate cached labels?","risk":"routine"}
@@ -82,8 +84,8 @@ If `stage` is null, skip dispatch and run finish **without** `--manifest`. Finis
 
 ## Stage plan and recovery
 
-`review-stage-v1` carries absolute repoPath/storePath, runId, stageId, snapshotId, snapshot descriptor, kind (primary, validation or repair) and nonempty jobs. IDs for run/stage/job are 1–96 ASCII letters, digits, underscores or hyphens, starting with an alphanumeric character. Each job carries id, agentName, description, promptPath, promptSha256, resultKind and expected. Primary also binds criteriaId, angle, assignedCells and cellInventory (content ID of the ordered cells). Keep the last prompt line as compact JSON from the packet builder with the exact identities and scope. Validator binds batchKind and requiredIds. Optional auxiliary uses the Reviewer and the separate comparison schema. All expected fields are exact nonempty string echoes. Use generated jobs as examples. CLI `--model` overrides job.model then plan.model. Absent an explicit selection, repairs preserve the previous model and new jobs use the matching environment setting.
+`review-stage-v1` carries absolute repoPath/storePath, runId, stageId, snapshotId, snapshot descriptor, kind (primary, validation or repair) and nonempty jobs. IDs for run/stage/job are 1–96 ASCII letters, digits, underscores or hyphens, starting with an alphanumeric character. Each job carries id, agentName, description, promptPath, promptSha256, resultKind and expected. Primary also binds criteriaId, angle, assignedCells and cellInventory (content ID of the ordered cells). Keep the last prompt line as compact JSON from the packet builder with the exact identities and scope. Validator binds batchKind and requiredIds. Optional auxiliary uses the Reviewer and the separate comparison schema. All expected fields are exact nonempty string echoes. Use generated jobs as examples. CLI `--model` and `--effort` override job values, then plan values. Without a new selection, repairs preserve the previous model and effort. New jobs use the matching environment settings. Changing effort prevents result reuse.
 
 Keep the same store and runId throughout. Follow [bounded recovery](recovery.md). Never reuse a stageId. Read existing receipts in `dispatch/<runId>/stages/<stageId>/manifest.json`. A corrected packet keeps the job ID, new bytes/hash and new stageId. Use kind repair and include the matching updated assignments in a new draft. Re-collect its manifest. Use `validate --stage-id validation-2` for corrected claims. Only identical prior successes can be reused. A job's attempt budget is shared across stages, including corrections. Replacements keep the original semantic limits and retirement history. Each call has its own concurrency limit. Prepare and finish require every registered manifest in dispatch order. A live or uncertain run retains the active lock, including after a host crash. Inspect process and attempt records before any manual recovery. Never delete a lock merely to retry.
 
-`review-stage-result-v1` retains the frozen stage, outcomes, raw/normalized receipts, timing, session and model observations, CLI events and diagnostics. Inspect the actual failure before repair. Automatic retries are reserved for transient failures. Unknown, cancelled and failed required work remains incomplete. An optional comparison failure is a disclosed skip.
+`review-stage-result-v1` retains the frozen stage, outcomes, raw/normalized receipts, timing, requested effort, session and model observations, CLI events and diagnostics. Inspect the actual failure before repair. Automatic retries are reserved for transient failures. Unknown, cancelled and failed required work remains incomplete. An optional comparison failure is a disclosed skip.

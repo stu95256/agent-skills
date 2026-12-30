@@ -15,7 +15,7 @@ Select one mode:
 
 Follow the selected skill. Default to Deep for both modes. Use Light only when explicitly requested as `light` or `輕量`. Explicit Quick uses one direct read-only inspection and snapshot recheck. Label it unverified and never approve it.
 
-For Deep and Light follow [model selection](../skills/staged-review-workflow/references/batch-dispatch.md#choose-worker-models) before planning. Ask only for missing roles using the returned options. Wait for the user's choice before dispatch.
+For Deep and Light follow [model selection](../skills/staged-review-workflow/references/batch-dispatch.md#choose-worker-models) before planning. Ask for missing models and supported reasoning efforts separately for primary and validator, even when models are preset. Follow the selection procedure for defaults and unattended runs.
 
 For Deep and Light, choose skills and scopes from frozen evidence. Use the terminal to execute the packaged `review_dispatch.py` for all independent work. Bind each job to its own frozen packet and distinct reviewer or validator identity. Never use automatic fan-out, downgrade a run or simulate workers. Missing required capability or evidence means `Incomplete`. Reconcile every candidate and dispatch the semantic checks requested by `review_finalize.py prepare`. Return the program-generated Chinese report from `finalize` unchanged.
 

@@ -14,6 +14,7 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "review/skills/staged-review-workflow/scripts"))
 import review_copilot as transport
+import implementation_github as github
 from review_dispatch import mount_worker
 from review_preflight import load_object
 
@@ -52,9 +53,7 @@ def executable(path):
 
 def probe(command, models=False):
     with tempfile.TemporaryDirectory() as tmp:
-        env = transport._environment(Path(tmp), {"model": ""}, [])
-        for key in transport.TOKEN_NAMES:
-            env.pop(key, None)
+        env = transport._base_environment(Path(tmp), [])
         env["COPILOT_OFFLINE"] = "true"
 
         def read(flag):
@@ -65,13 +64,13 @@ def probe(command, models=False):
         flags = set(re.findall(r"--[a-z][a-z0-9-]+", read("--help")))
         require(set(transport.REQUIRED_FLAGS) <= flags, "missing Copilot isolation flags")
     byok = os.getenv("REVIEW_BYOK") == "1"
-    auth = byok or any(os.getenv(k) for k in transport.TOKEN_NAMES)
+    auth = byok or any(os.getenv(k) for k in github.TOKEN_NAMES)
     info = dict(version=version.splitlines()[0], credentialConfigured=auth,
                 provider="byok" if byok else "github")
     if models:
         require(auth, "isolated worker credentials missing")
         with tempfile.TemporaryDirectory() as tmp:
-            ids = transport.byok_models() if byok else transport.github_models(command, Path(tmp))
+            ids = transport.byok_models() if byok else github.github_models(command, Path(tmp))
             pattern = r"[a-zA-Z0-9][a-zA-Z0-9._:+-]*"
             if byok:
                 pattern += r"/[a-zA-Z0-9._:+/-]+"
@@ -88,7 +87,8 @@ class Workers:
                 "select explicit model IDs from runtime --models")
         require(1 <= timeout <= 1800, "timeout must be 1..1800 seconds per worker")
         self.command, self.models, self.timeout = command, models, timeout
-        self.providers = {k: transport.provider_identity(v) for k, v in models.items()}
+        self.byok = self.runtime["provider"] == "byok"
+        self.providers = {k: transport.provider_identity(v) if self.byok else None for k, v in models.items()}
         self.sessions = set()
         self.session_lock = threading.Lock()
         self.cancel = threading.Event()
@@ -141,6 +141,7 @@ class Workers:
                        providerSha256=self.providers[role], prompt=instruction + "\n" + json.dumps(packet))
             result, = transport.run_jobs([job], plugin_dir=plugin, command=self.command,
                                          work_dir=root, timeout=self.timeout,
+                                         environment=transport._environment if self.byok else github.environment,
                                          max_retries=0, cancel=self.cancel)
         if result["status"] == "unknown":
             raise RuntimeError(role + " process state unknown, inspect the lab before proceeding")

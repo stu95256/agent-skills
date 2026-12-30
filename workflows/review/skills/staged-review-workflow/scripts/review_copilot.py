@@ -27,19 +27,22 @@ FLAGS = (
     "--disable-builtin-mcps", "--disable-mcp-server=computer-use",
 )
 REQUIRED_FLAGS = ("--agent", "--model", "--plugin-dir", *(arg.split("=")[0] for arg in FLAGS))
-TOKEN_NAMES = ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
 METRICS = {"input_tokens": "inputTokens", "output_tokens": "outputTokens",
            "cached_tokens": "cacheReadTokens", "nano_aiu": "totalNanoAiu", "ai_credits": "aiCredits"}
 
 
+def _provider_path():
+    return Path(os.getenv("COPILOT_PROVIDERS_CONFIG") or Path.home() / ".copilot/providers.json")
+
+
 def _provider_config(boundaries=()):
-    path = Path(os.getenv("COPILOT_PROVIDERS_CONFIG", ""))
+    path = _provider_path()
     home = Path.home().resolve()
-    if (os.getenv("REVIEW_BYOK") != "1" or not path.is_absolute()
+    if (not path.is_absolute()
             or not any(path.is_relative_to(base) for base in (home / ".copilot", home / ".config/agent-skills"))
-            or path.resolve(strict=True) != path or not path.is_file()
+            or not path.is_file() or path.resolve(strict=True) != path
             or any(path.is_relative_to(directory) for directory in boundaries)):
-        raise ValueError("BYOK needs REVIEW_BYOK=1 and a trusted absolute COPILOT_PROVIDERS_CONFIG")
+        raise ValueError("BYOK needs a trusted ~/.copilot/providers.json or absolute COPILOT_PROVIDERS_CONFIG")
     info = path.stat()
     if os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077):
         raise ValueError("BYOK configuration must be private to this account (chmod 600)")
@@ -49,16 +52,34 @@ def _provider_config(boundaries=()):
         raise ValueError("invalid static BYOK configuration") from None
 
 
-def _provider(model: str, boundaries=(), *, config=None) -> dict | None:
-    """Select one static, explicitly enabled BYOK provider. No helper commands."""
+EFFORT_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
+def _supports(model):
+    capabilities = model.get("capabilities")
+    supports = capabilities.get("supports") if isinstance(capabilities, dict) else None
+    return supports if isinstance(supports, dict) else {}
+
+
+def _levels(model):
+    levels = _supports(model).get("reasoning_effort")
+    return [level for level in EFFORT_LEVELS if level in levels] if isinstance(levels, list) else []
+
+
+def _provider(model: str, boundaries=(), *, config=None) -> dict:
+    """Select one static BYOK provider. No helper commands."""
     if "/" not in model:
-        return None
+        raise ValueError("BYOK requires a configured provider/id")
     if config is None:
         config = _provider_config(boundaries)
     name, _, model_id = model.partition("/")
     try:
         provider, = [p for p in config["providers"] if p["name"] == name]
         selected, = [m for m in config["models"] if m["provider"] == name and m["id"] == model_id]
+        # Rebuild supported capabilities instead of forwarding arbitrary nested fields.
+        levels = _levels(selected)
+        supports = _supports(selected)
+        selected = {k: v for k, v in selected.items() if k not in ("name", "capabilities")}
         url = urlsplit(provider["baseUrl"])
         azure = provider.get("azure", {})
         if (not name or not model_id or not url.hostname or url.username is not None or url.query or url.fragment
@@ -70,17 +91,29 @@ def _provider(model: str, boundaries=(), *, config=None) -> dict | None:
                 or selected.keys() - {"id", "provider", "wireModel", "modelId", "maxPromptTokens", "maxOutputTokens"}
                 or any(type(v) not in (str, int) for v in selected.values())):
             raise ValueError
+        if levels:
+            allowed = {"reasoning_effort": levels}
+            if isinstance(supports.get("adaptive_thinking"), bool):
+                allowed["adaptive_thinking"] = supports["adaptive_thinking"]
+            selected["capabilities"] = {"supports": allowed}
         return {"providers": [provider], "models": [selected]}
     except (ValueError, AttributeError, KeyError, TypeError, RecursionError):
         raise ValueError("invalid or unsupported static BYOK provider/model configuration") from None
 
 
-def provider_identity(model: str, boundaries=()) -> str | None:
+def check_effort(effort, levels):
+    if effort != "default" and effort not in levels:
+        raise ValueError("unsupported reasoning effort for BYOK model. Check review_dispatch.py models")
+    return effort
+
+
+def provider_identity(model: str, boundaries=(), *, effort="default") -> str:
     provider = _provider(model, boundaries)
-    return digest(canonical_json(provider)) if provider else None
+    check_effort(effort, _levels(provider["models"][0]))
+    return digest(canonical_json(provider))
 
 
-def byok_models():
+def byok_catalog():
     config = _provider_config()
     rows = config.get("models")
     if not isinstance(rows, list):
@@ -89,13 +122,18 @@ def byok_models():
         if isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ("provider", "id")):
             model = row["provider"] + "/" + row["id"]
             try:
-                _provider(model, config=config)
+                provider = _provider(model, config=config)
             except ValueError:
                 continue
-            yield model
+            yield model, _levels(provider["models"][0])
 
 
-def _environment(root: Path, job: dict, secrets: list[str]) -> dict:
+def byok_models():
+    for model, _ in byok_catalog():
+        yield model
+
+
+def _base_environment(root: Path, secrets: list[str]) -> dict:
     # Do not inherit the coordinator's session, custom skills, prompts, Git
     # overrides, provider, startup scripts or unrelated credentials.
     keep = ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "LANG", "LC_ALL",
@@ -105,27 +143,27 @@ def _environment(root: Path, job: dict, secrets: list[str]) -> dict:
     home.mkdir()
     env.update(HOME=str(home), USERPROFILE=str(home), COPILOT_HOME=str(home / ".copilot"),
                TMPDIR=str(root), TEMP=str(root), TMP=str(root), COPILOT_AUTO_UPDATE="false")
-    provider = _provider(job["model"])
-    if provider:
-        data = canonical_json(provider)
-        if "providerSha256" in job and digest(data) != job["providerSha256"]:
-            raise ValueError("BYOK provider changed after preflight")
-        private = home / "providers.json"
-        with private.open("xb") as stream:
-            private.chmod(0o600)
-            stream.write(data)
-        # Suppress GitHub login and telemetry. The selected provider can still
-        # be a remote endpoint and receives the supplied prompt.
-        env.update(COPILOT_PROVIDERS_CONFIG=str(private), COPILOT_OFFLINE="true")
-        secrets.extend(provider["providers"][0].get(key, "") for key in ("apiKey", "bearerToken"))
-    else:
-        for name in TOKEN_NAMES:
-            if os.getenv(name):
-                env[name] = os.environ[name]
-                secrets.append(env[name])
-                break
     if "HTTPS_PROXY" in env and "@" in env["HTTPS_PROXY"]:
         secrets.extend((env["HTTPS_PROXY"], urlsplit(env["HTTPS_PROXY"]).password or ""))
+    return env
+
+
+def _environment(root: Path, job: dict, secrets: list[str]) -> dict:
+    provider = _provider(job["model"])
+    check_effort(job.get("effort", "default"), _levels(provider["models"][0]))
+    env = _base_environment(root, secrets)
+    home = Path(env["HOME"])
+    data = canonical_json(provider)
+    if "providerSha256" in job and digest(data) != job["providerSha256"]:
+        raise ValueError("BYOK provider changed after preflight")
+    private = home / "providers.json"
+    with private.open("xb") as stream:
+        private.chmod(0o600)
+        stream.write(data)
+    # Suppress GitHub login and telemetry. The selected provider can still
+    # be a remote endpoint and receives the supplied prompt.
+    env.update(COPILOT_PROVIDERS_CONFIG=str(private), COPILOT_OFFLINE="true")
+    secrets.extend(provider["providers"][0].get(key, "") for key in ("apiKey", "bearerToken"))
     return env
 
 
@@ -309,86 +347,8 @@ def _process_options():
             if os.name == "nt" else {"start_new_session": True})
 
 
-def _catalog_request(stream, process, deadline, request_id, method):
-    body = canonical_json(dict(jsonrpc="2.0", id=request_id, method=method, params={}))
-    process.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
-    process.stdin.flush()
-
-    # Read a regular file with an independent offset. Never wait for pipe EOF
-    # from a descendant that inherited stdout after the CLI exited.
-    def read_exact(count):
-        data = bytearray()
-        while len(data) < count:
-            if time.monotonic() >= deadline:
-                raise TimeoutError
-            finished = process.poll() is not None
-            chunk = stream.read(count - len(data))
-            if chunk:
-                data.extend(chunk)
-            elif finished:
-                raise ValueError("CLI exited before returning model IDs")
-            else:
-                time.sleep(.025)
-        return data
-
-    # SDK stdio uses Content-Length framing. Ignore notifications, never service tool requests.
-    for _ in range(32):
-        line = bytearray()
-        while not line.endswith(b"\r\n\r\n") and len(line) < 128:
-            line.extend(read_exact(1))
-        header = re.fullmatch(rb"Content-Length: ([0-9]{1,8})\r\n\r\n", line, re.I)
-        if not header:
-            break
-        length = int(header[1])
-        if not 0 < length <= 4 * 1024 * 1024:
-            break
-        data = read_exact(length)
-        event = load_object(data.decode("utf-8"))
-        if event.get("jsonrpc") != "2.0":
-            break
-        if "method" in event and "id" not in event:
-            continue
-        if event.get("id") != request_id or "method" in event or "error" in event:
-            break
-        return event["result"]
-    raise ValueError("invalid catalog response")
-
-
-def github_models(command, root, timeout=15):
-    """One sessionless catalog request with the same isolated credentials as workers."""
-    env = _environment(root, {"model": ""}, [])
-    token = next((key for key in TOKEN_NAMES if key in env), None)
-    if not token:
-        raise ValueError("isolated workers need COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN")
-    argv = [*command, "--headless", "--stdio", "--no-auto-update", "--no-auto-login", "--auth-token-env", token]
-    with tempfile.NamedTemporaryFile() as output, \
-            open(output.name, "rb", opener=lambda p, f: os.open(p, f | getattr(os, "O_TEMPORARY", 0))) as reader, \
-            subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=output,
-                             stderr=subprocess.DEVNULL, **_process_options()) as process:
-        try:
-            deadline = time.monotonic() + timeout
-            hello = _catalog_request(reader, process, deadline, 1, "connect")
-            if hello["ok"] is not True or type(hello["protocolVersion"]) is not int:
-                raise ValueError("invalid CLI handshake")
-            rows = _catalog_request(reader, process, deadline, 2, "models.list")["models"]
-            if not isinstance(rows, list):
-                raise ValueError("invalid catalog")
-        except (OSError, ValueError, TypeError, KeyError, RecursionError):
-            raise ValueError("Copilot models.list failed. Check worker authentication and CLI support, "
-                             "or confirm IDs with /model and set both REVIEW_MODEL and REVIEW_VALIDATOR_MODEL") from None
-        finally:
-            try:
-                process.stdin.close()
-                process.wait(timeout=1)
-            except (OSError, subprocess.TimeoutExpired):
-                _stop(process)
-    return [row.get("id") for row in rows if isinstance(row, dict) and not row.get("utility")
-            and ("policy" not in row or row["policy"] is None or
-                 isinstance(row["policy"], dict) and row["policy"].get("state") == "enabled")]
-
-
-def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, secrets):
-    env = _environment(root, job, secrets)
+def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, secrets, environment):
+    env = environment(root, job, secrets)
     cwd = root / "work"
     cwd.mkdir()
     agent_id = job["agentId"]
@@ -397,6 +357,8 @@ def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, se
         agent_id = "review-worker:" + agent_id
     argv = [*command, *FLAGS, "--agent=" + agent_id, "--model=" + job["model"],
             "--plugin-dir=" + str(job.get("pluginDir", plugin_dir))]
+    if job.get("effort", "default") != "default":
+        argv.append("--reasoning-effort=" + job["effort"])
     # Regular file descriptors avoid a blocked stdin write on Windows when a
     # worker doesn't read a large prompt. Preserve partial output on timeout.
     with tempfile.TemporaryFile(dir=root) as stdin, tempfile.TemporaryFile(dir=root) as stdout, \
@@ -447,7 +409,7 @@ def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, se
         elif re.search(r"(?i)\b(502|503|504|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b", diagnostic):
             attempt.update(retryable=True, error="transient Copilot error")
         else:
-            attempt["error"] = f"Copilot exited {process.returncode}. Check stderr, login and model access"
+            attempt["error"] = f"Copilot exited {process.returncode}. Check stderr and model access"
     elif process.returncode:
         attempt["error"] = f"Copilot exited {process.returncode} despite a complete result"
 
@@ -469,7 +431,7 @@ def _redact(attempt, secrets):
 
 def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir: Path,
              max_concurrency=2, launch_interval=0., timeout=600., max_retries=2,
-             cancel: threading.Event | None = None, on_start=None, on_finish=None) -> list[dict]:
+             cancel: threading.Event | None = None, on_start=None, on_finish=None, environment=_environment) -> list[dict]:
     """Run prepared, non-reused jobs. Journal callbacks mutate and persist attempts.
 
     One future represents one invocation. Delayed retries hold no capacity.
@@ -511,7 +473,7 @@ def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir
         secrets = []
         try:
             with tempfile.TemporaryDirectory(dir=work_dir) as directory:
-                _invoke(job, attempt, command, plugin_dir, Path(directory).resolve(), timeout, cancel, launch, secrets)
+                _invoke(job, attempt, command, plugin_dir, Path(directory).resolve(), timeout, cancel, launch, secrets, environment)
         except (OSError, ValueError) as exc:
             attempt.update(error=f"worker I/O failure: {exc}", retryable=False)
             if attempt["status"] != "unknown":

@@ -16,6 +16,6 @@ Use [snapshot capture](../staged-review-workflow/references/capture.md) with `br
 - **輕量** (`light` or `輕量`, explicit): one reviewer per skill and scope. Validate high-risk and reassigned coverage.
 - **Quick** (explicit): follow [single-reviewer procedure](../staged-review-workflow/references/quick.md) and stop.
 
-Before planning a nonempty Deep or Light review, run `review_dispatch.py models` and follow [model selection](../staged-review-workflow/references/batch-dispatch.md#choose-worker-models). Present choices for missing roles and wait for user input.
+Before planning a nonempty Deep or Light review, run `review_dispatch.py models` and follow [model selection](../staged-review-workflow/references/batch-dispatch.md#choose-worker-models). Offer each role its missing model and reasoning effort choices, including effort for preset models. Follow the selection procedure for defaults and unattended runs.
 
 For Deep and Light, run **{{Domain}} Review** at the top level. Independently validate every candidate. Follow the [contract](../staged-review-workflow/references/review-contract.md), [routing](../staged-review-workflow/references/skill-routing.md) and [runtime](../staged-review-workflow/references/runtime-and-evidence.md) with the [branch packet adapter](templates/subagent-prompt.md). Use the [CLI stage procedure](../staged-review-workflow/references/batch-dispatch.md) for packets and all independent work. Missing required workers or CLI capabilities means `Incomplete`. Never silently switch profiles.

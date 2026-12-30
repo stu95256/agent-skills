@@ -1,6 +1,6 @@
 # 從 VS Code Chat 使用 Copilot CLI 審查
 
-Staged 與 Branch Review 在終端機執行同一套 Python 程式。選擇 VS Code Chat 的模型只會設定目前的對話。執行審查的主機另需 Git、Python 3.10+、已認證的獨立 Copilot CLI，以及可用的初審和驗證模型。Windows 的 VS Code shim 無法證明這些條件。若使用 Remote SSH，請在 Ubuntu 的終端機確認執行帳號、PATH 及受審 checkout。
+Staged 與 Branch Review 在終端機執行同一套 Python 程式。選擇 VS Code Chat 的模型只會設定目前的對話。執行審查的主機另需 Git、Python 3.10+、獨立 Copilot CLI，以及已設定的 BYOK 初審和驗證模型。Windows 的 VS Code shim 無法證明這些條件。若使用 Remote SSH，請在 Ubuntu 的終端機確認執行帳號、PATH 及受審 checkout。
 
 ## 選擇領域套件
 
@@ -16,7 +16,7 @@ python3 scripts/validate.py --plugin all
 
 ## 從終端機啟動
 
-以下範例適用 Ubuntu Bash。請替換已部署套件的絕對路徑，並依套件隨附的 `UBUNTU_REVIEW.zh-TW.md` 提供隔離程序可用的認證。
+以下範例適用 Ubuntu Bash。請替換已部署套件的絕對路徑，並依套件隨附的 `UBUNTU_REVIEW.zh-TW.md` 設定私人 BYOK 模型清單。
 
 ```bash
 domain=frontend  # 後端改成 backend
@@ -25,14 +25,14 @@ dispatcher="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts/review_disp
 python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 ```
 
-預設 `doctor` 僅檢查本機版本、必要旗標、角色與資源。日常互動審查可直接啟動下方 Coordinator。Deep 和輕量審查會列出尚未設定角色的候選模型，支援選單的介面會提供選項，其他聊天介面用編號回覆。選一個供初審與驗證共用，也能分開選。選擇只在本輪生效。Quick 不詢問。
+預設 `doctor` 僅檢查本機版本、必要旗標、角色與資源。日常互動審查可直接啟動下方 Coordinator。Deep 和輕量審查會列出尚未設定角色的候選模型，支援選單的介面會提供選項，其他聊天介面用編號回覆。選一個供初審與驗證共用，也能分開選。模型支援推理強度時，初審與驗證可以分開選 effort。選 `default` 會使用預設值。選擇只在本輪生效。Quick 不詢問。
 
 想先做實機探測時，可在互動 Bash 先選好兩個角色，供這個 Shell 後續重複使用。
 
 ```bash
 if ids=$(python3 "$dispatcher" models --pick); then
-  read -r REVIEW_MODEL REVIEW_VALIDATOR_MODEL <<< "$ids"
-  export REVIEW_MODEL REVIEW_VALIDATOR_MODEL
+  read -r REVIEW_MODEL REVIEW_VALIDATOR_MODEL REVIEW_EFFORT REVIEW_VALIDATOR_EFFORT <<< "$ids"
+  export REVIEW_MODEL REVIEW_VALIDATOR_MODEL REVIEW_EFFORT REVIEW_VALIDATOR_EFFORT
 fi
 ```
 

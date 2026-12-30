@@ -12,6 +12,8 @@ import time
 import unittest
 from unittest.mock import patch
 
+from review_byok_fixture import configure_byok, set_efforts
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/review/skills/staged-review-workflow/scripts"))
 import review_copilot as cli
 
@@ -36,14 +38,12 @@ class CopilotTests(unittest.TestCase):
                     cli._parse(attempt, self.root, "local/demo")
 
     def setUp(self):
+        self.config = configure_byok(self, "test-model")
         tmp = tempfile.TemporaryDirectory(prefix="審查 offline ")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        clean = patch.dict(os.environ, {name: "" for name in cli.TOKEN_NAMES})
-        clean.start()
-        self.addCleanup(clean.stop)
         self.command = [sys.executable, str(Path(__file__).resolve().with_name("fake_copilot.py"))]
-        self.job = {"id": "a", "model": "test-model", "agentId": "backend-reviewer",
+        self.job = {"id": "a", "model": "local/test-model", "agentId": "backend-reviewer",
                     "prompt": '{"record":{"ok":true}}', "attempts": []}
 
     def dispatch(self, mode="success", jobs=None, args=(), **options):
@@ -104,7 +104,7 @@ class CopilotTests(unittest.TestCase):
                 attempt, = result["attempts"]
                 self.assertEqual(raw, attempt["raw"])
                 self.assertTrue(attempt["sessionId"])
-                self.assertEqual("test-model" if expected[0] else None, attempt["actualModel"])
+                self.assertEqual("local/test-model" if expected[0] else None, attempt["actualModel"])
                 self.assertEqual(expected, tuple(attempt["usage"][k] for k in
                                                  ("input_tokens", "output_tokens", "cached_tokens", "nano_aiu")))
                 self.assertIsNone(attempt["usage"]["ai_credits"])
@@ -127,7 +127,7 @@ class CopilotTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "model"):
                 parse(rows, dict(type="assistant.usage", data=dict(model="unexpected")))
 
-    def test_byok_requires_opt_in_private_path_and_pinned_static_provider(self):
+    def test_byok_requires_private_path_and_pinned_static_provider(self):
         config = self.root / ".copilot/providers.json"
         config.parent.mkdir()
         provider = {"name": "external", "type": "anthropic", "baseUrl": "https://example.invalid",
@@ -141,10 +141,8 @@ class CopilotTests(unittest.TestCase):
         with patch.object(Path, "home", return_value=self.root), patch.dict(os.environ, {
                 "COPILOT_GITHUB_TOKEN": "fake-test-credential",
                 "COPILOT_PROVIDERS_CONFIG": str(config), "REVIEW_BYOK": ""}):
-            with self.assertRaises(ValueError):
-                cli.provider_identity(model)
-            self.assertIsNone(cli.provider_identity("github-model"))
-            os.environ["REVIEW_BYOK"] = "1"
+            with self.assertRaisesRegex(ValueError, "provider/id"):
+                cli.provider_identity("github-model")
             self.assertEqual([model], list(cli.byok_models()))
             with self.assertRaises(ValueError):
                 cli.provider_identity(model, [self.root])
@@ -159,19 +157,17 @@ class CopilotTests(unittest.TestCase):
                     cli.provider_identity(model)
                 config.chmod(0o600)
             job = dict(self.job, model=model, providerSha256=cli.provider_identity(model))
-            result, normal = self.dispatch("inspect", [job, dict(self.job, id="normal")])
+            result, = self.dispatch("inspect", [job])
             self.assertEqual("returned", result["status"], result.get("error"))
             isolated = json.loads(result["attempts"][0]["raw"])
             self.assertEqual("true", isolated["offline"])
             copied = Path(isolated["provider"])
             self.assertNotEqual(config, copied)
             self.assertFalse(copied.exists())
-            self.assertIsNone(json.loads(normal["attempts"][0]["raw"])["provider"])
-            for candidate in (job, self.job):
-                leak, = self.dispatch("leak", [candidate])
-                self.assertNotIn(provider["apiKey"], repr(leak))
-                self.assertNotIn("fake-test-credential", repr(leak))
-                self.assertEqual("failed", leak["status"])
+            leak, = self.dispatch("leak", [job])
+            self.assertNotIn(provider["apiKey"], repr(leak))
+            self.assertNotIn("fake-test-credential", repr(leak))
+            self.assertEqual("failed", leak["status"])
             provider["baseUrl"] = "https://other.invalid"
             write()
             drift, = self.dispatch(jobs=[job])
@@ -182,6 +178,17 @@ class CopilotTests(unittest.TestCase):
             self.assertEqual([], list(cli.byok_models()))
             with self.assertRaises(ValueError):
                 cli.provider_identity(model)
+
+    def test_effort_flag_only_for_supported_explicit_level(self):
+        set_efforts(self.config, **{"test-model": ["low", "high"]})
+        for level in ("default", "high"):
+            result, = self.dispatch("inspect", [dict(self.job, effort=level)])
+            argv = json.loads(result["attempts"][0]["raw"])["argv"]
+            flags = [flag for flag in argv if flag.startswith("--reasoning-effort")]
+            self.assertEqual([] if level == "default" else ["--reasoning-effort=high"], flags)
+        selected = cli._provider(self.job["model"])["models"][0]
+        self.assertEqual({"reasoning_effort": ["low", "high"], "adaptive_thinking": True},
+                         selected["capabilities"]["supports"])
 
     def test_failure_to_start_is_recorded_once(self):
         result, = self.dispatch(command=[str(self.root / "missing")])

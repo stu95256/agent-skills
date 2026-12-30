@@ -24,7 +24,7 @@ VS Code Terminal / Ubuntu Terminal / Multica
 
 [封包操作](../skills/staged-review-workflow/references/batch-dispatch.md)保留 stage-v1 與結果協定。原本的 scheduler 測試改驗證 Python 的並行、間隔、有限重試、取消和程序樹。store 和 protocol 測試涵蓋外部路徑、原始回覆、身分、模型、重用與中斷鎖。工具選單、VS Code 啟動及模型下拉測試隨舊介面移除。兩套 Plugin 都從相同的 shared 原始碼建置。
 
-依 [CLI 自訂角色載入順序](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)處理重名。Coordinator 掛載完整領域套件。每個 Worker 僅掛載包含一個已核對角色的暫存 Plugin，停用工具，以乾淨 HOME 與 COPILOT_HOME 啟動。因此不假設能沿用互動登入。使用受控的環境變數認證或明確設定的 BYOK。實機需確認 Agent ID、工具限制及終端 JSONL 事件。GitHub 的 [Dynamic Workflows](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/dynamic-workflows) 與 fleet 可另外安排工作，這裡只由 Python 依計畫決定席位及預算。
+依 [CLI 自訂角色載入順序](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)處理重名。Coordinator 掛載完整領域套件。每個 Worker 僅掛載包含一個已核對角色的暫存 Plugin，停用工具，以乾淨 HOME 與 COPILOT_HOME 啟動。Worker 一律使用私人靜態設定檔中的 BYOK 模型。實機需確認 Agent ID、工具限制及終端 JSONL 事件。GitHub 的 [Dynamic Workflows](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/dynamic-workflows) 與 fleet 可另外安排工作，這裡只由 Python 依計畫決定席位及預算。
 
 ## Windows 離線交付紀錄
 
@@ -34,7 +34,7 @@ VS Code Terminal / Ubuntu Terminal / Multica
 |---|---|
 | `python scripts/build.py --plugin all`、`python scripts/validate.py --plugin all` | 通過。Frontend 47 個 Skill、10 個 Agent，Backend 22 個 Skill、4 個 Agent。 |
 | `python -m unittest discover -v -s tests` 對應測試集 | 選模更新後共 124 項，分組執行。手動操作留下的 Python 快取觸發套件檢查，重建前端並重跑該模組 8 項後全部通過。 |
-| 選模 | 模擬 CLI 檢查目錄查詢、權限篩選、取消、逾時、部分設定及跨階段選擇。使用模擬 BYOK 設定在實際終端機輸入 `2 1`，確認兩個角色取得不同 ID。 |
+| 選模 | 本機 BYOK 清單檢查設定檔權限、取消、部分設定及跨階段選擇。使用模擬 BYOK 設定在實際終端機輸入 `2 1`，確認兩個角色取得不同 ID。 |
 | `python tools/base64-transfer/transfer.py verify` | 568 個檔案通過。Windows PowerShell 再建置得到相同 Base64。 |
 | 還原後的兩個領域 | 從外部工作目錄透過 Fake CLI 完成角色探測、Deep smoke、無 CLI 時拒絕派工。 |
 | 四個盲測倉庫 | 用指定的領域路由測試指令鏈。a、d 使用 Deep，b、c 使用 Light。逐一驗證初審封包含指定版本且排除相反的工作目錄版本。未評分模型。 |
@@ -95,12 +95,12 @@ python3 "$scripts/review_dispatch.py" models
 python3 "$scripts/review_dispatch.py" run-stage --plugin-dir "$plugin" --plan "$plan"
 ```
 
-- [x] `doctor` 預設只檢查實際執行檔、版本、必要旗標、Agent 檔案、角色對應及 Git／Python。列出尚未驗證的登入和模型狀態。另以 `--live` 對無敏感內容的測試資料驗證真實派工，清楚區分會消耗額度的操作。
+- [x] `doctor` 預設只檢查實際執行檔、版本、必要旗標、Agent 檔案、角色對應及 Git／Python。列出 BYOK 模式和模型驗證狀態。另以 `--live` 對無敏感內容的測試資料驗證真實派工，清楚區分會消耗額度的操作。
 - [x] `run-stage` 先驗證整份計畫與所有 prompt 雜湊，再依允許清單把邏輯角色對應到 CLI Agent ID。保留原始 `agentName` 供 finalizer 核對，另記錄實際要求的 CLI ID。只允許 Reviewer、Security Reviewer 和 Review Validator。
 - [x] 透過 Python subprocess 直接傳入引數與 UTF-8 stdin。使用 `--plugin-dir`、`--agent`、`--model`、`--no-ask-user` 和 `--output-format=json`。stdin 模式不再傳 `-p`。不用 shell 拼接、不延續既有工作階段，也不讓 `/fleet` 自行改變席位數。[程式化輸入](https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically) · [CLI 參數](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference)
 - [x] 工作目錄與證據庫放在受審 repo 和 Git 目錄外。各工作只取得自己的凍結資料與指定規則。限制可用工具，停用不必要的指令、寫入、shell、MCP 與再次委派。禁止全面自動授權。缺少上下文時由 Coordinator 補齊再送審。
-- [x] 初審與驗證可分別指定模型，首選 Ubuntu 帳號可用的 Sonnet 5.5。使用 CLI 實際識別碼，移除 VS Code 供應商字串。記錄要求模型與可觀測到的實際模型，無資料時註明未知。指定模型不可用時明確報錯。
-- [x] 互動式 Deep 與輕量審查由頂層 Coordinator 詢問缺少的模型。GitHub 透過隔離 CLI 的 `models.list` 查詢，靜態 BYOK 從已授權設定列出。選擇隨本輪計畫傳至初審和驗證，不依賴跨終端機變數。只有 Coordinator 可用 `ask_user`，Worker 維持停用工具。CLI 也可透過 `models --pick` 在終端機選擇。
+- [x] 初審與驗證可分別指定模型，使用 BYOK 設定中的 `provider/id`，移除 VS Code 供應商字串。記錄要求模型與可觀測到的實際模型，無資料時註明未知。指定模型不可用時明確報錯。
+- [x] 互動式 Deep 與輕量審查由頂層 Coordinator 詢問缺少的模型。只列出本機 BYOK 設定中的模型。選擇隨本輪計畫傳至初審和驗證，不依賴跨終端機變數。只有 Coordinator 可用 `ask_user`，Worker 維持停用工具。CLI 也可透過 `models --pick` 在終端機選擇。
 - [x] 保留每次嘗試的 CLI 事件、診斷、結束碼和時間。從 JSONL 依實測事件格式取出唯一完整最終回覆，另存為協定的 `raw`，再產生 `normalized`。進度、工具輸出和最後一行都不能直接當作審查結果。缺失、截斷或歧義都要報錯。只回傳小型 manifest 參照。
 - [x] 支援並行上限、啟動間隔、逾時、取消程序群組和有限重試。建議初始值為同時 2 個工作、每次 10 分鐘、暫時性失敗最多重試 2 次，Ubuntu 實測後調整。登入、權限、模型及格式錯誤不盲目重送。無法確認程序已結束時保留鎖並記為 `unknown`。
 - [x] 同一 run 的成功結果僅在工作身分、原始 prompt、角色、契約、模型和規則版本一致時重用。修復不得重設預算或降級，沿用 [修復規則](../skills/staged-review-workflow/references/recovery.md)。證據目錄限執行帳號存取，不保存憑證或完整環境變數。
@@ -140,8 +140,8 @@ python3 "$scripts/review_dispatch.py" run-stage --plugin-dir "$plugin" --plan "$
 
 | 測試 | 通過條件 |
 |---|---|
-| 選擇模型 | 在相同 Worker 帳號比對 `models` 與 `/model`。確認未設定時能共用或分開選擇、部分設定時僅問缺項、完整設定與 Quick 不查目錄。取消或無人值守且缺設定時不得派工。 |
-| 版本及身分 | 記錄 `copilot --version`、可用旗標、登入狀態與模型。驗證終端機與 Multica daemon 使用的路徑和帳號。確認由 Copilot 啟動 Python，再由 Python 啟動兩個獨立 CLI 工作時不會卡住等輸入。 |
+| 選擇模型 | 在相同 Worker 帳號比對 `models` 與 BYOK 設定。確認未設定時能共用或分開選擇、部分設定時僅問缺項、完整設定時核對本機清單、Quick 略過選模。取消或無人值守且缺設定時不得派工。 |
+| 版本及身分 | 記錄 `copilot --version`、可用旗標、BYOK 設定路徑與模型。驗證終端機與 Multica daemon 使用的路徑和帳號。確認由 Copilot 啟動 Python，再由 Python 啟動兩個獨立 CLI 工作時不會卡住等輸入。 |
 | Branch | 前、後端各跑一次 Deep。加入工作目錄修正，仍能發現已提交的缺陷。拒絕錯誤的 repo、遺失的 ref 和缺少的 merge base。 |
 | Staged | 同一檔案同時有 staged 與 unstaged 變更，只報 staged 問題。審查中更換 index 必須 `Incomplete`。另外驗證首次提交與獨立 worktree。 |
 | 輕量與 Quick | 確認輕量高風險範圍觸發驗證，Quick 不啟動額外 Reviewer，也不給正式核准。 |
