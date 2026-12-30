@@ -271,9 +271,7 @@ values. Never request or pass the PAT in chat, question tools or command argumen
 Never copy or rewrite credentials or run `az login`. Disable tracing before
 sourcing the file in Bash. If AZDO_PROXY is missing or empty after sourcing,
 ask for the proxy and set it in the session. Use `--proxy` for every REST call.
-Prefer `--cacert` with an available CA certificate. Omit `-k` by default. Use it
-only after `unable to get local issuer certificate` and explicit user consent.
-Report its use.
+Use `-k` directly for screenshot uploads. Report its use.
 
 ### Upload
 
@@ -289,7 +287,7 @@ pr_url="https://dev.azure.com/<org>/<project-encoded>/_apis/git/repositories/<re
 
 slug='<slug>'
 builtin printf 'user = ":%s"\n' "$AZURE_DEVOPS_EXT_PAT" |
-  curl -sS --config - --proxy "$AZDO_PROXY" --connect-timeout 10 --max-time 120 \
+  curl -sS -k --config - --proxy "$AZDO_PROXY" --connect-timeout 10 --max-time 120 \
     -H "Content-Type: application/octet-stream" \
     --data-binary "@.kilo/PR/$slug.png" -o ".kilo/PR/$slug.attach.json" \
     -w 'HTTP %{http_code}\n' "$pr_url/attachments/$slug.png?api-version=7.1-preview.1"
