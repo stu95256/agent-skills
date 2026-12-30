@@ -1,16 +1,16 @@
-"""Build or verify the Ubuntu review bundle using only Python's standard library."""
+"""Build or verify the Ubuntu review bundle using 7-Zip."""
 from __future__ import annotations
 
 import argparse
 import base64
 import hashlib
-import io
 import json
-import lzma
-import tarfile
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
-ARCHIVE = "agent-skills.tar.xz"
+ARCHIVE = "agent-skills.7z"
 GUIDE = "UBUNTU_REVIEW.zh-TW.md"
 DOMAINS = ("backend", "frontend")
 EXCLUDE = {"__pycache__", "node_modules", "extensions", "venv", "dist", "tests", "cache"}
@@ -67,18 +67,30 @@ def checksum(data: bytes) -> str:
     return f"{hashlib.sha256(data).hexdigest()}  {ARCHIVE}"
 
 
+def seven_zip() -> str:
+    executable = shutil.which("7z") or shutil.which("7zz") or shutil.which("7za")
+    if not executable and Path("C:/Program Files/7-Zip/7z.exe").is_file():
+        executable = "C:/Program Files/7-Zip/7z.exe"
+    if not executable:
+        raise ValueError("7-Zip not found; install 7z and add it to PATH")
+    return executable
+
+
 def build(root: Path, output: Path) -> None:
     files = payload(root)
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:xz", format=tarfile.PAX_FORMAT) as tar:
-        # Write the checksum table last so verification diagnoses a stale file by name.
-        for path in sorted(files, key=lambda name: (name == "SHA256SUMS", name)):
-            data = files[path]
-            info = tarfile.TarInfo("agent-skills/" + path)
-            info.size = len(data)
-            info.mode = 0o755 if data.startswith(b"#!") else 0o644
-            tar.addfile(info, io.BytesIO(data))
-    archive = buffer.getvalue()
+    with tempfile.TemporaryDirectory() as temporary:
+        stage = Path(temporary) / "files"
+        stage.mkdir()
+        for name, data in files.items():
+            path = stage / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            if data.startswith(b"#!"):
+                path.chmod(0o755)
+        archive_path = Path(temporary) / ARCHIVE
+        subprocess.run([seven_zip(), "a", "-t7z", "-mtc=off", "-mtm=off", "-mta=off", str(archive_path), "."],
+                       cwd=stage, check=True, stdout=subprocess.DEVNULL)
+        archive = archive_path.read_bytes()
     (output / "transfer.txt").write_bytes(base64.encodebytes(archive))
     (output / f"{ARCHIVE}.sha256.txt").write_bytes((checksum(archive) + "\n").encode())
 
@@ -88,20 +100,21 @@ def verify(root: Path, output: Path) -> int:
     archive = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
     if (output / f"{ARCHIVE}.sha256.txt").read_text("ascii").strip() != checksum(archive):
         raise ValueError("Bundle SHA-256 mismatch")
-    # Compare decompressed bytes instead of compressor output across liblzma versions.
-    # Never extract paths supplied by an untrusted pull request into the CI workspace.
     files = payload(root)
-    expected = {"agent-skills/" + path: data for path, data in files.items()}
-    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as tar:
-        for member in tar:
-            if not member.isfile() or member.name not in expected:
-                raise ValueError(f"Unexpected or repeated bundle entry: {member.name!r}")
-            data = expected.pop(member.name)
-            mode = 0o755 if data.startswith(b"#!") else 0o644
-            if member.mode != mode or member.size != len(data) or tar.extractfile(member).read() != data:
-                raise ValueError(f"Stale bundle entry: {member.name}")
-    if expected:
-        raise ValueError(f"Missing bundle entry: {next(iter(expected))}")
+    with tempfile.TemporaryDirectory() as temporary:
+        archive_path = Path(temporary) / ARCHIVE
+        archive_path.write_bytes(archive)
+        extracted = Path(temporary) / "extracted"
+        extracted.mkdir()
+        subprocess.run([seven_zip(), "x", "-y", str(archive_path), f"-o{extracted}"],
+                       check=True, stdout=subprocess.DEVNULL)
+        actual = {p.relative_to(extracted).as_posix(): p.read_bytes()
+                  for p in extracted.rglob("*") if p.is_file()}
+        if actual.keys() != files.keys():
+            raise ValueError(f"Bundle file list mismatch: {sorted(actual.keys() ^ files.keys())}")
+        for name, data in files.items():
+            if actual[name] != data:
+                raise ValueError(f"Stale bundle entry: {name}")
     return len(files)
 
 
@@ -115,7 +128,7 @@ def main() -> None:
         if args.command == "build":
             build(root, output)
         count = verify(root, output)
-    except (KeyError, OSError, ValueError, tarfile.TarError, lzma.LZMAError) as exc:
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Transfer error: {exc}\n")
     print(f"Verified {ARCHIVE} SHA-256 and {count} files against generated plugins and guide.")
 

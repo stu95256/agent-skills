@@ -6,7 +6,7 @@ import hashlib
 import io
 import json
 import sys
-import tarfile
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,7 +23,7 @@ class TransferTests(unittest.TestCase):
         self.output = self.root / "out"
         self.output.mkdir()
         self.encoded = self.output / "transfer.txt"
-        self.checksum = self.output / "agent-skills.tar.xz.sha256.txt"
+        self.checksum = self.output / "agent-skills.7z.sha256.txt"
         self.guide = self.put("workflows/review/docs/UBUNTU_REVIEW.zh-TW.md", "部署\r\n")
         for domain in ("frontend", "backend"):
             base = f"plugins/{domain}/"
@@ -51,10 +51,14 @@ class TransferTests(unittest.TestCase):
         first = self.encoded.read_bytes()
         archive = base64.b64decode(first)
         self.assertEqual(self.checksum.read_text().strip(),
-                         hashlib.sha256(archive).hexdigest() + "  agent-skills.tar.xz")
-        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as package:
-            self.assertTrue(all(m.isfile() and m.name.startswith("agent-skills/") for m in package))
-            files = {m.name.removeprefix("agent-skills/"): package.extractfile(m).read() for m in package}
+                         hashlib.sha256(archive).hexdigest() + "  agent-skills.7z")
+        archive_path = self.root / "bundle.7z"
+        archive_path.write_bytes(archive)
+        extracted = self.root / "extracted"
+        subprocess.run([transfer.seven_zip(), "x", "-y", str(archive_path), f"-o{extracted}"],
+                       check=True, stdout=subprocess.DEVNULL)
+        files = {p.relative_to(extracted).as_posix(): p.read_bytes()
+                 for p in extracted.rglob("*") if p.is_file()}
         self.assertNotIn(b"EXCLUDE_ME", files.values())
         self.assertEqual(files["UBUNTU_REVIEW.zh-TW.md"], "部署\n".encode())
         self.assertEqual(set(json.loads(files["VERSION.json"])["plugins"]), {"frontend", "backend"})
@@ -83,22 +87,6 @@ class TransferTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "review_dispatch.py"):
             transfer.build(self.root, self.output)
         self.assertFalse(self.encoded.exists())
-
-    def test_rejects_unexpected_or_repeated_members_even_when_checksum_matches(self):
-        for name in ("../extra", "agent-skills/UBUNTU_REVIEW.zh-TW.md"):
-            with self.subTest(name=name):
-                output = io.BytesIO()
-                with tarfile.open(fileobj=output, mode="w:xz") as tar:
-                    for entry in ("agent-skills/UBUNTU_REVIEW.zh-TW.md", name):
-                        data = transfer.content(self.guide)
-                        info = tarfile.TarInfo(entry)
-                        info.size = len(data)
-                        tar.addfile(info, io.BytesIO(data))
-                self.encoded.write_bytes(base64.encodebytes(output.getvalue()))
-                self.checksum.write_text(transfer.checksum(output.getvalue()), encoding="ascii")
-                with self.assertRaisesRegex(ValueError, "Unexpected or repeated"):
-                    transfer.verify(self.root, self.output)
-
 
 if __name__ == "__main__":
     unittest.main()

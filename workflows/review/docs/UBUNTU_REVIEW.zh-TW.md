@@ -18,22 +18,19 @@ Review 要求 Python 3.10+，建議使用 Git 2.39+ 作為驗收基準。請準�
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y python3 git ca-certificates curl coreutils tar xz-utils
+sudo apt-get install -y python3 git ca-certificates curl coreutils p7zip-full
 python3 -c 'import sys; print(sys.version); assert sys.version_info >= (3, 10)'
 git --version
 ```
 
-在只有同版本 `transfer.txt` 與 `agent-skills.tar.xz.sha256.txt` 的目錄開啟 Bash。先從可信來源確認校驗值。每次解壓使用新目錄，以免混用不同版本。
+在放有同版本 `transfer.txt` 與 `agent-skills.7z.sha256.txt` 的目錄開啟 Bash。先從可信來源確認校驗值。內容會解壓到目前目錄。
 
 ```bash
 set -euo pipefail
-umask 077
-mkdir -p "$HOME/.local/share"
-dest=$(mktemp -d "$HOME/.local/share/review.XXXXXXXX")
-tr -d '\r' < transfer.txt | base64 --decode > "$dest/agent-skills.tar.xz"
-tr -d '\r' < agent-skills.tar.xz.sha256.txt | (cd "$dest" && sha256sum --check --strict -)
-tar -xJf "$dest/agent-skills.tar.xz" -C "$dest" --no-same-owner
-bundle="$dest/agent-skills"
+tr -d '\r' < transfer.txt | base64 --decode > agent-skills.7z
+tr -d '\r' < agent-skills.7z.sha256.txt | sha256sum --check --strict -
+7z x agent-skills.7z
+bundle="$PWD"
 (cd "$bundle" && sha256sum --check --strict --quiet SHA256SUMS && cat VERSION.json)
 printf 'bundle=%q\n' "$bundle"
 ```
