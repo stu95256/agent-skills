@@ -2,7 +2,7 @@
 
 Use this template when dispatching a code reviewer subagent.
 
-The block below is prompt content, not a callable tool schema. In VS Code Local, pass the populated review instructions in `prompt`, a short `description`, and explicit `agentName="Frontend Reviewer"` to the actual `agent/runSubagent` tool. Do not wrap this text in a fictional `Subagent (general-purpose)` API. Native Copilot requires its own `task` schema and compatible worker configuration; see [compatibility rules](../../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
+The block below is prompt content, not a callable tool schema. In VS Code Local, pass the populated review instructions in `prompt`, a short `description`, and explicit `agentName="Frontend Reviewer"` to the actual `agent/runSubagent` tool. Do not wrap this text in a fictional `Subagent (general-purpose)` API. Native Copilot requires its own `task` schema and compatible worker configuration; see [compatibility rules](../../../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
 
 **Purpose:** Review completed work against requirements and code quality standards before it cascades into more work.
 

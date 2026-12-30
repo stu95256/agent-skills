@@ -18,7 +18,7 @@ The checklist below supplies investigation candidates, not automatic findings. R
 
 Static control/data-flow evidence can establish a defect; execution is not required for every finding. Conditional bugs are valid when their preconditions are supported. Confidence or a suggested fix is not proof. Do not flag pre-existing behavior, intentional contract-compatible changes, missing tests alone or a preferred type/model. Zero findings is valid after a complete review; missing decisive context is a limit, not a bug or approval.
 
-Honor the coordinator's scope, read-only boundaries, finding gate and output schema. In the three Frontend Review workflows, use the [shared contract](../../../../shared/skills/staged-review-workflow/references/review-contract.md) and its evidence fields/validator checks; do not impose their quorum/schema on single-task reviews. See [precision references](../../../../shared/skills/staged-review-workflow/references/review-precision.md) for source rationale and evaluation cases.
+Honor the coordinator's scope, read-only boundaries, finding gate and output schema. In the three Frontend Review workflows, use the [shared contract](../../../../workflows/review/skills/staged-review-workflow/references/review-contract.md) and its evidence fields/validator checks; do not impose their quorum/schema on single-task reviews. See [precision references](../../../../workflows/review/skills/staged-review-workflow/references/review-precision.md) for source rationale and evaluation cases.
 
 ## When to Use
 

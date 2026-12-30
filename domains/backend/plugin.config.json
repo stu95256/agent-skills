@@ -9,16 +9,8 @@
   "shared": {
     "skills": [
       "code-review-and-quality",
-      "staged-review-workflow",
-      "branch-review-workflow",
       "staged-commit-message",
       "azure-devops-create-pr"
-    ],
-    "agents": [
-      "review",
-      "reviewer",
-      "review-validator",
-      "security-reviewer"
     ],
     "commonAgents": [],
     "instructions": [
@@ -43,5 +35,8 @@
       "Backend Review Validator"
     ],
     "usageGuide": "docs/AGENT_USAGE_GUIDE.zh-TW.md"
-  }
+  },
+  "workflows": [
+    "review"
+  ]
 }

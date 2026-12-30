@@ -24,7 +24,7 @@ def content(path: Path) -> bytes:
 
 
 def payload(root: Path) -> dict[str, bytes]:
-    files = {GUIDE: content(root / "shared/docs" / GUIDE)}
+    files = {GUIDE: content(root / "workflows/review/docs" / GUIDE)}
     versions = {}
     for domain in DOMAINS:
         plugin = root / "plugins" / domain

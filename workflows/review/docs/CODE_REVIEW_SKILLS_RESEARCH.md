@@ -128,7 +128,7 @@
 
 ## 2026-05-29 補充：frontend staged review workflow
 
-已新增本專案自有 workflow skill：`shared/skills/staged-review-workflow/`。
+已新增本專案自有 workflow skill：`workflows/review/skills/staged-review-workflow/`。
 
 此 workflow 專門 review 已 staged 的前端修改：
 
@@ -139,4 +139,4 @@
 - 最終報告必須列出 path、severity、issue、why it matters、recommended fix。
 - 依使用者要求，workflow 明確禁止 unit test 建議，彙整時也會移除 unit-test-only finding。
 
-研究來源包含 Anthropic Claude Code subagents docs、GitHub PR review docs、Google Engineering Practices、SmartBear review practices，以及本專案已安裝的 `code-review-and-quality` / `secpriv-code-review`。詳細記錄在 `shared/skills/staged-review-workflow/references/research-notes.md`。
+研究來源包含 Anthropic Claude Code subagents docs、GitHub PR review docs、Google Engineering Practices、SmartBear review practices，以及本專案已安裝的 `code-review-and-quality` / `secpriv-code-review`。詳細記錄在 `workflows/review/skills/staged-review-workflow/references/research-notes.md`。

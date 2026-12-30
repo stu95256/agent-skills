@@ -16,7 +16,7 @@ except ModuleNotFoundError:
 @unittest.skipUnless(Draft202012Validator, "Run uv run tests/test_design_handoff.py for schema checks")
 class DesignHandoffTests(unittest.TestCase):
     def test_exchange_states(self):
-        folder = Path(__file__).resolve().parents[1] / "domains/frontend/skills/frontend-design-workflow/references"
+        folder = Path(__file__).resolve().parents[1] / "workflows/design/skills/frontend-design-workflow/references"
         schema = json.loads((folder / "handoff.schema.json").read_text(encoding="utf-8"))
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)

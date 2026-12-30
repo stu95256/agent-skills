@@ -6,7 +6,7 @@ import sys
 import threading
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/implementation/engine"))
 from implementation_orders import Orders
 import implementation_git as lab
 from test_implementation_workers import make_writable

@@ -23,7 +23,7 @@ Three overlapping entrypoints were retired: `antd` was consolidated into `ant-de
 
 ## Review evidence and recovery pass — 2026-11-03
 
-The three review modes and their agents now use protocol v3: semantic acceptance, lossless presentation normalization, persisted raw/source artifacts outside the checkout, inspected-artifact receipts and class-specific bounded recovery. The [runtime protocol](../../shared/skills/staged-review-workflow/references/runtime-and-evidence.md) defines the handoff and recovery rules; the [evidence helper](../../shared/skills/staged-review-workflow/scripts/review_evidence.py) preserves actual bytes and provenance.
+The three review modes and their agents now use protocol v3: semantic acceptance, lossless presentation normalization, persisted raw/source artifacts outside the checkout, inspected-artifact receipts and class-specific bounded recovery. The [runtime protocol](../../workflows/review/skills/staged-review-workflow/references/runtime-and-evidence.md) defines the handoff and recovery rules; the [evidence helper](../../workflows/review/skills/staged-review-workflow/scripts/review_evidence.py) preserves actual bytes and provenance.
 
 - Catalog validation passed for 60 Skills, 10 agents and two instructions. All 60 Skills passed the official Agent Skills reference validator; the three modified review Skills also passed the system skill-creator quick validator.
 - In UTF-8 mode, unittest discovery ran 26 tests in 47.137 seconds: 23 passed and three existing Bash-dependent tests were skipped because Bash was unavailable. All 17 new evidence tests passed, including raw bytes/NUL/CRLF, Chinese paths, corruption refusal, linked Git directories, junction escapes, clean-filter avoidance and partial-clone reads without object writes.
@@ -91,7 +91,7 @@ Installer Bash syntax, editor diagnostics for the changed Python files and usage
 
 ## Review workflow retained
 
-The staged and branch review modes retain the [shared contract](../../shared/skills/staged-review-workflow/references/review-contract.md): immutable evidence, conditional upgraded Skill routing, independent per-hunk coverage and required aggregation validation. Both use at least two seats per selected risk scope and one validator pass.
+The staged and branch review modes retain the [shared contract](../../workflows/review/skills/staged-review-workflow/references/review-contract.md): immutable evidence, conditional upgraded Skill routing, independent per-hunk coverage and required aggregation validation. Both use at least two seats per selected risk scope and one validator pass.
 
 The shared reviewer retains Implementation's separate single-task contract. The [usage guide](docs/AGENT_USAGE_GUIDE.zh-TW.md) now documents only the three current user-facing agents.
 

@@ -16,6 +16,19 @@ from skillkit import cli
 
 
 class SkillkitTests(unittest.TestCase):
+    def test_workflow_selection_and_source_locations(self):
+        frontend, domain = cli.load_plugin("frontend")
+        backend, _ = cli.load_plugin("backend")
+        self.assertEqual(["design", "implementation", "review"], frontend["workflows"])
+        self.assertEqual(["review"], backend["workflows"])
+        skills = cli.tracked_skills(frontend, domain)
+        for package, slug in (("design", "frontend-design-workflow"),
+                              ("design", "frontend-api-analysis"),
+                              ("implementation", "incremental-implementation")):
+            self.assertEqual(ROOT / "workflows" / package / "skills" / slug, skills[slug])
+        self.assertNotIn("staged-review-workflow", skills)
+        self.assertEqual([], cli.sync_check("frontend"))
+
     def test_review_routing_names_match_installed_workers_in_both_modes(self):
         modes = ("staged-review-workflow", "branch-review-workflow")
         with tempfile.TemporaryDirectory() as temp:
@@ -51,7 +64,7 @@ class SkillkitTests(unittest.TestCase):
                     self.assertEqual(staged, branch)
                     branch_dir = output / "skills" / modes[1]
                     for rel in ("templates/subagent-prompt.md", "templates/final-report.md", "references/research-notes.md"):
-                        source = ROOT / "shared" / "skills" / modes[1] / rel
+                        source = ROOT / "workflows" / "review" / "skills" / modes[1] / rel
                         self.assertEqual((branch_dir / rel).read_text(encoding="utf-8"),
                                          cli.render_template(source.read_text(encoding="utf-8"), plugin, title))
                     self.assertTrue((branch_dir / "scripts/review_snapshot.py").is_file())

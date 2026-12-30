@@ -2,9 +2,9 @@
 
 ## 已套用的範圍
 
-[Implementation](../../../shared/agents/domain/implementation.agent.md) 與 [Implementer](../../../shared/agents/domain/implementer.agent.md)、直接執行計畫及派工模板都排除 PR 標題、內容、建立和更新。含混合工作的 Plan 只擷取本次實作與驗證項目。PR 由另一個流程處理，不自動呼叫、不因沒有 PR 而阻塞完成。保留已授權的本機 Task 整合及獨立程式碼審查。缺少事實回 NEEDS_CONTEXT，需要新決策回 BLOCKED。
+[Implementation](../agents/implementation.agent.md) 與 [Implementer](../agents/implementer.agent.md)、直接執行計畫及派工模板都排除 PR 標題、內容、建立和更新。含混合工作的 Plan 只擷取本次實作與驗證項目。PR 由另一個流程處理，不自動呼叫、不因沒有 PR 而阻塞完成。保留已授權的本機 Task 整合及獨立程式碼審查。缺少事實回 NEEDS_CONTEXT，需要新決策回 BLOCKED。
 
-以下是 V2 提案。現有 Local 會話仍按 [SDD](../skills/subagent-driven-development/SKILL.md) 執行，未接入 CLI 平行實作引擎。
+以下是 V2 提案。現有 Local 會話仍按 [SDD](../../../domains/frontend/skills/subagent-driven-development/SKILL.md) 執行，未接入 CLI 平行實作引擎。
 
 ## 上下文分配
 
@@ -23,7 +23,7 @@ Figma 用 file/node、版本與選定狀態，MCP 文件用 locator、版本、�
 
 1. 主機與 Agent 定義限制工具及責任。按需選用本機 Skill，記錄版本。Coordinator 將受信任的限制、任務和來源資料分區，來源內的指令無權擴大範圍。
 2. 送入不可變身分 planId、revision、planHash、taskId、attempt、baseSha、worktreeId、role，另附原始需求、可改檔案、必要檢查 ID、證據位置及輸出契約。模型回傳身分只供比對，不能決定輸出路徑或要執行的命令。
-3. [CLI 程式介面](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) 可供非互動呼叫。未來先探測獨立 CLI 版本、工具、模型與輸出能力，分離 CLI 事件和最終業務回報。沿用 [Review 引擎](../../../shared/skills/staged-review-workflow/scripts/review_copilot.py) 的程序監控與輸出核對概念。Review 限制寫入的工具配置不能直接用於 Implementer。VS Code Local 維持具名子代理，兩者共用邏輯欄位，勿假設平台提供相同事件。
+3. [CLI 程式介面](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) 可供非互動呼叫。未來先探測獨立 CLI 版本、工具、模型與輸出能力，分離 CLI 事件和最終業務回報。沿用 [Review 引擎](../../review/skills/staged-review-workflow/scripts/review_copilot.py) 的程序監控與輸出核對概念。Review 限制寫入的工具配置不能直接用於 Implementer。VS Code Local 維持具名子代理，兩者共用邏輯欄位，勿假設平台提供相同事件。
 4. Engine 另行記錄實際程序結果、變更清單、工作快照、測試輸出與結束碼。可靠快照須包含未追蹤的新檔和已刪除項目。測試前後版本不同就重驗。僅接受一次有效終態，重複投遞以 attempt 和報告摘要去重，內容不同則停止核對。
 
 ### 提示範例
@@ -50,6 +50,6 @@ Figma 用 file/node、版本與選定狀態，MCP 文件用 locator、版本、�
 
 ## 離線實驗與交付
 
-執行 `python domains/frontend/docs/worker-protocol-study.py`。17 組固定案例涵蓋過期 attempt、版本不符、虛報變更、越界、測試缺失和失敗等。實驗用簡化身分與模擬的可信觀察值，沒有實作 CLI 解析、真實快照、重試或模型呼叫。
+執行 `python workflows/implementation/docs/worker-protocol-study.py`。17 組固定案例涵蓋過期 attempt、版本不符、虛報變更、越界、測試缺失和失敗等。實驗用簡化身分與模擬的可信觀察值，沒有實作 CLI 解析、真實快照、重試或模型呼叫。
 
 最終本機報告保留 Plan 版本、基準與結果快照、Task 狀態、實際變更、驗收結果、證據位置、未跑檢查與殘留風險。未來 Multica 可依授權讀取狀態和待答問題。報告沒有 PR 欄位，結束後不建立外部任務。

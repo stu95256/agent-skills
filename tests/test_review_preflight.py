@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "shared/skills/staged-review-workflow/scripts/review_preflight.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "workflows/review/skills/staged-review-workflow/scripts/review_preflight.py"
 spec = importlib.util.spec_from_file_location("review_preflight", SCRIPT)
 assert spec is not None and spec.loader is not None
 precheck = importlib.util.module_from_spec(spec)

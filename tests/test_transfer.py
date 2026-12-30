@@ -24,7 +24,7 @@ class TransferTests(unittest.TestCase):
         self.output.mkdir()
         self.encoded = self.output / "transfer.txt"
         self.checksum = self.output / "agent-skills.tar.xz.sha256.txt"
-        self.guide = self.put("shared/docs/UBUNTU_REVIEW.zh-TW.md", "部署\r\n")
+        self.guide = self.put("workflows/review/docs/UBUNTU_REVIEW.zh-TW.md", "部署\r\n")
         for domain in ("frontend", "backend"):
             base = f"plugins/{domain}/"
             self.put(base + "plugin.json", json.dumps({"name": domain, "version": "1.0.0"}))

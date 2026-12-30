@@ -2,7 +2,7 @@
 
 本文件說明何時選擇 user-facing Custom Agent、應附加哪些 Markdown，以及建議的輸入格式。Plugin 安裝方式請參考 [`VS_CODE_CHAT_SETUP.zh-TW.md`](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md)。
 
-Staged 與 Branch Review 共用 Copilot CLI 派工。Frontend Implementation 與 VS Code Skill Creator 仍使用 VS Code Local，請先確認該環境可用。詳見[相容性核對](../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
+Staged 與 Branch Review 共用 Copilot CLI 派工。Frontend Implementation 與 VS Code Skill Creator 仍使用 VS Code Local，請先確認該環境可用。詳見[相容性核對](../../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
 
 ## 使用原則
 
@@ -10,14 +10,14 @@ Staged 與 Branch Review 共用 Copilot CLI 派工。Frontend Implementation 與
 
 | Agent | 適用情境 | 最重要的輸入 |
 |---|---|---|
-| [Frontend Design](FRONTEND_DESIGN.zh-TW.md) | VS Code Chat 或 CLI 討論設計、釐清缺口 | 畫面目標、Figma 節點、可查詢的 MCP 與範圍 |
+| [Frontend Design](../../../workflows/design/docs/FRONTEND_DESIGN.zh-TW.md) | VS Code Chat 或 CLI 討論設計、釐清缺口 | 畫面目標、Figma 節點、可查詢的 MCP 與範圍 |
 | Frontend Implementation | 執行已核准的計畫 | 已核准計畫、驗收條件、允許修改範圍 |
 | Frontend Review | staged 或 branch review | 明確 review mode 與 Git scope |
 | VS Code Skill Creator | 建立或改善 Agent Skill | Skill 目標、正負觸發例、目的位置 |
 
 請由對應的 Coordinator 選取 Worker。實作及技能建立流程使用 Local 的 `agent/runSubagent`，傳入精確的 `agentName`、完整 `prompt` 和 `description`。共用的 Frontend Reviewer 在實作任務中沿用任務審查及修復回合格式。獨立的 Staged 與 Branch Review 則遵守凍結證據、覆蓋及驗證規則。詳見[角色分工](AGENTS.md)。
 
-設計流程不會自動派工。需要獨立查證時，在新會話手動選 **Frontend Design Validator**，操作見[驗證指南](FRONTEND_DESIGN.zh-TW.md#選用獨立查核)。
+設計流程不會自動派工。需要獨立查證時，在新會話手動選 **Frontend Design Validator**，操作見[驗證指南](../../../workflows/design/docs/FRONTEND_DESIGN.zh-TW.md#選用獨立查核)。
 
 ## 如何提供 Markdown
 
@@ -77,9 +77,9 @@ docs/tasks/TASK-123.md
 
 ## Frontend Implementation
 
-若要從已核准的 Plan 和原始碼提交產生本機補丁，請使用 [source 操作指南](implementation-v2/SOURCE.zh-TW.md)。此入口只在隔離副本修改授權檔案，保留原倉庫的分支與未提交變更。
+若要從已核准的 Plan 和原始碼提交產生本機補丁，請使用 [source 操作指南](../../../workflows/implementation/docs/implementation-v2/SOURCE.zh-TW.md)。此入口只在隔離副本修改授權檔案，保留原倉庫的分支與未提交變更。
 
-要在原始碼倉庫測試 VS Code Chat 或 Copilot CLI 的三角色派工，請使用 [M4 隔離實驗](implementation-v2/CLI.zh-TW.md)。可在暫存倉庫執行單一按鈕或四任務訂單頁。
+要在原始碼倉庫測試 VS Code Chat 或 Copilot CLI 的三角色派工，請使用 [M4 隔離實驗](../../../workflows/implementation/docs/implementation-v2/CLI.zh-TW.md)。可在暫存倉庫執行單一按鈕或四任務訂單頁。
 
 實作止於本機成果與驗證報告。PR 標題、描述、建立與更新由另外的流程負責，不列入實作驗收，也不自動觸發。已授權的本機 Task 整合與程式碼審查照常進行。
 
@@ -166,13 +166,13 @@ copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent frontend-review
 
 Quick 直接檢查快照及重驗，註明未經獨立驗證。Deep 與輕量模式使用 Python 依計畫派工，每項工作使用獨立的 Copilot CLI 會話。無法派工時回報 `Incomplete`。舊版未指定強度的執行計畫沿用 Deep 門檻。
 
-Staged 只讀固定的 index 變更，發布前重查 HEAD 及 index。Branch 從固定的 merge base 審到 source，排除所有未提交內容。詳見[審查契約](../../../shared/skills/staged-review-workflow/references/review-contract.md)。
+Staged 只讀固定的 index 變更，發布前重查 HEAD 及 index。Branch 從固定的 merge base 審到 source，排除所有未提交內容。詳見[審查契約](../../../workflows/review/skills/staged-review-workflow/references/review-contract.md)。
 
-兩種 mode 共用逐項證據門檻：SKILL checklist 只產生待查候選，不會因為有 assertion、大檔案、重複分支或缺少測試就直接認定有 bug。每個 finding 都要指出預期契約、可達觸發條件、錯誤結果及本次變更造成的前後差異，並檢查呼叫端、上游驗證、guard 與套件版本是否已排除該情境。Validator 會逐項回報 confirmed／rejected／unresolved；所有必要 pass 都確認的問題才會進入最終報告。缺少關鍵證據或仍有爭議時標示 Incomplete；完整檢查後零 findings 是有效結果。具體可達的條件式 bug 仍保留，靜態證據充分時不要求一定執行測試。參考來源與後續誤報評估案例見[review precision references](../../../shared/skills/staged-review-workflow/references/review-precision.md)。
+兩種 mode 共用逐項證據門檻：SKILL checklist 只產生待查候選，不會因為有 assertion、大檔案、重複分支或缺少測試就直接認定有 bug。每個 finding 都要指出預期契約、可達觸發條件、錯誤結果及本次變更造成的前後差異，並檢查呼叫端、上游驗證、guard 與套件版本是否已排除該情境。Validator 會逐項回報 confirmed／rejected／unresolved；所有必要 pass 都確認的問題才會進入最終報告。缺少關鍵證據或仍有爭議時標示 Incomplete；完整檢查後零 findings 是有效結果。具體可達的條件式 bug 仍保留，靜態證據充分時不要求一定執行測試。參考來源與後續誤報評估案例見[review precision references](../../../workflows/review/skills/staged-review-workflow/references/review-precision.md)。
 
 具體新增的重複 helper／key 或已建立的 repo 慣例違規，可附上既有實作、語意適用性及引入位置，列為 Low／nit（非阻擋），不必虛構 runtime bug。個人風格偏好仍不列入。涉及第三方套件行為時，必須讀取與固定 lockfile 套件實例、patch、export 條件一致的實作原始碼，不能只靠最新版文件或記憶。
 
-重試不增加獨立審查人數。輕量模式若只有一般風險，且沒有重派、拆分或候選問題，會直接由本機程式執行最後檢查與產生報告。派工與重試設定見[批次派工協定](../../../shared/skills/staged-review-workflow/references/batch-dispatch.md)。
+重試不增加獨立審查人數。輕量模式若只有一般風險，且沒有重派、拆分或候選問題，會直接由本機程式執行最後檢查與產生報告。派工與重試設定見[批次派工協定](../../../workflows/review/skills/staged-review-workflow/references/batch-dispatch.md)。
 
 Deep 與輕量模式支援選用的 Azure description worker：由 coordinator 透過已啟用的 Azure DevOps MCP 唯讀擷取可辨識的 PR、相關 work item description，再交給 worker 與固定程式碼比對。可在請求中提供 PR／work item 連結或 ID；不需為此開啟 MCP。MCP 未啟用、找不到唯一 PR 或重試後仍失敗時揭露跳過，不會因此讓已完成的 code review 變成 Incomplete。Staged 與遠端 PR 提交不同時只做部分比對，description 觀察與 code findings 分開呈現。自訂 MCP server 名稱需在 coordinator 的工具選擇啟用實際 namespace。
 

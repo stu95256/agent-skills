@@ -3,7 +3,7 @@ description: Create a local source patch from a separately approved frontend pla
 agent: agent
 ---
 
-Run the controller from this agent-skills checkout. Read [the source guide](../../domains/frontend/docs/implementation-v2/SOURCE.zh-TW.md). Keep the target checkout unchanged.
+Run the controller from this agent-skills checkout. Read [the source guide](../../workflows/implementation/docs/implementation-v2/SOURCE.zh-TW.md). Keep the target checkout unchanged.
 
 1. Locate the supplied Plan, approved design, target Git root and external policy. Never invent approval, grant extra access, select broader files or print secrets. If input is missing, ask only for the missing items.
 2. Run `uv run scripts/implementation.py doctor --repo REPO` and `uv run scripts/implementation.py source-check PLAN --repo REPO --design DESIGN --policy POLICY` using properly quoted paths. Stop on failure. Explain dependency batches, authorized files, role choices, required checks, source disclosure and possible costs. Compare the inventory against approved conventions. Report missing API patterns, conflicting lockfiles, test data or checks with options before execution.

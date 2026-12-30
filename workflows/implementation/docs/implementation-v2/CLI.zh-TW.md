@@ -16,7 +16,7 @@ uv run scripts/implementation.py plan $run.plan
 uv run scripts/implementation.py git-status --root $run.root
 ```
 
-每次執行都在暫存目錄建立獨立專案。引擎將內建需求與實際基準 SHA 寫入 plan.json，通過 V2 Schema、契約圖與檔案互斥檢查後認領任務。專案沿用 [orders.mjs](../../../../scripts/fixtures/orders/orders.mjs) 的查詢與狀態管理，使用本機 data.json 模擬 API。每個 Worker 只能回傳一份欄位受限的 JSON。引擎不執行模型提供的程式碼。
+每次執行都在暫存目錄建立獨立專案。引擎將內建需求與實際基準 SHA 寫入 plan.json，通過 V2 Schema、契約圖與檔案互斥檢查後認領任務。專案沿用 [orders.mjs](../../engine/fixtures/orders/orders.mjs) 的查詢與狀態管理，使用本機 data.json 模擬 API。每個 Worker 只能回傳一份欄位受限的 JSON。引擎不執行模型提供的程式碼。
 
 | Task | 寫入 | 驗收 | 前置 |
 |---|---|---|---|
@@ -92,7 +92,7 @@ Ubuntu 可用同一條測試命令，前綴 `M4_TEST_CLI="$(command -v copilot)"
 M3 在系統暫存目錄建立新的本機 Git 倉庫，實際寫入 Task 分支、提交、候選工作樹和 integration 分支。只接受 V2 計畫來決定依賴與互斥，使用合成文字檔模擬實作，不使用計畫的目標倉庫、指定檔案或檢查命令。需要支援 git merge-tree --write-tree 的 Git。請只操作自己建立且受信任的實驗目錄。
 
 ```powershell
-$plan = 'domains/frontend/docs/implementation-v2/plan.example.json'
+$plan = 'workflows/implementation/docs/implementation-v2/plan.example.json'
 $run = uv run scripts/implementation.py git-lab $plan --slots 2 | ConvertFrom-Json
 $lab = $run.root
 $run.queue | Format-Table task,attempt,phase,fork,head,candidate
@@ -129,7 +129,7 @@ uv run scripts/implementation.py cleanup --root $lab
 
 ```powershell
 $env:PYTHONUTF8 = '1'
-$plan = 'domains/frontend/docs/implementation-v2/plan.example.json'
+$plan = 'workflows/implementation/docs/implementation-v2/plan.example.json'
 $db = Join-Path $env:TEMP ("orders-" + [guid]::NewGuid().ToString() + ".sqlite")
 uv run scripts/implementation.py run $plan --simulate --db $db --slots 2 --fail T2:1
 uv run scripts/implementation.py status --db $db --history
@@ -164,7 +164,7 @@ uv run --isolated --with jsonschema==4.26.0 python -m unittest discover -s tests
 
 ```powershell
 uv run scripts/implementation.py doctor --repo .
-uv run scripts/implementation.py plan domains/frontend/docs/implementation-v2/plan.example.json --slots 2
+uv run scripts/implementation.py plan workflows/implementation/docs/implementation-v2/plan.example.json --slots 2
 uv run tests/test_implementation_v2.py -v
 ```
 
@@ -182,7 +182,7 @@ uv run scripts/implementation.py validate ./plan.json --repo D:/projects/shop --
 
 範例檔的摘要和基準均為虛構值，只供 plan。實際資料要求如下。
 
-1. design.json 使用[設計交接格式](../../skills/frontend-design-workflow/references/handoff.md)，狀態為 approved。Plan 的 designId、revision、digest 要對應其確切位元組，baseSha 使用目標 HEAD。acceptance.source 和 tasks.sources 使用設計的決策或證據 ID。額外程式證據請先登記到設計證據清單。
+1. design.json 使用[設計交接格式](../../../design/skills/frontend-design-workflow/references/handoff.md)，狀態為 approved。Plan 的 designId、revision、digest 要對應其確切位元組，baseSha 使用目標 HEAD。acceptance.source 和 tasks.sources 使用設計的決策或證據 ID。額外程式證據請先登記到設計證據清單。
 2. reads 與 writes 使用相對 repo 的明確檔案路徑與正斜線。基準尚無的讀取目標必須有上游 Task 負責寫入。新檔可以列在 writes。未提交的本機修改不會成為基準。檢查 HEAD 和本機連結不代表可以省略日後隔離環境的實際檔案核對。
 3. 由可信任的控制端在專案外提供 policy。repo 使用 doctor 的 repo 欄位，planHash 使用經確認的 plan 原始檔 SHA-256，designDigest 使用設計原始檔 SHA-256，均為小寫十六進位。可用 PowerShell 的 `(Get-FileHash ./design.json -Algorithm SHA256).Hash.ToLowerInvariant()` 核對。換行或編碼不同也會改變摘要。scope 是獨立允許的寫入路徑，checks 是已登記的驗證 ID 集合。
 

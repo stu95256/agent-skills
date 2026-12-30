@@ -1,0 +1,10 @@
+{
+  "skills": [
+    "frontend-design-workflow",
+    "frontend-api-analysis"
+  ],
+  "agents": [
+    "design",
+    "design-validator"
+  ]
+}

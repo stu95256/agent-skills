@@ -85,7 +85,7 @@ VS Code Terminal / Ubuntu Terminal / Multica
 
 ### 2. 建立唯一的 CLI 派工入口
 
-新增 `shared/skills/staged-review-workflow/scripts/review_dispatch.py`，沿用既有打包機制供兩個模式使用。下列為內部介面，日常操作仍由 Skill 啟動。範例中 `bundle` 是解壓後的套件根目錄，`plan` 是 Coordinator 存放在外部證據庫的階段計畫絕對路徑。
+新增 `workflows/review/skills/staged-review-workflow/scripts/review_dispatch.py`，沿用既有打包機制供兩個模式使用。下列為內部介面，日常操作仍由 Skill 啟動。範例中 `bundle` 是解壓後的套件根目錄，`plan` 是 Coordinator 存放在外部證據庫的階段計畫絕對路徑。
 
 ```bash
 plugin="$bundle/plugins/backend"
@@ -109,7 +109,7 @@ python3 "$scripts/review_dispatch.py" run-stage --plugin-dir "$plugin" --plan "$
 
 ### 3. 切換 Agent、Skill 與打包規則
 
-- [x] 調整 `shared/agents/domain/`、`shared/review-core/`、兩個 workflow 的入口、參考文件、模板及 `domains/*/overlays/`。移除 Review 專屬的 `target: vscode`、工具 ID、模型字串及舊版安裝要求。兩個入口都呼叫同一份 Python 程式。
+- [x] 調整 `workflows/review/agents/`、`workflows/review/core/`、兩個 workflow 的入口、參考文件、模板及 `domains/*/overlays/`。移除 Review 專屬的 `target: vscode`、工具 ID、模型字串及舊版安裝要求。兩個入口都呼叫同一份 Python 程式。
 - [x] 兩份 `domains/*/plugin.config.json` 移除 `requiredExtension`。調整 `tools/skillkit/cli.py` 的連結改寫、Agent 欄位、工具與角色驗證。保留 `plugin.json`、`skills/` 和 `com.github.copilot/agents/`，以 CLI 支援的格式產生角色。測試兩領域同時存在、重名角色、共用 Reviewer 及兩模式模板覆蓋順序。[CLI Plugin 規格](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
 - [x] 以受信任的絕對路徑定位套件，禁止從受審 repo 猜測執行腳本。對同名 Agent 做來源檢查，角色無法確定時停止派工。Multica 的 Skill 注入路徑可能因重名而變，入口只定位已部署的完整領域套件，不依賴其他 Skill 剛好在隔壁。Azure 比對缺少可用工具時按現行規則記錄略過。[CLI Agent 載入順序](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) · [Multica Provider 與 Skill 注入](https://multica.ai/docs/providers)
 - [x] 調整 `tests/test_skillkit.py`、`tests/test_vscode_conversion.py` 及領域測試，檢查產物可獨立執行。只編輯來源並重建 `plugins/frontend/` 和 `plugins/backend/`。

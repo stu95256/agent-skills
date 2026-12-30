@@ -8,7 +8,7 @@ license: Apache-2.0
 
 Create or improve Agent Skills that VS Code Chat can discover from `~/.copilot/skills/<name>/SKILL.md`. Optimize for predictable model behavior, progressive disclosure, and evaluation in fresh subagent contexts.
 
-This workflow targets VS Code Local, including BYOK, and runs in the top-level **VS Code Skill Creator** agent. Keep it inline. If already delegated, return `needs_parent_dispatch` instead of creating nested workers. Native Copilot requires adapted agent configuration and its actual `task` schema; see [harness compatibility](../../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
+This workflow targets VS Code Local, including BYOK, and runs in the top-level **VS Code Skill Creator** agent. Keep it inline. If already delegated, return `needs_parent_dispatch` instead of creating nested workers. Native Copilot requires adapted agent configuration and its actual `task` schema; see [harness compatibility](../../../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
 
 ## Required structure
 

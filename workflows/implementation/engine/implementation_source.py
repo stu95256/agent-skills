@@ -90,7 +90,7 @@ def branch_review(root, policy, command, timeout):
             set(s) <= {"skill", "paths", "context"} and isinstance(s.get("skill"), str)
             and isinstance(s.get("paths"), list) for s in scopes), "authorize branchScopes in policy")
     models = policy["models"]
-    plugin = Path(__file__).resolve().parents[1] / "plugins/frontend"
+    plugin = Path(__file__).resolve().parents[3] / "plugins/frontend"
     with ledger.controller(path):
         state = lab.status(root)
         require(state.get("deliveryStatus") == "awaiting_branch_review" and state.get("branchReview"),

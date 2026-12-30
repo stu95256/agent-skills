@@ -6,7 +6,7 @@ license: MIT
 
 # Dispatching Parallel Agents
 
-In VS Code Local, use `#tool:agent/runSubagent` to isolate independent investigations. Native Copilot uses its own `task` tool; check the selected harness and actual schema rather than copying Local arguments. See [compatibility rules](../../../../shared/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
+In VS Code Local, use `#tool:agent/runSubagent` to isolate independent investigations. Native Copilot uses its own `task` tool; check the selected harness and actual schema rather than copying Local arguments. See [compatibility rules](../../../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
 
 ## Preconditions
 

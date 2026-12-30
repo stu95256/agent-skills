@@ -1,0 +1,10 @@
+{
+  "skills": [
+    "incremental-implementation"
+  ],
+  "agents": [
+    "implementation",
+    "implementer",
+    "verifier"
+  ]
+}

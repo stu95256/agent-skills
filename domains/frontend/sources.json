@@ -74,10 +74,10 @@
   "frontend-api-analysis": {
     "source": "project-curated",
     "commit": "local-2026-12-29",
-    "path": "domains/frontend/skills/frontend-api-analysis",
+    "path": "workflows/design/skills/frontend-api-analysis",
     "license": "Project original, no upstream code",
     "purpose": "Trace project conventions and compare frontend operations with backend contracts.",
-    "local_adaptations": "Standalone and inline design analysis. See docs/DESIGN_ROLE_RESEARCH.zh-TW.md."
+    "local_adaptations": "Standalone and inline design analysis. See workflows/design/docs/DESIGN_ROLE_RESEARCH.zh-TW.md."
   },
   "frontend-design": {
     "source": "adapted from https://github.com/pbakaus/impeccable; retained Anthropic design guidance",
@@ -90,10 +90,10 @@
   "frontend-design-workflow": {
     "source": "project-curated",
     "commit": "local-2026-12-29",
-    "path": "domains/frontend/skills/frontend-design-workflow",
+    "path": "workflows/design/skills/frontend-design-workflow",
     "license": "Project original, no upstream code",
     "purpose": "Discuss Figma and scoped MCP evidence, resolve design questions and prepare a versioned handoff.",
-    "local_adaptations": "Original workflow. See docs/FRONTEND_DESIGN.zh-TW.md for comparison and references."
+    "local_adaptations": "Original workflow. See workflows/design/docs/FRONTEND_DESIGN.zh-TW.md for comparison and references."
   },
   "frontend-ui-engineering": {
     "source": "https://github.com/addyosmani/agent-skills",
@@ -109,7 +109,7 @@
     "path": "skills/incremental-implementation",
     "license": "MIT",
     "purpose": "Delivers changes incrementally in thin, verifiable slices. Use when implementing any feature or change that touches more than one file, or when p…",
-    "local_adaptations": "retained in domains/frontend/skills"
+    "local_adaptations": "retained in workflows/implementation/skills"
   },
   "internationalization-i18n": {
     "source": "adapted from https://github.com/i18next/i18next-cli; retained SecondSky references",

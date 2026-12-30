@@ -12,7 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "shared" / "skills" / "staged-review-workflow" / "scripts" / "review_evidence.py"
+SCRIPT = ROOT / "workflows" / "review" / "skills" / "staged-review-workflow" / "scripts" / "review_evidence.py"
 SPEC = importlib.util.spec_from_file_location("review_evidence", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 evidence = importlib.util.module_from_spec(SPEC)

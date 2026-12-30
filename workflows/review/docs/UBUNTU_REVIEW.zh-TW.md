@@ -228,7 +228,7 @@ python3 "$dispatch" run-stage --plugin-dir "$REVIEW_PLUGIN_DIR" --plan "$plan" \
 
 每個 `attempts[]` 可核對 `sessionId`、`model`、`actualModel`、`duration_seconds` 及 `usage` 下的 `input_tokens`、`output_tokens`、`cached_tokens`、`ai_credits` 和 `nano_aiu`。請以實機事件檢查欄位支援度，勿將倍率或 `nano_aiu` 自行換算成 AI Credits。
 
-取得完整原始碼後在其根目錄執行 `python3 scripts/review_eval.py --create all`，依 `shared/docs/REVIEW_EVALUATION.md` 盲測，裁定後再執行 `python3 scripts/review_eval.py --score <結果.json>`。只將個別測試 repo、領域及範圍交給全新 Coordinator。固定模型、推理預算及範圍，依序比較 Deep、Light、Quick。每輪記錄以下項目。
+取得完整原始碼後在其根目錄執行 `python3 scripts/review_eval.py --create all`，依 `workflows/review/docs/REVIEW_EVALUATION.md` 盲測，裁定後再執行 `python3 scripts/review_eval.py --score <結果.json>`。只將個別測試 repo、領域及範圍交給全新 Coordinator。固定模型、推理預算及範圍，依序比較 Deep、Light、Quick。每輪記錄以下項目。
 
 - 盲測案例、Skill Routing 命中、已知缺陷命中、誤報、漏報、未完成比例與總耗時。
 - 每席與每個 Skill 的實測用量、重試、候選數、合併重複、Validator 否決與確認數。全程可測且有確認問題時才計算每個有效問題的 token 成本。

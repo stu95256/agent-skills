@@ -55,10 +55,10 @@ copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent "${domain}-review"
 - `請對 /srv/repos/app 做輕量 branch review，source topic，target main。`
 - `請對 /srv/repos/app 做 Quick staged review。`
 
-Deep 預設每個必要技能與範圍兩席。僅明確指定 `light` 或「輕量」才使用一席。兩者都用 [Python 派工協定](../skills/staged-review-workflow/references/batch-dispatch.md) 啟動各自獨立的 CLI，缺少必要能力或證據時回報 `Incomplete`。Quick 由目前 Agent 直接審查與重檢快照，標示未經獨立驗證，不簽發正式核准。選用的 Azure 比對缺少 MCP 時註明略過。
+Deep 預設每個必要技能與範圍兩席。僅明確指定 `light` 或「輕量」才使用一席。兩者都用 [Python 派工協定](../../workflows/review/skills/staged-review-workflow/references/batch-dispatch.md) 啟動各自獨立的 CLI，缺少必要能力或證據時回報 `Incomplete`。Quick 由目前 Agent 直接審查與重檢快照，標示未經獨立驗證，不簽發正式核准。選用的 Azure 比對缺少 MCP 時註明略過。
 
 ## 其他前端工作流程
 
 **Frontend Implementation** 與 **VS Code Skill Creator** 仍使用 VS Code Local 的具名委派。兩者各自保持頂層執行，透過 `agent/runSubagent` 傳送 `agentName`、`description` 和完整 `prompt`，無須開放巢狀委派。共用的 Frontend Reviewer 接受實作任務的報告格式。請從 [前端使用指南](../../domains/frontend/docs/AGENT_USAGE_GUIDE.zh-TW.md) 取得範例。
 
-依 [VS Code Custom Agents](https://code.visualstudio.com/docs/agent-customization/custom-agents)，Local 已棄用，預計 2027 年 2 月移除。若該選項不可用，這兩套既有委派流程仍待另行移植。可用 **Chat: Manage Language Models** 設定支援工具呼叫的 BYOK 提供者，並在新會話檢查是否確實載入具名角色。VS Code 的帳號、BYOK 設定和工具權限不會自動配置獨立 CLI。參閱 [VS Code 模型設定](https://code.visualstudio.com/docs/agent-customization/language-models) 與[相容性說明](../skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
+依 [VS Code Custom Agents](https://code.visualstudio.com/docs/agent-customization/custom-agents)，Local 已棄用，預計 2027 年 2 月移除。若該選項不可用，這兩套既有委派流程仍待另行移植。可用 **Chat: Manage Language Models** 設定支援工具呼叫的 BYOK 提供者，並在新會話檢查是否確實載入具名角色。VS Code 的帳號、BYOK 設定和工具權限不會自動配置獨立 CLI。參閱 [VS Code 模型設定](https://code.visualstudio.com/docs/agent-customization/language-models) 與[相容性說明](../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。

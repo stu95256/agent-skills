@@ -16,6 +16,7 @@ from typing import Iterable
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARED = ROOT / "shared"
+WORKFLOWS = ROOT / "workflows"
 DOMAINS = ROOT / "domains"
 PLUGINS = ROOT / "plugins"
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -134,6 +135,23 @@ def copy_rendered_tree(source: Path, destination: Path, domain_id: str, title: s
                 shutil.copy2(source_path, target)
 
 
+def workflow_components(config: dict, kind: str, *, domain_sources: bool = False):
+    for name in config.get("workflows", []):
+        root = WORKFLOWS / name
+        manifest = read_json(root / "workflow.json")
+        if domain_sources and manifest.get("catalog") == "shared":
+            continue
+        for component in manifest[kind]:
+            yield root, component
+
+
+def tracked_skills(config: dict, domain_root: Path) -> dict[str, Path]:
+    skills = {path.name: path for path in skill_directories(domain_root / "skills")}
+    for root, slug in workflow_components(config, "skills", domain_sources=True):
+        skills[slug] = root / "skills" / slug
+    return skills
+
+
 def build_plugin(plugin: str, output: Path | None = None) -> Path:
     config, domain_root = load_plugin(plugin)
     domain = config["domain"]
@@ -177,7 +195,7 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
             # Point domain skill references at the vendored review workflow in this plugin.
             for markdown in (skills_out / slug).rglob("*.md"):
                 content = markdown.read_text(encoding="utf-8")
-                pattern = r"\.\./\.\./\.\./\.\./shared/skills/staged-review-workflow/references/([a-z0-9-]+\.md)"
+                pattern = r"\.\./\.\./\.\./\.\./workflows/review/skills/staged-review-workflow/references/([a-z0-9-]+\.md)"
                 filenames = set(re.findall(pattern, content))
                 for filename in filenames:
                     target_ref = skills_out / "staged-review-workflow" / "references" / filename
@@ -186,16 +204,18 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
                 if filenames:
                     markdown.write_text(content, encoding="utf-8")
 
-    for slug in shared.get("skills", []):
-        source = SHARED / "skills" / slug
-        if not source.is_dir():
-            raise ValueError(f"Plugin '{plugin}' references missing shared skill '{slug}'")
+    components = [(SHARED, slug) for slug in shared.get("skills", [])]
+    components.extend(workflow_components(config, "skills"))
+    for root, slug in components:
+        source = root / "skills" / slug
+        if not (source / "SKILL.md").is_file():
+            raise ValueError(f"Missing skill entry point: {source}")
         if slug in slugs:
             raise ValueError(f"Duplicate skill slug '{slug}' in plugin '{plugin}'")
         slugs.add(slug)
         destination = skills_out / slug
         if slug in REVIEW_MODES:
-            review_core = SHARED / "review-core" / "references"
+            review_core = root / "core" / "references"
             if review_core.is_dir():
                 for source_file in review_core.glob("*"):
                     if source_file.is_file():
@@ -206,7 +226,7 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
                             encoding="utf-8",
                         )
         if slug == "branch-review-workflow":
-            staged_support = SHARED / "skills" / "staged-review-workflow"
+            staged_support = root / "skills" / "staged-review-workflow"
             for support_dir in ("references", "scripts", "templates"):
                 source_dir = staged_support / support_dir
                 if source_dir.is_dir():
@@ -232,10 +252,10 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
         text = render_template(source.read_text(encoding="utf-8"), domain_id, title).replace("](../skills/", "](../../skills/")
         (agents_out / source.name).write_text(text, encoding="utf-8")
 
-    for agent in shared.get("agents", []):
-        source = SHARED / "agents" / "domain" / f"{agent}.agent.md"
+    for root, agent in workflow_components(config, "agents"):
+        source = root / "agents" / f"{agent}.agent.md"
         if not source.is_file():
-            raise ValueError(f"Plugin '{plugin}' references missing shared agent '{agent}'")
+            raise ValueError(f"Plugin '{plugin}' references missing workflow agent '{agent}'")
         text = render_template(source.read_text(encoding="utf-8"), domain_id, title).replace("](../skills/", "](../../skills/")
         # CLI IDs come from filenames. Never overwrite an earlier role of the same ID.
         agent_id = f"{domain_id}-{agent}"
@@ -269,7 +289,9 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
         output_docs = output / "docs"
         output_docs.mkdir(parents=True, exist_ok=True)
         (output_docs / setup_guide.name).write_text(
-            render_template(setup_guide.read_text(encoding="utf-8"), domain_id, title),
+            render_template(setup_guide.read_text(encoding="utf-8"), domain_id, title).replace(
+                "../../workflows/review/skills/", "../skills/"
+            ),
             encoding="utf-8",
         )
 
@@ -338,7 +360,7 @@ def validate_review_runtime(output: Path, config: dict, agents: dict) -> list[st
         workflow = output / "skills" / mode
         for script in REVIEW_SCRIPTS:
             path = workflow / "scripts" / f"review_{script}.py"
-            source = SHARED / "skills" / "staged-review-workflow" / "scripts" / path.name
+            source = WORKFLOWS / "review" / "skills" / "staged-review-workflow" / "scripts" / path.name
             if (not path.is_file() or not source.is_file()
                     or path.read_text(encoding="utf-8") != source.read_text(encoding="utf-8")):
                 errors.append(f"Missing or stale shared script: {path.relative_to(output)}")
@@ -438,7 +460,7 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
     review_agents = set()
     if "requiredExtension" in config:
         errors.append("Unsupported requiredExtension in CLI plugin")
-    if "domain" in config:
+    if "review" in config.get("workflows", []):
         errors.extend(validate_review_runtime(output, config, parsed))
         title = config["domain"]["title"]
         review_agents = {f"{title} {role}" for role in REVIEW_TOOLS}
@@ -587,19 +609,19 @@ def manifest_main(args: list[str]) -> int:
 
 
 def sync_check(plugin: str) -> list[str]:
-    _, domain_root = load_plugin(plugin)
+    config, domain_root = load_plugin(plugin)
     sources_path = domain_root / "sources.json"
     if not sources_path.is_file():
         return [f"{plugin}: missing sources.json"]
     sources = read_json(sources_path)
     errors: list[str] = []
-    skill_root = domain_root / "skills"
+    skills = tracked_skills(config, domain_root)
     for slug, record in sources.items():
-        if not (skill_root / slug / "SKILL.md").is_file():
+        if slug not in skills or not (skills[slug] / "SKILL.md").is_file():
             errors.append(f"{plugin}: source references missing skill '{slug}'")
         if not all(isinstance(record.get(key), str) and record[key].strip() for key in ("source", "commit", "path", "license", "local_adaptations")):
             errors.append(f"{plugin}: incomplete source metadata for '{slug}'")
-    for skill in skill_directories(skill_root):
+    for skill in skills.values():
         if skill.name not in sources:
             errors.append(f"{plugin}: missing source metadata for '{skill.name}'")
     return errors
@@ -607,8 +629,9 @@ def sync_check(plugin: str) -> list[str]:
 
 def sync_remote(plugin: str) -> list[str]:
     """Fetch each primary pinned revision into temporary repositories and show local differences."""
-    _, domain_root = load_plugin(plugin)
+    config, domain_root = load_plugin(plugin)
     sources = read_json(domain_root / "sources.json")
+    skills = tracked_skills(config, domain_root)
     errors = sync_check(plugin)
     if errors:
         return errors
@@ -637,7 +660,7 @@ def sync_remote(plugin: str) -> list[str]:
                 if not names:
                     errors.append(f"{slug}: no files at {commit}:{path}")
                     continue
-                local = domain_root / "skills" / slug
+                local = skills[slug]
                 upstream_names = {name[len(path) + 1:] for name in names}
                 local_names = {p.relative_to(local).as_posix() for p in local.rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.suffix not in {".pyc", ".pyo"}}
                 print(f"\n{slug}: primary {url}@{commit}:{path}")

@@ -1,6 +1,6 @@
 # Plan 拆解、平行調度與合併研究
 
-本文件是架構提案。第一版建議用依賴圖控制開工、資源限制控制並行度、單一佇列控制整合分支。保留現有 [Implementation](../../../shared/agents/domain/implementation.agent.md) 的驗證、審查、修復與最終驗收。所有 Git 寫入仍依執行時授權。以下未啟動任何 Worker。
+本文件是架構提案。第一版建議用依賴圖控制開工、資源限制控制並行度、單一佇列控制整合分支。保留現有 [Implementation](../agents/implementation.agent.md) 的驗證、審查、修復與最終驗收。所有 Git 寫入仍依執行時授權。以下未啟動任何 Worker。
 
 ## 原始碼與採用範圍
 
@@ -36,7 +36,7 @@ acceptance_ids: [AC03]
 checks: [orders-query-test, typecheck]
 ```
 
-範例中的檢查名稱由專案設定映射到實際命令。調度器另存 plan_hash、attempt、base_sha、task_head、candidate_sha、證據位置和整合結果。沿用現有 [SDD 帳本](../skills/subagent-driven-development/SKILL.md)，以每項 Task 的狀態取代單一 current_task 作為進度依據。只有調度器更新共享紀錄。
+範例中的檢查名稱由專案設定映射到實際命令。調度器另存 plan_hash、attempt、base_sha、task_head、candidate_sha、證據位置和整合結果。沿用現有 [SDD 帳本](../../../domains/frontend/skills/subagent-driven-development/SKILL.md)，以每項 Task 的狀態取代單一 current_task 作為進度依據。只有調度器更新共享紀錄。
 
 ## 2. 平行調度
 
@@ -50,7 +50,7 @@ checks: [orders-query-test, typecheck]
 
 ### 可重跑的排程實驗
 
-執行 `node domains/frontend/docs/schedule-study.mjs`。每列依序為情境、整合成本、實作槽數、整批耗時、動態 ID 耗時、動態最長路徑耗時。[模擬程式](schedule-study.mjs) 不讀寫 Git。
+執行 `node workflows/implementation/docs/schedule-study.mjs`。每列依序為情境、整合成本、實作槽數、整批耗時、動態 ID 耗時、動態最長路徑耗時。[模擬程式](schedule-study.mjs) 不讀寫 Git。
 
 A 契約 → B client → E hook → F 資料轉換。A 同時解鎖 C 表格與 D 篩選。G 頁面等 C、D、F，H 最後做端到端驗收。假設 F 可獨立驗收，否則應併入 E。三組 A 至 H 的耗時分別為 slowC [3,3,12,5,4,5,4,3]、slowD [3,3,4,12,4,5,4,3]、balanced [3,3,5,5,4,5,4,3]。
 

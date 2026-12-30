@@ -10,7 +10,7 @@
 
 | 問題 | 修正與來源 |
 |---|---|
-| 只有 review coordinator 有頂層 guard | [Implementation](../agents/domain/implementation.agent.md) 與 [Skill Creator](../agents/common/vscode-skill-creator.agent.md) 也加 invocation guard／`needs_parent_dispatch`；三個流程都保持 inline、單層委派。7 個 workers 均明列 `agents: []`。 |
+| 只有 review coordinator 有頂層 guard | [Implementation](../../workflows/implementation/agents/implementation.agent.md) 與 [Skill Creator](../agents/common/vscode-skill-creator.agent.md) 也加 invocation guard／`needs_parent_dispatch`；三個流程都保持 inline、單層委派。7 個 workers 均明列 `agents: []`。 |
 | named worker 缺失時改派匿名角色 | [SDD](../../domains/frontend/skills/subagent-driven-development/SKILL.md) 與 [Skill Creator](../../domains/frontend/skills/skill-creator/SKILL.md) 明定完整 `agentName`／`description`／`prompt`；缺所需角色記錄 blocked。Local 匿名呼叫繼承 parent 的指令／工具，無法當成等價的角色替代。[官方 subagents](https://code.visualstudio.com/docs/agents/run/subagents) |
 | 合法 VS Code frontmatter 被 quick validator 拒絕 | [validator](../../domains/frontend/skills/skill-creator/scripts/quick_validate.py) 接受四個 Local 可選欄位並驗證型別／值，明確讀 UTF-8；[packager](../../domains/frontend/skills/skill-creator/scripts/package_skill.py) 修正直接執行時的 import。`.skill` 匯出仍是 ZIP，不會自動安裝到 VS Code。 |
 | 評估 prompts 被當成已註冊 worker，並假設有完整 transcript | [Skill Creator](../../domains/frontend/skills/skill-creator/SKILL.md) 與 retained grader／comparator／analyzer 說明相容角色前提；read-only worker 回 JSON 由 parent 儲存；只使用實際收到的 final results／artifacts。缺獨立評估或 transcript 就記錄限制。 |
@@ -40,4 +40,4 @@ Local UI 建立的個人 agents／instructions 可使用 Profile storage；目�
 - 安裝器與 bundle builder 的 Bash syntax 通過。獨立桌上推演確認缺 evaluator 時 blocked、coordinator 被誤派時回 `needs_parent_dispatch`；這不是實際 VS Code subagent E2E。
 - 尚未驗證目標 Ubuntu／Windows Profile 的實際 named-worker 調用、特定 BYOK provider 的回應大小、Azure MCP 連線或模型效果；未把文件／JSON 輸出規約當成 host 強制保證。
 
-完整呼叫與證據交付規則見[共用相容性文件](../skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
+完整呼叫與證據交付規則見[共用相容性文件](../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。

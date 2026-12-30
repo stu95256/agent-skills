@@ -14,7 +14,7 @@
 
 ## 1. 固定輸入，先建立驗收清單
 
-- 讀取 [Design Handoff](../skills/frontend-design-workflow/references/handoff.md) 及使用者確認紀錄。設計核准沒有授予工作樹、Commit 或合併權限。現有 example.json 是 needs_input，不能直接拿去派工。
+- 讀取 [Design Handoff](../../design/skills/frontend-design-workflow/references/handoff.md) 及使用者確認紀錄。設計核准沒有授予工作樹、Commit 或合併權限。現有 example.json 是 needs_input，不能直接拿去派工。
 - 固定 designId、design revision、planId、plan revision、plan hash、repo、base SHA 與允許修改範圍。設計中的 acceptance 目前是字串陣列。建立單獨的追蹤表，以來源定位、原文、決策 ID 和穩定 AC ID 保存。順序改變保留 ID，刪除的 ID 不重用。來源語意改變需重審。
 - 每個需求分解成可反證的初始條件、動作、可觀察結果。把「清除篩選並保留排序」拆成清除、重設頁碼、保留排序欄位與方向等不同觀察。錯誤、權限、可及性及效能僅在適用時加入。保留排除項，禁止無聲擴充。
 - 對照相同模組的實際呼叫、共用 client、DTO、cache key、路由、i18n、測試和 package scripts。記錄檔案、符號與版本。找不到後端證據的必要行為須回設計流程釐清。
@@ -97,11 +97,11 @@ out_of_scope: 修改後端與全域快取策略
 
 ## 6. 與現有專案銜接
 
-[task-brief](../skills/subagent-driven-development/scripts/task-brief) 依 Markdown 的 Task 加數字標題擷取內容。建議用結構化資料作唯一來源，輸出相容的「### Task 2」標題，內文標穩定 ID T2，避免重新排序造成錯派。[現有帳本](../skills/subagent-driven-development/SKILL.md) 以 plan_hash 和 current_task 追蹤。未來要額外保存 Task 內容摘要、獨立狀態、依賴版本及驗證證據，不能只從第一個未完成項目恢復。
+[task-brief](../../../domains/frontend/skills/subagent-driven-development/scripts/task-brief) 依 Markdown 的 Task 加數字標題擷取內容。建議用結構化資料作唯一來源，輸出相容的「### Task 2」標題，內文標穩定 ID T2，避免重新排序造成錯派。[現有帳本](../../../domains/frontend/skills/subagent-driven-development/SKILL.md) 以 plan_hash 和 current_task 追蹤。未來要額外保存 Task 內容摘要、獨立狀態、依賴版本及驗證證據，不能只從第一個未完成項目恢復。
 
 ## 7. 可重跑實驗
 
-在倉庫根目錄執行 `python domains/frontend/docs/plan-task-study.py`，使用 Python 3.10 以上標準庫。程式只使用記憶體內的虛構資料。
+在倉庫根目錄執行 `python workflows/implementation/docs/plan-task-study.py`，使用 Python 3.10 以上標準庫。程式只使用記憶體內的虛構資料。
 
 - 從四份任務宣告導出四條邊，核對 T2、T3 可共同就緒。12 組故意破壞資料的案例皆觸發預期錯誤，含漏驗收、錯誤驗證 ID、引用錯版契約、重複產出者、循環、讀寫重疊等。
 - 兩個刻意保留的反例都通過結構檢查。T2 描述改成清掉排序卻仍宣稱覆蓋 AC3，T3 寫了未宣告的共享快取。這證明需另做語意審查，沒有量測真人或 Agent 找錯率。

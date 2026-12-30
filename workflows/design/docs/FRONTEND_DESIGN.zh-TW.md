@@ -87,7 +87,7 @@ copilot --plugin-dir ./plugins/frontend --agent frontend-design-validator
 | [Superpowers brainstorming](https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md) | 逐題探索需求、比較方案 | 先查指定來源，避免重問，無自動寫檔或提交 |
 | [Spec Kit clarify](https://github.com/github/spec-kit/blob/main/templates/commands/clarify.md) | 依影響排序，提供推薦與選項，答案回填規格 | 不依賴其專案目錄，以版本化 JSON 跨平台接續 |
 | [Awesome Copilot Planner](https://github.com/github/awesome-copilot/blob/main/agents/planner.agent.md) | 分離規劃角色，把可驗收行為留給後續計畫 | 設計階段不承諾技術方案 |
-| [現有 frontend-design](../skills/frontend-design/SKILL.md) 與 [design-system-patterns](../skills/design-system-patterns/SKILL.md) | 新視覺方向或元件規則需要討論時參考 | 已有稿件優先核對來源，避免自行重設風格 |
+| [現有 frontend-design](../../../domains/frontend/skills/frontend-design/SKILL.md) 與 [design-system-patterns](../../../domains/frontend/skills/design-system-patterns/SKILL.md) | 新視覺方向或元件規則需要討論時參考 | 已有稿件優先核對來源，避免自行重設風格 |
 | [Multica CLI skill](https://github.com/multica-ai/multica-cli/blob/main/skills/multica-cli/SKILL.md) | 參考工作項目與回覆模式 | 保留資料接口，不綁定 CLI 或帳號 |
 
 平台依據可查 [VS Code Plugins](https://code.visualstudio.com/learn/agents/3-agent-plugins)、[工具控制](https://code.visualstudio.com/learn/agents/1-using-tools-with-agents)、[GitHub Agent 設定](https://docs.github.com/en/copilot/reference/custom-agents-configuration)、[CLI 指令](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)與[模型清單](https://docs.github.com/en/copilot/reference/ai-models/supported-models)。

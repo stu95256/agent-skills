@@ -9,21 +9,8 @@
   "shared": {
     "skills": [
       "code-review-and-quality",
-      "staged-review-workflow",
-      "branch-review-workflow",
       "staged-commit-message",
       "azure-devops-create-pr"
-    ],
-    "agents": [
-      "design",
-      "design-validator",
-      "review",
-      "reviewer",
-      "review-validator",
-      "security-reviewer",
-      "verifier",
-      "implementation",
-      "implementer"
     ],
     "commonAgents": [
       "skill-description-optimizer",
@@ -60,5 +47,10 @@
       "Skill Description Optimizer"
     ],
     "usageGuide": "docs/AGENT_USAGE_GUIDE.zh-TW.md"
-  }
+  },
+  "workflows": [
+    "design",
+    "implementation",
+    "review"
+  ]
 }

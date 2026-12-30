@@ -10,7 +10,8 @@ Shared project-curated content is vendored into each plugin at build time. The p
 ## Repository layout
 
 ```text
-shared/                  project-curated skills, agents, instructions and review core
+workflows/               design, implementation and review agents, skills, engines and docs
+shared/                  reusable skills, common agents and instructions
 domains/frontend/        frontend skills, config, overlays, docs and sources
 domains/backend/         backend config, skeleton and domain profile
 tools/skillkit/
@@ -20,7 +21,11 @@ tests/
 plugins/                 generated plugin output
 ```
 
-`plugins/` is generated. Edit `shared/` and `domains/<domain>/`, then rebuild.
+`plugins/` is generated. Edit `workflows/`, `shared/` and `domains/<domain>/`, then rebuild.
+
+Each domain selects workflows in the top-level `workflows` list of its `plugin.config.json`. Frontend enables [design](workflows/design/workflow.json), [implementation](workflows/implementation/workflow.json) and [review](workflows/review/workflow.json). Backend enables review. Each workflow's `workflow.json` lists the skills and agent templates to install. By default the domain tracks skill provenance in `sources.json`. Set `"catalog": "shared"` for a package tracked in `shared/CURATED.md`. The builder prefixes agent IDs with the domain and applies domain overlays last. The `expected.workflows` list checks installed skill IDs.
+
+Keep workflow-specific code, contracts and guides next to the manifest. Put domain-specific routing in `domains/<domain>/overlays/` and independent utilities in `shared/`. The implementation CLI in `scripts/` loads the engine from `workflows/implementation/engine/`, which reads the design handoff schema and uses review's Copilot transport directly from this checkout.
 
 ## Quick start
 
@@ -49,23 +54,23 @@ Do not copy plugins into `~/.copilot` or install them as a second personal custo
 
 ## Frontend design
 
-Choose **Frontend Design** in VS Code Chat or run `copilot --plugin-dir ./plugins/frontend --agent frontend-design` from this repository. See the [design discussion guide](domains/frontend/docs/FRONTEND_DESIGN.zh-TW.md) for MCP scope, model selection and handoff examples.
+Choose **Frontend Design** in VS Code Chat or run `copilot --plugin-dir ./plugins/frontend --agent frontend-design` from this repository. See the [design discussion guide](workflows/design/docs/FRONTEND_DESIGN.zh-TW.md) for MCP scope, model selection and handoff examples.
 
 ## Frontend implementation
 
-The current implementation agent runs in VS Code Local. Use the [V2 CLI](domains/frontend/docs/implementation-v2/CLI.zh-TW.md) to inspect a repository, validate a plan, simulate parallel tasks or test Git integration in a fresh temporary repository. The [V2 specification](domains/frontend/docs/implementation-v2/SPEC.zh-TW.md) describes the worktree engine. Implementation ends with local results and verification evidence. A separate workflow handles pull requests.
+The current implementation agent runs in VS Code Local. Use the [V2 CLI](workflows/implementation/docs/implementation-v2/CLI.zh-TW.md) to inspect a repository, validate a plan, simulate parallel tasks or test Git integration in a fresh temporary repository. The [V2 specification](workflows/implementation/docs/implementation-v2/SPEC.zh-TW.md) describes the worktree engine. Implementation ends with local results and verification evidence. A separate workflow handles pull requests.
 
 From this source checkout, use the [M4 lab prompt](.github/prompts/frontend-implementation-lab.prompt.md) or `uv run scripts/implementation.py runtime` to check standalone Copilot CLI support. The optional `copilot-lab` exercise runs three isolated sessions against a built-in HTML task. Remote model calls may incur charges.
 
-Run `uv run scripts/implementation.py orders-lab --offline` with Node.js 18+ for a four-task orders page with parallel worktrees, bounded repairs and Node checks. This mode uses fixed worker responses. See the [CLI guide](domains/frontend/docs/implementation-v2/CLI.zh-TW.md) for preview instructions and the optional 13-session Copilot run.
+Run `uv run scripts/implementation.py orders-lab --offline` with Node.js 18+ for a four-task orders page with parallel worktrees, bounded repairs and Node checks. This mode uses fixed worker responses. See the [CLI guide](workflows/implementation/docs/implementation-v2/CLI.zh-TW.md) for preview instructions and the optional 13-session Copilot run.
 
-For an approved project, [source-check and source](domains/frontend/docs/implementation-v2/SOURCE.zh-TW.md) prepare a local patch from explicitly authorized committed files. The [source prompt](.github/prompts/frontend-implementation-source.prompt.md) guides both chat entry points. The target checkout stays unchanged.
+For an approved project, [source-check and source](workflows/implementation/docs/implementation-v2/SOURCE.zh-TW.md) prepare a local patch from explicitly authorized committed files. The [source prompt](.github/prompts/frontend-implementation-source.prompt.md) guides both chat entry points. The target checkout stays unchanged.
 
-Select [frontend-implementation-v2](.github/agents/frontend-implementation-v2.agent.md) from this checkout or launch `copilot --agent=frontend-implementation-v2`. Use `source-resume` after interruption. A patch awaits Deep Branch Review until `source-review` or `source-accept` verifies it. See [M4 acceptance](domains/frontend/docs/implementation-v2/ACCEPTANCE.zh-TW.md) for offline and platform checks.
+Select [frontend-implementation-v2](.github/agents/frontend-implementation-v2.agent.md) from this checkout or launch `copilot --agent=frontend-implementation-v2`. Use `source-resume` after interruption. A patch awaits Deep Branch Review until `source-review` or `source-accept` verifies it. See [M4 acceptance](workflows/implementation/docs/implementation-v2/ACCEPTANCE.zh-TW.md) for offline and platform checks.
 
 ## Review through Copilot CLI
 
-See the [Ubuntu and Multica deployment guide](shared/docs/UBUNTU_REVIEW.zh-TW.md) and [Copilot CLI migration plan for Ubuntu and Multica](shared/docs/COPILOT_CLI_REVIEW_MIGRATION.zh-TW.md). The same Python engine serves a terminal, VS Code Chat through its terminal, and Multica. Deep and Light use an authenticated standalone Copilot CLI with independently configured worker models. Never rely on a VS Code shim.
+See the [Ubuntu and Multica deployment guide](workflows/review/docs/UBUNTU_REVIEW.zh-TW.md) and [Copilot CLI migration plan for Ubuntu and Multica](workflows/review/docs/COPILOT_CLI_REVIEW_MIGRATION.zh-TW.md). The same Python engine serves a terminal, VS Code Chat through its terminal, and Multica. Deep and Light use an authenticated standalone Copilot CLI with independently configured worker models. Never rely on a VS Code shim.
 
 Choose **Frontend Review** or **Backend Review** and ask for `staged review` or `branch review topic into master`. Both default to Deep. To request a lighter pass, use `light staged review`, `輕量 branch review topic into main` or `quick staged review`. All profiles use Git and Python 3.10+ to inspect frozen index or commit data.
 
@@ -75,7 +80,7 @@ Choose **Frontend Review** or **Backend Review** and ask for `staged review` or 
 | Light (explicit `light` or `輕量`) | One reviewer per skill and scope | Every candidate, plus high-risk or reassigned coverage |
 | Quick (explicit) | One direct pass, no workers | Self-check only, no formal approval |
 
-Use a trusted plugin installed outside the reviewed checkout. For Deep and Light, the coordinator offers a model picker for any missing worker settings. Pick once to share a model or select separate IDs. For unattended runs set both `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL` in advance. See the [Ubuntu guide](shared/docs/UBUNTU_REVIEW.zh-TW.md) for worker credentials and terminal selection. The [stage procedure](shared/skills/staged-review-workflow/references/batch-dispatch.md) explains routing, packets and independent checks. Each worker uses a fresh session with only its own frozen input. Missing capabilities or evidence leave the review incomplete.
+Use a trusted plugin installed outside the reviewed checkout. For Deep and Light, the coordinator offers a model picker for any missing worker settings. Pick once to share a model or select separate IDs. For unattended runs set both `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL` in advance. See the [Ubuntu guide](workflows/review/docs/UBUNTU_REVIEW.zh-TW.md) for worker credentials and terminal selection. The [stage procedure](workflows/review/skills/staged-review-workflow/references/batch-dispatch.md) explains routing, packets and independent checks. Each worker uses a fresh session with only its own frozen input. Missing capabilities or evidence leave the review incomplete.
 
 ```bash
 export REVIEW_PLUGIN_DIR="$bundle/plugins/backend"
@@ -85,7 +90,7 @@ python3 "$scripts/review_dispatch.py" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent backend-review
 ```
 
-Use frontend and frontend-review together for the other domain. [Evaluation instructions](shared/docs/REVIEW_EVALUATION.md) cover the four blind cases and scoring. Older plans with no profile retain Deep requirements.
+Use frontend and frontend-review together for the other domain. [Evaluation instructions](workflows/review/docs/REVIEW_EVALUATION.md) cover the four blind cases and scoring. Older plans with no profile retain Deep requirements.
 
 ## Sources and manifests
 

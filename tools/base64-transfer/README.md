@@ -1,6 +1,6 @@
 # 用純文字傳輸 Ubuntu 審查套件
 
-套件只含完整的 `plugins/frontend/`、`plugins/backend/`、[Ubuntu 部署與驗收指南](../../shared/docs/UBUNTU_REVIEW.zh-TW.md)、`VERSION.json` 與逐檔校驗表 `SHA256SUMS`。兩套 Plugin 都包含角色、Skill、指令、授權文件和 Review 腳本。完整原始碼才有建置、單元測試與 `scripts/review_eval.py` 盲測工具。
+套件只含完整的 `plugins/frontend/`、`plugins/backend/`、[Ubuntu 部署與驗收指南](../../workflows/review/docs/UBUNTU_REVIEW.zh-TW.md)、`VERSION.json` 與逐檔校驗表 `SHA256SUMS`。兩套 Plugin 都包含角色、Skill、指令、授權文件和 Review 腳本。完整原始碼才有建置、單元測試與 `scripts/review_eval.py` 盲測工具。
 
 ## 在 Windows 建置
 

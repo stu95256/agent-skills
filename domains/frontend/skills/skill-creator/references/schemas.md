@@ -56,7 +56,7 @@ Managed by `scripts/run_loop.py`; do not hand-edit during an active run:
 ```json
 {
   "skill_name": "staged-review-workflow",
-  "skill_path": "shared/skills/staged-review-workflow",
+  "skill_path": "skills/staged-review-workflow",
   "original_description": "...",
   "current_description": "...",
   "iteration": 1,

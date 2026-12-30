@@ -15,11 +15,11 @@ try:
 except ModuleNotFoundError:
     Draft202012Validator = None
 
-ROOT = Path(__file__).resolve().parents[1] / "domains/frontend/docs/implementation-v2"
+ROOT = Path(__file__).resolve().parents[1] / "workflows/implementation/docs/implementation-v2"
 
 
 if Draft202012Validator:
-    sys.path.insert(0, str(ROOT.parents[3] / "scripts"))
+    sys.path.insert(0, str(ROOT.parents[1] / "engine"))
     import implementation as engine
     from implementation import graph
 

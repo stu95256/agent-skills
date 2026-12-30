@@ -1,0 +1,13 @@
+{
+  "catalog": "shared",
+  "skills": [
+    "staged-review-workflow",
+    "branch-review-workflow"
+  ],
+  "agents": [
+    "review",
+    "reviewer",
+    "review-validator",
+    "security-reviewer"
+  ]
+}

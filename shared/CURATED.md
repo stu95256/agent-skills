@@ -1,10 +1,10 @@
 # Project-Curated Content
 
-Project-maintained cross-domain skills, agents, instructions, review core documents and tooling are stored under `shared/`.
+Project-maintained cross-domain skills, utilities, common agents and instructions are stored under `shared/`.
 
 Domain-specific upstream or adapted skills must be declared in that domain's `sources.json`. Shared adaptations record their provenance here and retain the upstream license alongside the skill.
 
-The shared catalog includes staged/branch review workflows, staged commit, Azure DevOps PR, review and implementation agent templates, skill-authoring agents, shared instructions and review core contracts.
+The shared catalog includes staged commit, Azure DevOps PR, skill-authoring agents and common instructions. [Workflow packages](../workflows/) own their agents, skills and contracts. The frontend source registry tracks the Design and Implementation skills.
 
 | Shared skill | Provenance | Local adaptation |
 |---|---|---|

@@ -12,7 +12,7 @@ import sys
 import tempfile
 import threading
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared/skills/staged-review-workflow/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "review/skills/staged-review-workflow/scripts"))
 import review_copilot as transport
 from review_dispatch import mount_worker
 from review_preflight import load_object

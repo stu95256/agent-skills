@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared/skills/staged-review-workflow/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/review/skills/staged-review-workflow/scripts"))
 import review_copilot as cli
 
 

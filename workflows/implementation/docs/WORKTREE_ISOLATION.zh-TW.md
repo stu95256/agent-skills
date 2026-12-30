@@ -14,7 +14,7 @@
 
 ## 實驗與限制
 
-在 Git 2.53.0.windows.2、Python 3.11 的 Windows 環境，執行 `python domains/frontend/docs/worktree-isolation-study.py`。腳本只在新建暫存目錄建立測試倉庫、分支和模擬程序。使用虛構內容、獨立 Git 設定與最小環境，無連網。共 19 項檢查通過，包括刻意重現的風險。
+在 Git 2.53.0.windows.2、Python 3.11 的 Windows 環境，執行 `python workflows/implementation/docs/worktree-isolation-study.py`。腳本只在新建暫存目錄建立測試倉庫、分支和模擬程序。使用虛構內容、獨立 Git 設定與最小環境，無連網。共 19 項檢查通過，包括刻意重現的風險。
 
 | 實測 | 對引擎的要求 |
 |---|---|
@@ -37,7 +37,7 @@
 
 ## 程序與資源
 
-沿用 [Review CLI 的程序管理經驗](../../../shared/skills/staged-review-workflow/scripts/review_copilot.py)。現有 _stop 在 Windows 使用 taskkill /T，Unix 使用程序群組。實作工作可能額外啟動測試、瀏覽器或開發伺服器，需要更完整的存活證據。
+沿用 [Review CLI 的程序管理經驗](../../review/skills/staged-review-workflow/scripts/review_copilot.py)。現有 _stop 在 Windows 使用 taskkill /T，Unix 使用程序群組。實作工作可能額外啟動測試、瀏覽器或開發伺服器，需要更完整的存活證據。
 
 | 平台 | 建議與限制 |
 |---|---|

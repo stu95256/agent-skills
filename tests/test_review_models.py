@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "shared/skills/staged-review-workflow/scripts"))
+sys.path.insert(0, str(ROOT / "workflows/review/skills/staged-review-workflow/scripts"))
 import review_dispatch as dispatch
 
 FAKE = [sys.executable, str(ROOT / "tests/fake_copilot.py")]

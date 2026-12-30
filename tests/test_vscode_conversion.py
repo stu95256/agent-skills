@@ -163,7 +163,7 @@ class VSCodeConversionTests(unittest.TestCase):
                 "--eval-set",
                 str(eval_path),
                 "--skill-path",
-                str(ROOT / "shared" / "skills" / "staged-review-workflow"),
+                str(ROOT / "workflows" / "review" / "skills" / "staged-review-workflow"),
                 "--state",
                 str(state_path),
                 "--holdout",

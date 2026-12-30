@@ -14,7 +14,7 @@
 
 V2 的控制器以 Python 3.10+ 為基準。doctor、plan、validate 已可使用。run、status、resume、cancel 服務 M2 模擬帳本。git-lab、git-status、git-resume、cleanup 使用另一種識別碼的 M3 帳本。doctor 目前盤點 Git、Repo、工具路徑類型、鎖檔、根目錄腳本與磁碟。CLI 版本能力、可用模型、權限及程序回收尚未實測，明列為 unverified。
 
-先核對 [Design Handoff v1](../../skills/frontend-design-workflow/references/handoff.md) 的來源與同版核准。缺設計封包的既有計畫可繼續走原 Local 流程。V2 要求建立可追溯的設計基準，不從聊天自動推定核准。計畫核准與執行授權分開保存。run 必須取得對應 repo、planHash、允許路徑、本機分支建立、Task commit、整合和清理的適用授權。沿用已給定的授權，缺少必要操作權限時停在可驗證的階段。
+先核對 [Design Handoff v1](../../../design/skills/frontend-design-workflow/references/handoff.md) 的來源與同版核准。缺設計封包的既有計畫可繼續走原 Local 流程。V2 要求建立可追溯的設計基準，不從聊天自動推定核准。計畫核准與執行授權分開保存。run 必須取得對應 repo、planHash、允許路徑、本機分支建立、Task commit、整合和清理的適用授權。沿用已給定的授權，缺少必要操作權限時停在可驗證的階段。
 
 ## 2. 角色與模型
 

@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/implementation/engine"))
 import implementation as engine
 import implementation_git as lab
 from implementation_source import Source, Repair, branch_review, accept

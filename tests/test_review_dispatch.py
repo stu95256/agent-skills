@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "shared/skills/staged-review-workflow/scripts"))
+sys.path.insert(0, str(ROOT / "workflows/review/skills/staged-review-workflow/scripts"))
 import review_dispatch as dispatch
 from review_evidence import EvidenceStore, canonical_json
 from review_finalize import content_id, read_record, stage_results

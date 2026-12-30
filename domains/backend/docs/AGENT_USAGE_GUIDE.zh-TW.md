@@ -34,4 +34,4 @@ copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent backend-review
 - 明示 `light` 或「輕量」才使用輕量模式。每個必要技能與範圍至少一人，保留具體檢查紀錄。獨立驗證全部候選問題及高風險、拆分或重派的覆蓋範圍。
 - 明示 Quick 才由目前 Agent 直接檢查。結果標為未經獨立驗證，不簽發正式核准。
 
-依[後端選擇規則](../overlays/staged-review-workflow/references/skill-routing.md) 判定需額外檢查的風險。授權、租戶隔離或信任邊界變更須套用安全規則。Deep 與輕量模式透過 [Python 批次派工](../../../shared/skills/staged-review-workflow/references/batch-dispatch.md) 執行，缺少必要能力時回報 `Incomplete`。Azure 比對無法進行時註明略過。完整判定見[審查契約](../../../shared/skills/staged-review-workflow/references/review-contract.md)。
+依[後端選擇規則](../overlays/staged-review-workflow/references/skill-routing.md) 判定需額外檢查的風險。授權、租戶隔離或信任邊界變更須套用安全規則。Deep 與輕量模式透過 [Python 批次派工](../../../workflows/review/skills/staged-review-workflow/references/batch-dispatch.md) 執行，缺少必要能力時回報 `Incomplete`。Azure 比對無法進行時註明略過。完整判定見[審查契約](../../../workflows/review/skills/staged-review-workflow/references/review-contract.md)。
