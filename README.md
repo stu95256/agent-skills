@@ -29,6 +29,18 @@ Keep workflow-specific code, contracts and guides next to the manifest. Put doma
 
 Design, implementation and review use [one BYOK runtime](shared/runtime/copilot/) for Copilot CLI discovery, model and effort selection, isolated workers, retries and usage. The builder includes one copy at `runtime/copilot/` in each plugin. Transfer the entire plugin directory. Configure Copilot CLI and BYOK providers on the destination machine.
 
+### Worker scheduling
+
+Each review stage or implementation run defaults to 6 simultaneous workers and 10 seconds between starts. The workflows use saved preferences without prompting. From either plugin root, run the following commands to inspect, change or reset the shared preferences in `~/.config/agent-skills/dispatch.json`.
+
+```sh
+python3 runtime/copilot/settings.py
+python3 runtime/copilot/settings.py --max-concurrency 3 --launch-interval 0.5
+python3 runtime/copilot/settings.py --reset
+```
+
+For a one-time override, supply either flag to `run-stage` or an implementation dispatch command. Use `unlimited` to allow every ready job in a batch to start, subject to dependencies and implementation worktree slots. Large batches can consume substantial resources. The interval applies to actual starts, including retries. Independent commands have separate limits. Design launches one validator.
+
 ## Quick start
 
 ```powershell

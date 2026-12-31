@@ -33,3 +33,9 @@ uv run "$controller" source "${inputs[@]}"
 uv run "$controller" git-status --root "$root"
 uv run "$controller" source-review --root "$root" --policy "$policy"
 ```
+
+## 派工偏好
+
+平常直接沿用使用者設定，無須逐次詢問。`runtime --models` 的 `scheduling` 會顯示設定。預設同時最多 6 個 worker，啟動間隔 10 秒。需要單次調整時，在派工指令加上 `--max-concurrency 3 --launch-interval 0.5`。`unlimited` 只解除 worker 數量限制，仍遵守 `--slots`、相依性與驗證順序。各次執行分開計算。
+
+使用者明確要求儲存時，從 Plugin 根目錄執行 `python3 runtime/copilot/settings.py --max-concurrency 3 --launch-interval 0.5`。省略參數可查看設定，`--reset` 可恢復預設。

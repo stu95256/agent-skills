@@ -84,7 +84,7 @@ def accept(root, plan):
         return dict(status="approved", patch=result["patch"], **receipt)
 
 
-def branch_review(root, policy, command, timeout):
+def branch_review(root, policy, command, timeout, *, scheduling=None):
     import review_packets as packets
     from review_dispatch import run_stage
     path, repo, settings = lab.identify(root)
@@ -109,7 +109,7 @@ def branch_review(root, policy, command, timeout):
 
         def dispatch(stage):
             outcome = run_stage(plugin, Path(stage["path"]), command=command, timeout=timeout,
-                                max_concurrency=2, max_retries=0)
+                                max_retries=0, **(scheduling or {}))
             packets.collect(store, draft, outcome["manifest"])
 
         dispatch(primary)

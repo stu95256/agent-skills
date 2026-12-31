@@ -173,10 +173,14 @@ Branch 測試請在第一條 Python 命令把 `staged` 換成 `branch --source <
 
 ```bash
 python3 "$dispatch" run-stage --plugin-dir "$REVIEW_PLUGIN_DIR" --plan "$plan" \
-  --max-concurrency 2 --launch-interval 0 --timeout 600 --max-retries 2
+  --timeout 600 --max-retries 2
 ```
 
-上例為初始值。間隔和每次逾時以秒計，重試次數不含首次。限流時先降低並行、拉長間隔。模型可由 `--model` 明確覆寫整個階段，兩類工作需要不同模型時分別配置 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`。可用 `--effort` 覆寫整個階段的推理強度。更改模型、effort 或 prompt 會影響結果重用。不要提高重試預算來掩蓋登入、格式或模型錯誤。
+每個階段預設同時最多 6 個 Worker，啟動間隔 10 秒。平常不必重選。查看偏好可執行 `python3 "$REVIEW_PLUGIN_DIR/runtime/copilot/settings.py"`。加上 `--max-concurrency 3 --launch-interval 0.5` 就會將偏好儲存到 `~/.config/agent-skills/dispatch.json`，同一使用者的 Frontend 和 Backend 共用。加上 `--reset` 可恢復預設。搬到新電腦時可重新設定。
+
+只想調整這次派工時，把相同參數加到上面的 `run-stage` 指令。`--max-concurrency unlimited` 允許整個階段中所有就緒工作並行，請留意記憶體與供應商配額。間隔從前一個 Worker 啟動時計算，重試也適用。各階段及獨立啟動的流程分開計算。
+
+間隔和每次逾時以秒計，重試次數不含首次。限流時先降低並行、拉長間隔。模型可由 `--model` 明確覆寫整個階段，兩類工作需要不同模型時分別配置 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`。可用 `--effort` 覆寫整個階段的推理強度。更改模型、effort 或 prompt 會影響結果重用。不要提高重試預算來掩蓋登入、格式或模型錯誤。
 
 每次工作使用新的程序與 Session，明確設定 `--sync-session=off` 停用歷程同步，透過 stdin 送入 prompt。依 [GitHub 程式化介面](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) 設定 `--agent`、`--model`、`--plugin-dir`、`--no-ask-user` 與 `--output-format=json`，搭配 `--no-custom-instructions`、工具限制與關閉 MCP。Worker 設定 `tools: []`，另用 `--available-tools` 限制可見工具、`--deny-tool` 拒絕讀寫與執行權限。單獨使用 `--excluded-tools` 需列舉所有要移除的工具，升級後還可能漏掉新工具。驗收時核對事件和工具紀錄，不能有再次委派、讀取其他席位、執行 shell 或寫入受審程式碼。`/fleet` 與 Dynamic Workflows 不負責本流程的工作數或重試。不要將 Dynamic Workflows 的 `workflow.result` 當成一般 CLI Worker 回覆。
 

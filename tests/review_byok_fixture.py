@@ -10,6 +10,10 @@ def configure_byok(case, *ids):
     temp = tempfile.TemporaryDirectory()
     case.addCleanup(temp.cleanup)
     home = Path(temp.name).resolve()
+    # Keep offline fixtures fast. Scheduling tests exercise the production defaults separately.
+    prefs = home / ".config/agent-skills/dispatch.json"
+    prefs.parent.mkdir(parents=True)
+    prefs.write_text(json.dumps({"launch_interval": 0}))
     config = home / ".copilot/providers.json"
     config.parent.mkdir()
     config.write_text(json.dumps({

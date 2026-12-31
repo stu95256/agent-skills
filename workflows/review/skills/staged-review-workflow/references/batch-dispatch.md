@@ -20,6 +20,8 @@ This check does not contact a model. Missing capabilities mean `Incomplete`. Nev
 
 ## Choose worker models
 
+Use the saved scheduling preferences without asking on each run. `models` reports `scheduling`. Omit scheduling flags unless the user requests an override for this run. Pass the same overrides to every stage. `--max-concurrency` accepts a positive integer or `unlimited`. `--launch-interval` is the minimum number of seconds between worker starts within a stage, including retries. Defaults are 6 workers and 10 seconds. Only persist a change when explicitly requested, using `python3 runtime/copilot/settings.py` from the plugin root with the same options.
+
 Once per nonempty Deep or Light run, execute `python3 "$dispatch" models`. Skip for Quick. The command queries `copilot --acp --stdio` without sending a prompt. It returns BYOK models, their supported reasoning levels (`efforts` keyed by full model ID), and optional presets for each role. Catalog membership does not prove access.
 
 1. Keep `configured` IDs from `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL`. For `missing` roles, present `choices` using the host's question picker (`ask_user` when available) or a numbered list in the user's language. Allow one shared selection or separate selections in primary, validator order. Wait for explicit choices.
@@ -57,7 +59,7 @@ Set `draft` to returned `draft.path` and `plan` to `stage.path`. Keep these refe
 
 ```bash
 python3 "$dispatch" run-stage --plugin-dir "$plugin" --plan "$plan" \
-  --max-concurrency 2 --launch-interval 0 --timeout 600 --max-retries 2
+  --timeout 600 --max-retries 2
 python3 "$packets" collect --repo "$repo" --store "$store" --draft "$draft" --manifest "$manifest"
 ```
 

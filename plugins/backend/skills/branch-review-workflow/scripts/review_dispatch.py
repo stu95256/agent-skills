@@ -21,6 +21,7 @@ from copilot.picker import pick_roles
 from copilot.provider import check_effort
 from copilot.runtime import check_cli, cli_command
 from copilot.scheduler import run_jobs
+from copilot import settings
 from copilot.worker import mount_worker
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
 from review_finalize import auxiliary_findings, check_primary_policy, content_id, read_record
@@ -144,7 +145,7 @@ def doctor(plugin, *, live=False, command=None, model=None, effort=None, cancel=
                                prompt="CLI role probe. Follow your agent's role probe rule. Keep nonce.\n"
                                       + canonical_json({"nonce": nonce}).decode()))
         responses = run_jobs(probes, plugin_dir=plugin, command=command,
-                                            work_dir=root, max_retries=0, cancel=cancel)
+                                            work_dir=root, max_retries=0, cancel=cancel, **settings.resolve())
         result["checks"] = []
         sessions = set()
         for job, response in zip(probes, responses, strict=True):
@@ -340,9 +341,11 @@ def past_attempts(store, run, job):
     return attempts
 
 
-def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_concurrency=2,
-              timeout=600, max_retries=2, launch_interval=0, cancel=None):
-    if (type(max_concurrency) is not int or max_concurrency < 1 or type(max_retries) is not int
+def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_concurrency=None,
+              timeout=600, max_retries=2, launch_interval=None, cancel=None):
+    limits = settings.resolve(max_concurrency, launch_interval)
+    max_concurrency, launch_interval = limits["max_concurrency"], limits["launch_interval"]
+    if (type(max_retries) is not int
             or max_retries < 0 or not math.isfinite(timeout) or timeout <= 0
             or not math.isfinite(launch_interval) or launch_interval < 0):
         raise EvidenceError("invalid scheduling limits")
@@ -482,9 +485,8 @@ def main(argv=None):
     check.add_argument("--live", action="store_true", help="spend quota on four isolated synthetic probes")
     run = commands.add_parser("run-stage")
     run.add_argument("--plan", type=Path, required=True)
-    run.add_argument("--max-concurrency", type=int, default=2)
+    settings.add_options(run)
     run.add_argument("--timeout", type=float, default=600)
-    run.add_argument("--launch-interval", type=float, default=0)
     run.add_argument("--max-retries", type=int, default=2)
     for sub in (check, run):
         sub.add_argument("--plugin-dir", type=Path, required=True)
@@ -497,6 +499,7 @@ def main(argv=None):
             if args["pick"] and not sys.stdin.isatty():
                 raise EvidenceError("--pick requires an interactive terminal. Use models for JSON")
             options = model_options()
+            options["scheduling"] = settings.resolve()
             if args["pick"]:
                 print(*pick_models(options), sep="\t")
             else:

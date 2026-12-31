@@ -48,6 +48,7 @@ class CopilotTests(unittest.TestCase):
 
     def dispatch(self, mode="success", jobs=None, args=(), **options):
         command = options.pop("command", self.command + ["--fake-mode", mode, *args])
+        options.setdefault("launch_interval", 0)
         return cli.run_jobs(jobs or [self.job], plugin_dir=self.root, work_dir=self.root,
                             command=command, **options)
 

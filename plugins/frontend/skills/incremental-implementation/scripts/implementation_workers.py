@@ -14,7 +14,8 @@ from copilot.codec import load_object
 from copilot.models import byok_choices, valid_model_id
 from copilot.picker import pick_roles
 from copilot.provider import check_effort, provider_configured, provider_identity
-from copilot.scheduler import run_jobs
+from copilot.scheduler import LaunchGate, run_jobs
+from copilot import settings
 from copilot.worker import mount_worker, qualified_agent
 from copilot.runtime import cli_command as executable, cli_info, worker_directory
 
@@ -66,8 +67,11 @@ def role_efforts(values):
 
 
 class Workers:
-    def __init__(self, command, models, timeout=120, *, efforts=None):
+    def __init__(self, command, models, timeout=120, *, efforts=None, max_concurrency=None, launch_interval=None):
+        self.scheduling = settings.resolve(max_concurrency, launch_interval)
+        self.gate = LaunchGate(**self.scheduling)
         self.runtime = probe(command, True)
+        self.runtime["scheduling"] = self.scheduling
         require(set(models) == ROLES.keys() and set(models.values()) <= set(self.runtime["models"]),
                 "select explicit model IDs from runtime --models")
         require(1 <= timeout <= 1800, "timeout must be 1..1800 seconds per worker")
@@ -128,7 +132,7 @@ class Workers:
                        effort=self.efforts[role], providerSha256=self.providers[role], prompt=instruction + "\n" + json.dumps(packet))
             result, = run_jobs([job], plugin_dir=plugin, command=self.command,
                                          work_dir=root, timeout=self.timeout,
-                                         max_retries=0, cancel=self.cancel)
+                                         max_retries=0, cancel=self.cancel, gate=self.gate)
         if result["status"] == "unknown":
             raise RuntimeError(role + " process state unknown, inspect the lab before proceeding")
         require(result["status"] == "returned", role + " transport " + result["status"])

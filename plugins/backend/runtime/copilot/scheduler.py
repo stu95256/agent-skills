@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 
+from .settings import DEFAULTS
 from .usage import METRICS
 from .worker import _invoke, _redact
 
@@ -18,34 +19,58 @@ RETRY_DELAY = 3
 RATE_DELAY = 60
 
 
+class LaunchGate:
+    """Share capacity and actual process start times across batches in one run."""
+
+    def __init__(self, max_concurrency, launch_interval):
+        self.slots = None if max_concurrency == "unlimited" else threading.BoundedSemaphore(max_concurrency)
+        self.interval = launch_interval
+        self.lock = threading.Lock()
+        self.next_launch = 0.
+
+    def launch(self, start, cancel):
+        with self.lock:
+            while not cancel.is_set():
+                delay = self.next_launch - time.monotonic()
+                if delay <= 0:
+                    process = start()
+                    self.next_launch = time.monotonic() + self.interval
+                    return process
+                cancel.wait(min(delay, 1.))
+        return None
+
+    def invoke(self, job, attempt, command, plugin_dir, root, timeout, cancel, secrets):
+        if self.slots is not None:
+            while not self.slots.acquire(timeout=.1):
+                if cancel.is_set():
+                    attempt.update(status="cancelled")
+                    return
+        try:
+            _invoke(job, attempt, command, plugin_dir, root, timeout, cancel,
+                    lambda start: self.launch(start, cancel), secrets)
+        finally:
+            if self.slots is not None:
+                self.slots.release()
+
+
 def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir: Path,
-             max_concurrency=2, launch_interval=0., timeout=600., max_retries=2,
-             cancel: threading.Event | None = None, on_start=None, on_finish=None) -> list[dict]:
+             max_concurrency=DEFAULTS["max_concurrency"], launch_interval=DEFAULTS["launch_interval"],
+             timeout=600., max_retries=2,
+             cancel: threading.Event | None = None, gate=None, on_start=None, on_finish=None) -> list[dict]:
     """Run prepared, non-reused jobs. Journal callbacks mutate and persist attempts.
 
     One future represents one invocation. Delayed retries hold no capacity.
     The caller owns the run lock and maps SIGINT/SIGTERM onto the cancel event.
     """
+    if max_concurrency == "unlimited":
+        max_concurrency = max(1, len(jobs))
     if (type(max_concurrency) is not int or max_concurrency < 1 or type(max_retries) is not int
             or max_retries < 0 or not math.isfinite(timeout) or timeout <= 0
             or not math.isfinite(launch_interval) or launch_interval < 0):
         raise ValueError("invalid Copilot scheduling settings")
     cancel = cancel or threading.Event()
-    lock = threading.Lock()
-    next_launch = 0.
+    gate = gate or LaunchGate(max_concurrency, launch_interval)
     outcomes = [{"jobId": j["id"], "status": "failed", "attempts": list(j.get("attempts", []))} for j in jobs]
-
-    def launch(start):
-        nonlocal next_launch
-        with lock:
-            while not cancel.is_set():
-                delay = next_launch - time.monotonic()
-                if delay <= 0:
-                    process = start()
-                    next_launch = time.monotonic() + launch_interval
-                    return process
-                cancel.wait(min(delay, 1.))
-        return None
 
     def once(index):
         result, job = outcomes[index], jobs[index]
@@ -62,7 +87,7 @@ def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir
         secrets = []
         try:
             with tempfile.TemporaryDirectory(dir=work_dir) as directory:
-                _invoke(job, attempt, command, plugin_dir, Path(directory).resolve(), timeout, cancel, launch, secrets)
+                gate.invoke(job, attempt, command, plugin_dir, Path(directory).resolve(), timeout, cancel, secrets)
         except (OSError, ValueError) as exc:
             attempt.update(error=f"worker I/O failure: {exc}", retryable=False)
             if attempt["status"] != "unknown":

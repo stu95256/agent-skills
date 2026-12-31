@@ -20,7 +20,10 @@ from jsonschema import Draft202012Validator
 import implementation_ledger as ledger
 import implementation_git as lab
 
-from implementation_paths import DESIGN, SPEC
+from implementation_paths import DESIGN, RUNTIME, SPEC
+
+sys.path.insert(0, str(RUNTIME))
+from copilot import settings as dispatch_settings
 
 
 def require(value, reason):
@@ -245,6 +248,7 @@ def main():
     review = commands.add_parser("source-review")
     review.add_argument("--root", type=Path, required=True)
     review.add_argument("--policy", type=Path, required=True)
+    dispatch_settings.add_options(review)
     review.add_argument("--cli")
     review.add_argument("--timeout", type=int, default=600)
     for name in ("runtime", "copilot-lab", "orders-lab", "source", "source-check", "source-resume"):
@@ -265,6 +269,7 @@ def main():
             p.add_argument("--models", action="store_true")
             p.add_argument("--pick", action="store_true", help="select authorized BYOK model and effort candidates")
         else:
+            dispatch_settings.add_options(p)
             if name == "orders-lab":
                 mode = p.add_mutually_exclusive_group(required=True)
                 mode.add_argument("--model")
@@ -324,9 +329,10 @@ def main():
             require(settings.get("worker") == "source" and settings["policyHash"] ==
                     hashlib.sha256(json.dumps(policy, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
                     "review policy mismatch")
-            workers = adapter.Workers(adapter.executable(args.cli), policy["models"], args.timeout, efforts=policy.get("efforts", {}))
+            workers = adapter.Workers(adapter.executable(args.cli), policy["models"], args.timeout, efforts=policy.get("efforts", {}),
+                                      max_concurrency=args.max_concurrency, launch_interval=args.launch_interval)
             require(workers.providers == settings["providers"], "provider changed")
-            output.update(branch_review(root, policy, workers.command, args.timeout))
+            output.update(branch_review(root, policy, workers.command, args.timeout, scheduling=workers.scheduling))
         elif args.command == "source-accept":
             from implementation_source import accept
             output.update(accept(args.root.absolute(), load(args.review_plan)[0]))
@@ -358,12 +364,14 @@ def main():
                 project.authorize(models)
                 if resume:
                     project.check_resume(root, settings)
-                workers = adapter.Workers(adapter.executable(args.cli), models, args.timeout, efforts=policy.get("efforts", {}))
+                workers = adapter.Workers(adapter.executable(args.cli), models, args.timeout, efforts=policy.get("efforts", {}),
+                                      max_concurrency=args.max_concurrency, launch_interval=args.launch_interval)
                 project.workers, project.cancel = workers, workers.cancel
                 require(head(repo) == plan["baseSha"], "target HEAD moved")
                 if not resume:
                     root = lab.create(digest, report, args.slots, project=project)
-                output.update(root=str(root), roleModels=models, roleEfforts=workers.efforts, sourceReadOnly=True, executionEnabled=True)
+                output.update(root=str(root), roleModels=models, roleEfforts=workers.efforts,
+                              scheduling=workers.scheduling, sourceReadOnly=True, executionEnabled=True)
                 print(f"Source worktrees: {root}", file=sys.stderr, flush=True)
                 workers.run(lab, root, project)
                 output.update(lab.status(root))
@@ -372,11 +380,12 @@ def main():
             offline = getattr(args, "offline", False)
             if offline:
                 require(not (args.cli or args.verifier_model or args.reviewer_model or args.effort != "default"
-                             or args.verifier_effort or args.reviewer_effort), "offline mode cannot use CLI options")
+                             or args.verifier_effort or args.reviewer_effort or args.max_concurrency is not None
+                             or args.launch_interval is not None), "offline mode cannot use CLI options")
             else:
                 command = adapter.executable(args.cli)
             if args.command == "runtime":
-                output.update(adapter.probe(command, args.models or args.pick), status="inventory_only")
+                output.update(adapter.probe(command, args.models or args.pick), status="inventory_only", scheduling=dispatch_settings.resolve())
                 if args.pick:
                     output["selection"] = adapter.pick(output)
             else:
@@ -384,7 +393,8 @@ def main():
                               reviewer=args.reviewer_model or args.model)
                 efforts = dict(implementer=args.effort, verifier=args.verifier_effort or args.effort,
                                reviewer=args.reviewer_effort or args.effort)
-                workers = None if offline else adapter.Workers(command, models, args.timeout, efforts=efforts)
+                workers = None if offline else adapter.Workers(command, models, args.timeout, efforts=efforts,
+                                                               max_concurrency=args.max_concurrency, launch_interval=args.launch_interval)
                 project = None
                 if args.command == "orders-lab":
                     from implementation_orders import Orders

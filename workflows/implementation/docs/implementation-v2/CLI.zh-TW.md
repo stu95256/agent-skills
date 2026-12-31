@@ -203,3 +203,9 @@ uv run scripts/implementation.py validate ./plan.json --repo D:/projects/shop --
 此檔只比對輸入來源及允許清單，不能證明檔案提供者的身分，也不能授予執行權。不要依未審查的 Plan 自動產生授權。驗證器不執行 checks，也不判斷兩份證據是否真的代表前後端。需求語意、涵蓋程度、產品決策和隱性相依仍須獨立查核。
 
 正常命令退出碼 0。validate 成功狀態為 needs_independent_review。輸入或檢查錯誤回傳 blocked 和退出碼 1，命令列語法錯誤由 argparse 回傳 2。預覽和模擬均為 executionEnabled=false。後續見[正式規格](SPEC.zh-TW.md)。
+
+## 派工偏好
+
+平常直接沿用使用者設定，無須逐次詢問。`runtime --models` 的 `scheduling` 會顯示設定。預設同時最多 6 個 worker，啟動間隔 10 秒。需要單次調整時，在派工指令加上 `--max-concurrency 3 --launch-interval 0.5`。`unlimited` 只解除 worker 數量限制，仍遵守 `--slots`、相依性與驗證順序。各次執行分開計算。
+
+使用者明確要求儲存時，從 Plugin 根目錄執行 `python3 runtime/copilot/settings.py --max-concurrency 3 --launch-interval 0.5`。省略參數可查看設定，`--reset` 可恢復預設。
