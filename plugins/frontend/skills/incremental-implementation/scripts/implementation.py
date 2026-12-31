@@ -24,6 +24,7 @@ from implementation_paths import DESIGN, RUNTIME, SPEC
 
 sys.path.insert(0, str(RUNTIME))
 from copilot import settings as dispatch_settings
+from copilot.diagnostics import event, logged
 
 
 def require(value, reason):
@@ -239,6 +240,9 @@ def check_inputs(plan, digest, repo, design_path, policy_path):
     return design, policy
 
 
+@logged("implementation", {"source-accept", "source-review", "runtime", "copilot-lab", "orders-lab",
+                           "source", "source-check", "source-resume", "git-lab", "git-resume",
+                           "git-status", "cleanup", "run", "resume", "status", "cancel", "doctor", "plan", "validate"})
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -463,9 +467,12 @@ def main():
                 output["status"] = "preview_only"
             output.update(report)
     except KeyboardInterrupt:
+        event("interrupted")
         output.update(status="interrupted")
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError, sqlite3.Error) as exc:
+        event("blocked", error_type=type(exc).__name__)
         output.update(status="blocked", error=str(exc))
+    event("result", status=output["status"])
     print(json.dumps(output, ensure_ascii=True, indent=2))
     return int(output["status"] in ("blocked", "interrupted") or
                (args.command in ("run", "resume", "git-lab", "git-resume", "copilot-lab", "orders-lab", "source", "source-resume") and output["status"] != "completed"))

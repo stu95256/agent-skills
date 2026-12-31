@@ -29,7 +29,7 @@ REVIEW_TOOLS = {
 }
 REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "packets")
 COPILOT_RUNTIME = SHARED / "runtime/copilot"
-COPILOT_MODULES = ("__init__", "acp", "codec", "models", "picker", "provider", "runtime",
+COPILOT_MODULES = ("__init__", "acp", "codec", "diagnostics", "models", "picker", "provider", "runtime",
                    "scheduler", "settings", "usage", "worker")
 
 REMOVED_TERMS = {

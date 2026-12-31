@@ -22,6 +22,7 @@ from copilot.provider import provider_identity
 from copilot.scheduler import run_jobs
 from copilot.worker import mount_worker, qualified_agent
 from copilot.runtime import check_cli, cli_command, worker_directory
+from copilot.diagnostics import event, logged
 
 
 def read_input(path):
@@ -92,6 +93,7 @@ def validate(handoff, evidence, model, effort="default", *, command=None):
     return dict(report=reply, model=model, effort=effort, sessionId=attempt["sessionId"], usage=attempt["usage"])
 
 
+@logged("design", {"models", "validate"})
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -116,6 +118,7 @@ def main():
             output = validate(read_input(args.packet), read_input(args.evidence) if args.evidence else {},
                               args.model, args.effort)
     except (ValueError, OSError, subprocess.SubprocessError, RecursionError) as exc:
+        event("blocked", error_type=type(exc).__name__)
         print(json.dumps(dict(status="blocked", error=str(exc))))
         return 1
     print(json.dumps(output))

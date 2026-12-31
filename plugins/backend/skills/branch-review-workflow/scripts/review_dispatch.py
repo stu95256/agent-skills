@@ -22,6 +22,7 @@ from copilot.provider import check_effort
 from copilot.runtime import check_cli, cli_command
 from copilot.scheduler import run_jobs
 from copilot import settings
+from copilot.diagnostics import event, logged
 from copilot.worker import mount_worker
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
 from review_finalize import auxiliary_findings, check_primary_policy, content_id, read_record
@@ -476,6 +477,7 @@ def cancellation():
     return event
 
 
+@logged("review", {"models", "doctor", "run-stage"})
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -513,9 +515,11 @@ def main(argv=None):
                 result["verdict"] = "Incomplete"
         else:
             result = run_stage(plugin, args.pop("plan"), cancel=cancel, **args)
+        event("result", status="incomplete" if result.get("verdict") == "Incomplete" else "complete")
         sys.stdout.buffer.write(canonical_json(result))
         return 1 if result.get("verdict") == "Incomplete" else 0
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, subprocess.SubprocessError) as exc:
+        event("blocked", error_type=type(exc).__name__)
         output = sys.stderr if action == "models" and args["pick"] else sys.stdout
         output.buffer.write(canonical_json({"verdict": "Incomplete", "error": str(exc)}))
         return 2

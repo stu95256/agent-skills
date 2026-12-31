@@ -13,6 +13,7 @@ import time
 from .settings import DEFAULTS
 from .usage import METRICS
 from .worker import _invoke
+from .diagnostics import event
 
 
 RETRY_DELAY = 3
@@ -78,6 +79,7 @@ def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir
         if cancel.is_set():
             result.update(status="cancelled", error="stage cancelled")
             return
+        event("worker_start", attempt=number)
         if on_start:
             on_start(job, number)
         started = time.monotonic()
@@ -92,6 +94,10 @@ def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir
             if attempt["status"] != "unknown":
                 attempt["status"] = "error"
         attempt.update(endedAt=datetime.now(timezone.utc).isoformat(), duration_seconds=time.monotonic() - started)
+        event("worker_finish", attempt=number,
+              status=attempt["status"] if attempt["status"] in ("returned", "unknown", "cancelled", "error") else "other",
+              duration_ms=round(attempt["duration_seconds"] * 1000),
+              retryable=bool(attempt.get("retryable")))
         if on_finish:
             on_finish(job, attempt)
         result["attempts"].append(attempt)
