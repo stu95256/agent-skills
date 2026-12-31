@@ -73,7 +73,7 @@ def _discover(process, root, valid_model):
 
 
 def discover(command, root, config, valid_model, timeout=60):
-    env = _base_environment(root, [])
+    env = _base_environment(root)
     env.update(COPILOT_OFFLINE="true", COPILOT_PROVIDERS_CONFIG=str(config))
     argv = [*command, "--acp", "--stdio", "--no-auto-update", "--no-auto-login",
             "--no-custom-instructions", "--disable-builtin-mcps", "--disable-mcp-server=computer-use",

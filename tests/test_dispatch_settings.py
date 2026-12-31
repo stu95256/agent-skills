@@ -73,7 +73,7 @@ class DispatchSettingsTests(unittest.TestCase):
         lock = threading.Lock()
         first_pair = threading.Event()
 
-        def invoke(job, attempt, command, plugin, root, timeout, cancel, launch, secrets):
+        def invoke(job, attempt, command, plugin, root, timeout, cancel, launch):
             def start():
                 with lock:
                     starts.append(time.monotonic())
@@ -96,7 +96,7 @@ class DispatchSettingsTests(unittest.TestCase):
     def test_unlimited_starts_all_ready_workers(self):
         barrier = threading.Barrier(4, timeout=3)
 
-        def invoke(job, attempt, command, plugin, root, timeout, cancel, launch, secrets):
+        def invoke(job, attempt, command, plugin, root, timeout, cancel, launch):
             launch(lambda: True)
             barrier.wait()
             attempt.update(status="returned")

@@ -12,7 +12,7 @@ import time
 
 from .settings import DEFAULTS
 from .usage import METRICS
-from .worker import _invoke, _redact
+from .worker import _invoke
 
 
 RETRY_DELAY = 3
@@ -39,7 +39,7 @@ class LaunchGate:
                 cancel.wait(min(delay, 1.))
         return None
 
-    def invoke(self, job, attempt, command, plugin_dir, root, timeout, cancel, secrets):
+    def invoke(self, job, attempt, command, plugin_dir, root, timeout, cancel):
         if self.slots is not None:
             while not self.slots.acquire(timeout=.1):
                 if cancel.is_set():
@@ -47,7 +47,7 @@ class LaunchGate:
                     return
         try:
             _invoke(job, attempt, command, plugin_dir, root, timeout, cancel,
-                    lambda start: self.launch(start, cancel), secrets)
+                    lambda start: self.launch(start, cancel))
         finally:
             if self.slots is not None:
                 self.slots.release()
@@ -84,16 +84,14 @@ def run_jobs(jobs: list[dict], *, plugin_dir: Path, command: list[str], work_dir
         attempt = {"number": number, "status": "error", "startedAt": datetime.now(timezone.utc).isoformat(),
                    "stdout": b"", "stderr": b"", "actualModel": None, "exitCode": None,
                    "usage": dict.fromkeys(METRICS), "rateLimited": False, "retryable": False}
-        secrets = []
         try:
             with tempfile.TemporaryDirectory(dir=work_dir) as directory:
-                gate.invoke(job, attempt, command, plugin_dir, Path(directory).resolve(), timeout, cancel, secrets)
+                gate.invoke(job, attempt, command, plugin_dir, Path(directory).resolve(), timeout, cancel)
         except (OSError, ValueError) as exc:
             attempt.update(error=f"worker I/O failure: {exc}", retryable=False)
             if attempt["status"] != "unknown":
                 attempt["status"] = "error"
         attempt.update(endedAt=datetime.now(timezone.utc).isoformat(), duration_seconds=time.monotonic() - started)
-        _redact(attempt, secrets)
         if on_finish:
             on_finish(job, attempt)
         result["attempts"].append(attempt)

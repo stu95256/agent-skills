@@ -37,7 +37,7 @@ class ModelTests(unittest.TestCase):
             cli = provider
             job = dict(model="local/one", providerSha256=cli.provider_identity("local/one"))
             with dispatch.worker_directory() as root:
-                env = cli._environment(root, job, [])
+                env = cli._environment(root, job)
                 self.assertEqual("true", env["COPILOT_OFFLINE"])
                 self.assertFalse(set(TOKENS).intersection(env))
                 copied = json.loads(Path(env["COPILOT_PROVIDERS_CONFIG"]).read_bytes())

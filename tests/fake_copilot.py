@@ -155,11 +155,6 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
                      "offline": os.environ.get("COPILOT_OFFLINE"),
                      "inherited": [k for k in os.environ if k.startswith(("GIT_", "COPILOT_CUSTOM_", "TEST_SECRET"))]}
         packet = {"record": inspected}
-    if mode == "leak":
-        if config := os.getenv("COPILOT_PROVIDERS_CONFIG"):
-            print(json.loads(Path(config).read_bytes())["providers"][0]["apiKey"], file=sys.stderr)
-        else:
-            print(os.environ["COPILOT_GITHUB_TOKEN"], file=sys.stderr)
     if mode == "empty":
         return 0
     if mode == "malformed":

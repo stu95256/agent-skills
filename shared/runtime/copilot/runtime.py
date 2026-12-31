@@ -38,7 +38,7 @@ def _binary(path):
 
 
 def cli_info(command, cwd, *, require_effort=False):
-    env = _base_environment(cwd, [])
+    env = _base_environment(cwd)
     env["COPILOT_OFFLINE"] = "true"
 
     def probe(flag):

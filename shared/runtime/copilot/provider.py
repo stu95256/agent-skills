@@ -2,7 +2,6 @@
 import os
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
 
 from .codec import canonical_json, digest, load_object
 
@@ -66,7 +65,7 @@ def provider_identity(model: str, boundaries=(), *, effort="default", catalog=No
     return digest(canonical_json(_provider(model, boundaries)))
 
 
-def _base_environment(root: Path, secrets: list[str]) -> dict:
+def _base_environment(root: Path) -> dict:
     # Do not inherit the coordinator's session, custom skills, prompts, Git
     # overrides, provider, startup scripts or unrelated credentials.
     keep = ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "LANG", "LC_ALL",
@@ -76,15 +75,13 @@ def _base_environment(root: Path, secrets: list[str]) -> dict:
     home.mkdir()
     env.update(HOME=str(home), USERPROFILE=str(home), COPILOT_HOME=str(home / ".copilot"),
                TMPDIR=str(root), TEMP=str(root), TMP=str(root), COPILOT_AUTO_UPDATE="false")
-    if "HTTPS_PROXY" in env and "@" in env["HTTPS_PROXY"]:
-        secrets.extend((env["HTTPS_PROXY"], urlsplit(env["HTTPS_PROXY"]).password or ""))
     return env
 
 
-def _environment(root: Path, job: dict, secrets: list[str]) -> dict:
+def _environment(root: Path, job: dict) -> dict:
     provider = _provider(job["model"])
     check_effort(job.get("effort", "default"))
-    env = _base_environment(root, secrets)
+    env = _base_environment(root)
     home = Path(env["HOME"])
     data = canonical_json(provider)
     if "providerSha256" in job and digest(data) != job["providerSha256"]:
@@ -96,8 +93,4 @@ def _environment(root: Path, job: dict, secrets: list[str]) -> dict:
     # Suppress GitHub login and telemetry. The selected provider can still
     # be a remote endpoint and receives the supplied prompt.
     env.update(COPILOT_PROVIDERS_CONFIG=str(private), COPILOT_OFFLINE="true")
-    # Redact credential literals from CLI logs only. Never use them to query a provider.
-    profile = provider["providers"][0]
-    secrets.extend(value for key, value in profile.items()
-                   if isinstance(value, str) and re.search(r"key|token|secret|password", key, re.I))
     return env

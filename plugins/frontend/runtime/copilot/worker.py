@@ -81,8 +81,8 @@ def _process_options():
             if os.name == "nt" else {"start_new_session": True})
 
 
-def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, secrets):
-    env = _environment(root, job, secrets)
+def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch):
+    env = _environment(root, job)
     cwd = root / "work"
     cwd.mkdir()
     agent_id = job["agentId"]
@@ -146,18 +146,3 @@ def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch, se
             attempt["error"] = f"Copilot exited {process.returncode}. Check stderr and model access"
     elif process.returncode:
         attempt["error"] = f"Copilot exited {process.returncode} despite a complete result"
-
-
-def _redact(attempt, secrets):
-    for value in secrets:
-        if not value:
-            continue
-        for field in ("stdout", "stderr", "sessionEvents", "raw", "error", "actualModel", "sessionId"):
-            if attempt.get(field):
-                secret = value.encode() if isinstance(attempt[field], bytes) else value
-                if secret in attempt[field]:
-                    replacement = b"[redacted]" if isinstance(secret, bytes) else "[redacted]"
-                    attempt[field] = attempt[field].replace(secret, replacement)
-                    attempt["redacted"] = True
-    if attempt.get("redacted") and attempt["status"] == "returned":
-        attempt.update(status="error", error="worker output contained a credential")

@@ -4,7 +4,7 @@ Use one trusted, absolute `REVIEW_PLUGIN_DIR` for the requested domain. Read thi
 
 ## Prepare once
 
-Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. A worker uses a new temporary HOME and COPILOT_HOME. Workers use only BYOK models from an isolated Copilot ACP session with the current host’s private provider configuration. Always use the full `provider/id`. Never request credentials in chat or switch providers on failure. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact.
+Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. A worker uses a new temporary HOME and COPILOT_HOME. Workers use only BYOK models from an isolated Copilot ACP session with the current host’s private provider configuration. Always use the full `provider/id`. Never request credentials in chat or switch providers on failure. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact. Review saves CLI output, session events and worker replies without credential filtering. Keep these files private and check them before sharing.
 
 The following commands use Bash variables. Quote paths on all platforms. `repo` is the verified root, `store` the private directory used for [capture](capture.md), and `snapshot` the full capture descriptor ID. Use terminal equivalents on Windows.
 

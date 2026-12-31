@@ -128,6 +128,19 @@ class CopilotTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "model"):
                 parse(rows, dict(type="assistant.usage", data=dict(model="unexpected")))
 
+    def test_provider_values_do_not_change_worker_output(self):
+        config = json.loads(self.config.read_bytes())
+        raw = '{"note":"none of the checks failed"}'
+        for value in ("none", "checks"):
+            with self.subTest(value=value):
+                config["providers"][0]["apiKey"] = value
+                self.config.write_text(json.dumps(config))
+                result, = self.dispatch(jobs=[dict(self.job, prompt=json.dumps({"raw": raw}))])
+                self.assertEqual("returned", result["status"], result.get("error"))
+                attempt, = result["attempts"]
+                self.assertEqual(raw, attempt["raw"])
+                self.assertIn(value.encode(), attempt["stdout"])
+
     def test_byok_requires_private_path_and_pinned_static_provider(self):
         config = self.root / ".copilot/providers.json"
         config.parent.mkdir()
@@ -164,10 +177,7 @@ class CopilotTests(unittest.TestCase):
             copied = Path(isolated["provider"])
             self.assertNotEqual(config, copied)
             self.assertFalse(copied.exists())
-            leak, = self.dispatch("leak", [job])
-            self.assertNotIn(provider["apiKey"], repr(leak))
-            self.assertNotIn("fake-test-credential", repr(leak))
-            self.assertEqual("failed", leak["status"])
+            self.assertNotIn("fake-test-credential", repr(result))
             provider["baseUrl"] = "https://other.invalid"
             write()
             drift, = self.dispatch(jobs=[job])
@@ -195,7 +205,7 @@ class CopilotTests(unittest.TestCase):
             self.config.write_text(json.dumps(data))
             job = dict(self.job, providerSha256=providers.provider_identity(self.job["model"]))
             with tempfile.TemporaryDirectory() as directory:
-                env = providers._environment(Path(directory), job, [])
+                env = providers._environment(Path(directory), job)
                 copied = json.loads(Path(env["COPILOT_PROVIDERS_CONFIG"]).read_bytes())
                 self.assertEqual(url, copied["providers"][0]["baseUrl"])
 
