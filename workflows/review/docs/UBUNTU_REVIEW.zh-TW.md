@@ -5,7 +5,7 @@
 | 步驟 | 模型請求 | 成功能證明什麼 |
 |---|---|---|
 | 還原、Git 快照、`doctor` | 無 | 檔案完整、工具及角色存在，必要選項可辨識 |
-| `models` | 缺設定時查目錄，不發推論提示 | 可列出候選 ID，權限與額度仍須實測 |
+| `models` | 用 ACP 查詢模型與 effort，不發推論提示 | 可列出候選 ID，權限與額度仍須實測 |
 | `doctor --live` | 四次合成探測 | 各角色可回傳自己的識別碼與挑戰值 |
 | `review_packets.py smoke --live` | Deep 初審與驗證，關閉重試 | 真實 CLI 能否走完協定與報告流程 |
 | 兩領域、三模式、四個盲測案例及背景重跑 | 依任務而定 | 發現率、誤報、穩定性、成本及背景整合 |
@@ -55,14 +55,14 @@ copilot --version
 copilot --help
 ```
 
-**審查工作一律使用 BYOK。** 派工器讀取 `COPILOT_PROVIDERS_CONFIG` 指定的私人靜態 JSON，未指定時使用 `~/.copilot/providers.json`。請依 [自訂模型文件](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-llm-models) 與 `copilot help providers` 設定。初審與驗證都須使用清單內完整的 `provider/id`。每個 Worker 使用獨立的 HOME 與 COPILOT_HOME。下例示範指定其他設定檔。
+**審查工作一律使用 BYOK。** 選單由獨立 Copilot CLI 的 [ACP 介面](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) 提供。設定檔依序使用 `COPILOT_PROVIDERS_CONFIG`、`$COPILOT_HOME/providers.json` 或 `~/.copilot/providers.json`。請依 [自訂模型文件](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-llm-models) 與 `copilot help providers` 設定。初審與驗證都須使用清單內完整的 `provider/id`。每個 Worker 使用獨立的 HOME 與 COPILOT_HOME。下例示範指定其他設定檔。
 
 ```bash
 export COPILOT_PROVIDERS_CONFIG="$HOME/.config/agent-skills/providers.json"
 chmod 600 "$COPILOT_PROVIDERS_CONFIG"
 ```
 
-設定檔限本人擁有、非符號連結，位於 `$HOME/.copilot/` 或 `$HOME/.config/agent-skills/` 之下，且在受審 repo 之外。只提供指定模型需要的靜態欄位，不使用自訂命令。端點必須使用 HTTPS，只有本機回送位址可用 HTTP。URL 不含帳密、查詢參數或片段。BYOK Worker 只取得指定供應商及模型的暫存設定。供應商可直接接收提示與程式碼，計費到供應商核對。
+設定檔限本人擁有、非符號連結，位於 `$HOME/.copilot/`、`$HOME/.config/agent-skills/` 或家目錄內指定的 `COPILOT_HOME` 之下，且在受審 repo 之外。只提供指定模型需要的靜態欄位，不使用自訂命令。由 CLI 處理端點與連接埠。優先使用 HTTPS。公司允許的內網 HTTP 端點也能交給 CLI，但金鑰和程式碼傳輸時沒有 TLS 保護。BYOK Worker 只取得指定供應商及模型的暫存設定。供應商可直接接收提示與程式碼，計費到供應商核對。
 
 ## 3. 選擇領域與驗證角色
 
@@ -92,10 +92,10 @@ python3 "$dispatch" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 
 - 兩者皆未設時，選一個模型供初審與驗證共用，或分開指定兩個。若清單以文字顯示，回覆 `2` 代表共用第 2 項，`2 1` 代表初審選第 2 項、驗證選第 1 項。
 - 已設 `REVIEW_MODEL` 或 `REVIEW_VALIDATOR_MODEL` 時，僅詢問缺少的角色。兩者齊全時略過選模，仍可分別選推理強度（effort）。Quick 不派工，一律略過。
-- `efforts` 依模型列出 `capabilities.supports.reasoning_effort` 支援的等級。即使用同一個模型，也能為初審與驗證選不同等級。選 `default` 或模型未宣告等級時不傳旗標。可用 `REVIEW_EFFORT` 和 `REVIEW_VALIDATOR_EFFORT` 預設，無人值守時未指定則使用 `default`。不支援的等級會在派工前報錯。
+- `efforts` 列出 ACP 切換到各模型後回傳的 `reasoning_effort` 選項。即使用同一個模型，也能為初審與驗證選不同等級。選 `default` 或模型未宣告等級時不傳旗標。可用 `REVIEW_EFFORT` 和 `REVIEW_VALIDATOR_EFFORT` 預設，無人值守時未指定則使用 `default`。不支援的等級會在派工前報錯。
 - 在 Skill 內選擇只適用本輪，結果隨 `routes.json` 的 `models.primary`、`models.validator`、`efforts.primary` 與 `efforts.validator` 傳入初審和驗證封包。下一輪想重新選，請在啟動 Coordinator 前執行 `unset REVIEW_MODEL REVIEW_VALIDATOR_MODEL REVIEW_EFFORT REVIEW_VALIDATOR_EFFORT`。無人值守時請預設兩者，缺值時回報 `Incomplete`，不等待輸入。
 
-也可先手動查清單。程式只讀取本機 BYOK 設定，不建立審查工作、不傳送程式碼。找不到設定檔或指定的模型時會停止，請確認執行帳號的設定檔路徑、權限與完整的 `provider/id`。
+也可先手動查清單。程式以 `copilot --acp --stdio` 建立暫存會話，使用 `session/new` 與 `session/set_config_option` 查詢，不傳送推論提示或專案資料。CLI 不支援 ACP 或切換失敗時停止，不改用 GitHub 登入。找不到設定檔或指定的模型時會停止，請確認執行帳號的設定檔路徑、權限與完整的 `provider/id`。
 
 ```bash
 python3 "$dispatch" models

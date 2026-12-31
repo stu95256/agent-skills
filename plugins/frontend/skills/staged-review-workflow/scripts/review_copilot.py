@@ -32,105 +32,58 @@ METRICS = {"input_tokens": "inputTokens", "output_tokens": "outputTokens",
 
 
 def _provider_path():
-    return Path(os.getenv("COPILOT_PROVIDERS_CONFIG") or Path.home() / ".copilot/providers.json")
+    home = Path(os.getenv("COPILOT_HOME") or Path.home() / ".copilot")
+    return Path(os.getenv("COPILOT_PROVIDERS_CONFIG") or home / "providers.json")
 
 
-def _provider_config(boundaries=()):
+def provider_path(boundaries=()):
     path = _provider_path()
     home = Path.home().resolve()
+    trusted = [home / ".copilot", home / ".config/agent-skills"]
+    if os.getenv("COPILOT_HOME"):
+        custom = Path(os.environ["COPILOT_HOME"])
+        if custom.is_absolute() and custom.is_relative_to(home) and custom != home:
+            trusted.append(custom)
     if (not path.is_absolute()
-            or not any(path.is_relative_to(base) for base in (home / ".copilot", home / ".config/agent-skills"))
+            or not any(path.is_relative_to(base) for base in trusted)
             or not path.is_file() or path.resolve(strict=True) != path
             or any(path.is_relative_to(directory) for directory in boundaries)):
         raise ValueError("BYOK needs a trusted ~/.copilot/providers.json or absolute COPILOT_PROVIDERS_CONFIG")
     info = path.stat()
     if os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077):
         raise ValueError("BYOK configuration must be private to this account (chmod 600)")
-    try:
-        return load_object(path.read_text(encoding="utf-8-sig"))
-    except (ValueError, RecursionError):
-        raise ValueError("invalid static BYOK configuration") from None
+    return path
 
 
-EFFORT_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
-
-
-def _supports(model):
-    capabilities = model.get("capabilities")
-    supports = capabilities.get("supports") if isinstance(capabilities, dict) else None
-    return supports if isinstance(supports, dict) else {}
-
-
-def _levels(model):
-    levels = _supports(model).get("reasoning_effort")
-    return [level for level in EFFORT_LEVELS if level in levels] if isinstance(levels, list) else []
-
-
-def _provider(model: str, boundaries=(), *, config=None) -> dict:
-    """Select one static BYOK provider. No helper commands."""
+def _provider(model: str, boundaries=()) -> dict:
+    """Scope a worker to one provider. CLI owns endpoint and capability interpretation."""
     if "/" not in model:
         raise ValueError("BYOK requires a configured provider/id")
-    if config is None:
-        config = _provider_config(boundaries)
     name, _, model_id = model.partition("/")
+    path = provider_path(boundaries)
     try:
+        config = load_object(path.read_text(encoding="utf-8-sig"))
         provider, = [p for p in config["providers"] if p["name"] == name]
         selected, = [m for m in config["models"] if m["provider"] == name and m["id"] == model_id]
-        # Rebuild supported capabilities instead of forwarding arbitrary nested fields.
-        levels = _levels(selected)
-        supports = _supports(selected)
-        selected = {k: v for k, v in selected.items() if k not in ("name", "capabilities")}
-        url = urlsplit(provider["baseUrl"])
-        azure = provider.get("azure", {})
-        if (not name or not model_id or not url.hostname or url.username is not None or url.query or url.fragment
-                or not (url.scheme == "https" or (url.scheme == "http" and url.hostname in ("127.0.0.1", "::1", "localhost")))
-                or provider.keys() - {"name", "type", "baseUrl", "apiKey", "bearerToken", "wireApi", "azure"}
-                or any(not isinstance(v, str) for k, v in provider.items() if k != "azure")
-                or not isinstance(azure, dict) or azure.keys() - {"apiVersion"}
-                or not isinstance(azure.get("apiVersion", ""), str)
-                or selected.keys() - {"id", "provider", "wireModel", "modelId", "maxPromptTokens", "maxOutputTokens"}
-                or any(type(v) not in (str, int) for v in selected.values())):
+        if not name or not model_id or "command" in provider or "apiKeyHelper" in provider:
             raise ValueError
-        if levels:
-            allowed = {"reasoning_effort": levels}
-            if isinstance(supports.get("adaptive_thinking"), bool):
-                allowed["adaptive_thinking"] = supports["adaptive_thinking"]
-            selected["capabilities"] = {"supports": allowed}
         return {"providers": [provider], "models": [selected]}
     except (ValueError, AttributeError, KeyError, TypeError, RecursionError):
-        raise ValueError("invalid or unsupported static BYOK provider/model configuration") from None
+        raise ValueError("invalid or unavailable BYOK provider/model configuration") from None
 
 
-def check_effort(effort, levels):
-    if effort != "default" and effort not in levels:
-        raise ValueError("unsupported reasoning effort for BYOK model. Check review_dispatch.py models")
+def check_effort(effort, levels=None):
+    if (not isinstance(effort, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", effort)
+            or (levels is not None and effort != "default" and effort not in levels)):
+        raise ValueError("unsupported reasoning effort for BYOK model. Check the Copilot ACP catalog")
     return effort
 
 
-def provider_identity(model: str, boundaries=(), *, effort="default") -> str:
-    provider = _provider(model, boundaries)
-    check_effort(effort, _levels(provider["models"][0]))
-    return digest(canonical_json(provider))
-
-
-def byok_catalog():
-    config = _provider_config()
-    rows = config.get("models")
-    if not isinstance(rows, list):
-        raise ValueError("missing static BYOK models")
-    for row in rows:
-        if isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ("provider", "id")):
-            model = row["provider"] + "/" + row["id"]
-            try:
-                provider = _provider(model, config=config)
-            except ValueError:
-                continue
-            yield model, _levels(provider["models"][0])
-
-
-def byok_models():
-    for model, _ in byok_catalog():
-        yield model
+def provider_identity(model: str, boundaries=(), *, effort="default", catalog=None) -> str:
+    if catalog is not None and model not in catalog:
+        raise ValueError("model is not available in the Copilot BYOK catalog")
+    check_effort(effort, catalog[model] if catalog is not None else None)
+    return digest(canonical_json(_provider(model, boundaries)))
 
 
 def _base_environment(root: Path, secrets: list[str]) -> dict:
@@ -150,7 +103,7 @@ def _base_environment(root: Path, secrets: list[str]) -> dict:
 
 def _environment(root: Path, job: dict, secrets: list[str]) -> dict:
     provider = _provider(job["model"])
-    check_effort(job.get("effort", "default"), _levels(provider["models"][0]))
+    check_effort(job.get("effort", "default"))
     env = _base_environment(root, secrets)
     home = Path(env["HOME"])
     data = canonical_json(provider)
@@ -163,7 +116,10 @@ def _environment(root: Path, job: dict, secrets: list[str]) -> dict:
     # Suppress GitHub login and telemetry. The selected provider can still
     # be a remote endpoint and receives the supplied prompt.
     env.update(COPILOT_PROVIDERS_CONFIG=str(private), COPILOT_OFFLINE="true")
-    secrets.extend(provider["providers"][0].get(key, "") for key in ("apiKey", "bearerToken"))
+    # Redact credential literals from CLI logs only. Never use them to query a provider.
+    profile = provider["providers"][0]
+    secrets.extend(value for key, value in profile.items()
+                   if isinstance(value, str) and re.search(r"key|token|secret|password", key, re.I))
     return env
 
 

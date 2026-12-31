@@ -71,7 +71,48 @@ def record(packet: dict) -> dict:
             "inspections": {c: "Synthetic before and after check" for c in cells}}
 
 
+def acp():
+    assert "--stdio" in sys.argv and "--no-auto-login" in sys.argv
+    assert os.environ["COPILOT_OFFLINE"] == "true"
+    assert not any(k in os.environ for k in ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"))
+    config = json.loads(Path(os.environ["COPILOT_PROVIDERS_CONFIG"]).read_bytes())
+    models = {m["provider"] + "/" + m["id"]: m for m in config["models"]}
+    mid = "auto"
+    mode = option("--fake-mode")
+    for line in sys.stdin.buffer:
+        request = json.loads(line)
+        method, params = request["method"], request["params"]
+        if mode == "acp-error":
+            emit(dict(jsonrpc="2.0", id=request["id"], error=dict(message="fixture-private")))
+            return 0
+        if mode == "acp-timeout":
+            time.sleep(10)
+        if method == "initialize":
+            result = dict(protocolVersion=1)
+        else:
+            if method == "session/new":
+                assert params == dict(cwd=os.getcwd(), mcpServers=[])
+            else:
+                assert method == "session/set_config_option" and params["configId"] == "model"
+                assert params["sessionId"] == "fixture" and params["value"] in models
+                if mode != "acp-stale":
+                    mid = params["value"]
+            ids = ["auto", "hosted", *models]
+            options = [dict(type="select", id="model", currentValue=mid, options=[dict(value=m) for m in ids])]
+            levels = models.get(mid, {}).get("capabilities", {}).get("supports", {}).get("reasoning_effort", [])
+            if mode == "acp-new":
+                levels = ["low", "future"] if mid.endswith("/one") else []
+            if levels:
+                options.append(dict(type="select", id="reasoning_effort", options=[dict(value=v) for v in levels]))
+            result = dict(sessionId="fixture", configOptions=options)
+        emit(dict(jsonrpc="2.0", method="session/update", params={}))
+        emit(dict(jsonrpc="2.0", id=request["id"], result=result))
+    return 0
+
+
 def main() -> int:
+    if "--acp" in sys.argv:
+        return acp()
     if "--version" in sys.argv:
         print("GitHub Copilot CLI 0.0.0-offline")
         return 0

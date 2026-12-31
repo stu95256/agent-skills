@@ -143,7 +143,6 @@ class CopilotTests(unittest.TestCase):
                 "COPILOT_PROVIDERS_CONFIG": str(config), "REVIEW_BYOK": ""}):
             with self.assertRaisesRegex(ValueError, "provider/id"):
                 cli.provider_identity("github-model")
-            self.assertEqual([model], list(cli.byok_models()))
             with self.assertRaises(ValueError):
                 cli.provider_identity(model, [self.root])
             with self.assertRaises(ValueError):
@@ -175,7 +174,6 @@ class CopilotTests(unittest.TestCase):
             self.assertIsNone(drift["attempts"][0]["exitCode"])
             provider["command"] = "untrusted"
             write()
-            self.assertEqual([], list(cli.byok_models()))
             with self.assertRaises(ValueError):
                 cli.provider_identity(model)
 
@@ -187,8 +185,18 @@ class CopilotTests(unittest.TestCase):
             flags = [flag for flag in argv if flag.startswith("--reasoning-effort")]
             self.assertEqual([] if level == "default" else ["--reasoning-effort=high"], flags)
         selected = cli._provider(self.job["model"])["models"][0]
-        self.assertEqual({"reasoning_effort": ["low", "high"], "adaptive_thinking": True},
-                         selected["capabilities"]["supports"])
+        self.assertEqual(json.loads(self.config.read_bytes())["models"][0], selected)
+
+    def test_move_between_http_providers_without_endpoint_rules(self):
+        data = json.loads(self.config.read_bytes())
+        for url in ("http://internal.invalid/cline", "http://second.invalid:9182", "https://proxy.invalid/v1"):
+            data["providers"][0]["baseUrl"] = url
+            self.config.write_text(json.dumps(data))
+            job = dict(self.job, providerSha256=cli.provider_identity(self.job["model"]))
+            with tempfile.TemporaryDirectory() as directory:
+                env = cli._environment(Path(directory), job, [])
+                copied = json.loads(Path(env["COPILOT_PROVIDERS_CONFIG"]).read_bytes())
+                self.assertEqual(url, copied["providers"][0]["baseUrl"])
 
     def test_failure_to_start_is_recorded_once(self):
         result, = self.dispatch(command=[str(self.root / "missing")])

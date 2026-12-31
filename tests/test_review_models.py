@@ -20,11 +20,15 @@ TOKENS = ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
 class ModelTests(unittest.TestCase):
     def setUp(self):
         self.config = configure_byok(self, "one", "two")
+        self.command = [sys.executable, str(ROOT / "tests/fake_copilot.py")]
+        cli = patch.object(dispatch, "cli_command", return_value=self.command)
+        cli.start()
+        self.addCleanup(cli.stop)
         os.environ.update(REVIEW_MODEL="", REVIEW_VALIDATOR_MODEL="", REVIEW_BYOK="0")
         os.environ.update(dict.fromkeys(TOKENS, "ignored"))
 
-    def test_only_local_catalog_even_with_tokens_and_legacy_opt_out(self):
-        with patch.object(dispatch, "cli_command", side_effect=AssertionError):
+    def test_acp_even_with_tokens_and_legacy_opt_out(self):
+        with patch.dict(os.environ, COPILOT_OFFLINE="false"):
             options = dispatch.model_options()
             self.assertEqual("byok", options["source"])
             self.assertEqual(["local/one", "local/two"], options["choices"])
@@ -36,16 +40,15 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual("true", env["COPILOT_OFFLINE"])
                 self.assertFalse(set(TOKENS).intersection(env))
                 copied = json.loads(Path(env["COPILOT_PROVIDERS_CONFIG"]).read_bytes())
-                self.assertEqual([dict(provider="local", id="one")], copied["models"])
+                self.assertEqual(["one"], [m["id"] for m in copied["models"]])
 
     def test_missing_config_never_falls_back(self):
         self.config.unlink()
         with patch.object(dispatch, "cli_command", side_effect=AssertionError), self.assertRaisesRegex(ValueError, "BYOK"):
             dispatch.model_options()
 
-    def test_existing_ids_do_not_query_cli(self):
-        with patch.dict(os.environ, REVIEW_MODEL="local/one", REVIEW_VALIDATOR_MODEL="local/two"), \
-                patch.object(dispatch, "cli_command", side_effect=AssertionError):
+    def test_existing_ids_checked_against_acp(self):
+        with patch.dict(os.environ, REVIEW_MODEL="local/one", REVIEW_VALIDATOR_MODEL="local/two"):
             options = dispatch.model_options()
             self.assertEqual([], options["missing"])
             self.assertEqual(("local/one", "local/two", "default", "default"), dispatch.pick_models(options))
@@ -54,7 +57,7 @@ class ModelTests(unittest.TestCase):
                 dispatch.model_options()
 
     def test_efforts_per_role_and_model(self):
-        set_efforts(self.config, one=["low", "high", "bogus", "high"], two=["high", "max"])
+        set_efforts(self.config, one=["low", "high", "--bogus", "high"], two=["high", "max"])
         options = dispatch.model_options()
         self.assertEqual({"local/one": ["low", "high"], "local/two": ["high", "max"]}, options["efforts"])
         with patch("sys.stdin", io.StringIO("1 2\nmax\n2\nmax\n")), patch("sys.stderr", io.StringIO()):
@@ -69,6 +72,22 @@ class ModelTests(unittest.TestCase):
             os.environ["REVIEW_VALIDATOR_EFFORT"] = "max"
             with self.assertRaisesRegex(ValueError, "effort"):
                 dispatch.model_options()
+
+    def test_cli_levels_override_file_and_never_bleed_between_models(self):
+        set_efforts(self.config, one=["medium"], two=["high"])
+        choices = dispatch.byok_choices(self.command + ["--fake-mode", "acp-new"])
+        self.assertEqual({"local/one": ["low", "future"], "local/two": []}, choices)
+
+    def test_acp_error_or_stale_switch_never_falls_back(self):
+        for mode in ("acp-error", "acp-stale"):
+            with self.assertRaisesRegex(ValueError, "ACP") as caught:
+                dispatch.byok_choices(self.command + ["--fake-mode", mode])
+            self.assertNotIn("fixture-private", str(caught.exception))
+
+    def test_acp_timeout(self):
+        with dispatch.worker_directory() as root, self.assertRaisesRegex(ValueError, "ACP"):
+            dispatch.review_acp.discover(self.command + ["--fake-mode", "acp-timeout"], root, self.config,
+                                         dispatch.valid_model_id, timeout=.5)
 
     def test_catalog_and_one_or_two_numbers(self):
         options = dispatch.model_options()

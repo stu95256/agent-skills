@@ -2,7 +2,7 @@
 
 保留完整的 `plugins/frontend/`。控制器使用同一個 Plugin 內的設計交接規格、審查引擎與角色。部署目錄應位於受審專案外。從含有 `plugins/` 的目錄啟動，下列範例使用 Bash。
 
-需要 Git、Python 3.10+ 和 uv。uv 會準備控制器宣告的 jsonschema 依賴。若環境已安裝 `jsonschema==4.26.0`，可改用 `python3`。實際派工需要獨立 Copilot CLI 與私人 BYOK 設定，預設為 `~/.copilot/providers.json`。Ubuntu 請設定檔案權限為 600。程式檢查依專案準備 Node.js 等工具。
+需要 Git、Python 3.10+ 和 uv。uv 會準備控制器宣告的 jsonschema 依賴。若環境已安裝 `jsonschema==4.26.0`，可改用 `python3`。選模與派工需要支援 ACP 模型切換的獨立 Copilot CLI 與私人 BYOK 設定，預設為 `~/.copilot/providers.json`。Ubuntu 請設定檔案權限為 600。程式檢查依專案準備 Node.js 等工具。
 
 ```bash
 skill="$PWD/plugins/frontend/skills/incremental-implementation"

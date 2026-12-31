@@ -18,6 +18,7 @@ import threading
 import time
 import uuid
 
+import review_acp
 import review_copilot
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
 from review_finalize import auxiliary_findings, check_primary_policy, content_id, read_record
@@ -100,7 +101,7 @@ def plugin_roles(plugin):
                  "templates/validator-prompt.md", "templates/validator-claims-prompt.md",
                  "templates/validator-coverage-prompt.md", "scripts/review_packets.py",
                  "scripts/review_finalize.py", "scripts/review_snapshot.py", "scripts/review_dispatch.py",
-                 "scripts/review_copilot.py", "scripts/review_preflight.py", "scripts/review_evidence.py",
+                 "scripts/review_copilot.py", "scripts/review_acp.py", "scripts/review_preflight.py", "scripts/review_evidence.py",
                  "../branch-review-workflow/templates/subagent-prompt.md", "../code-review-and-quality/SKILL.md"):
         if not (workflow / path).is_file():
             raise EvidenceError(f"missing plugin resource: {path}")
@@ -132,7 +133,7 @@ EFFORT_VARS = {"primary": "REVIEW_EFFORT", "validator": "REVIEW_VALIDATOR_EFFORT
 def requested_effort(kind, explicit=None):
     variable = EFFORT_VARS["validator" if kind == "validator" else "primary"]
     value = explicit if explicit is not None else os.getenv(variable) or "default"
-    return review_copilot.check_effort(value, review_copilot.EFFORT_LEVELS)
+    return review_copilot.check_effort(value)
 
 
 def requested_model(kind, explicit=None):
@@ -148,8 +149,10 @@ def valid_model_id(value):
     return len(value) <= 256 and re.fullmatch(part + "/" + part + r"(?:/[a-zA-Z0-9._:+-]+)*", value)
 
 
-def byok_choices():
-    efforts = {mid: levels for mid, levels in review_copilot.byok_catalog() if valid_model_id(mid)}
+def byok_choices(command=None, store=None):
+    config = review_copilot.provider_path(store.boundaries if store else ())
+    with worker_directory(store) as root:
+        efforts = review_acp.discover(command or cli_command(), root, config, valid_model_id)
     if not efforts:
         raise EvidenceError("no selectable BYOK models. Check providers.json")
     return efforts
@@ -245,6 +248,7 @@ def doctor(plugin, *, live=False, command=None, model=None, effort=None, cancel=
                       provider="byok", model_access="unknown", live=live)
         if not live:
             return result
+        catalog = byok_choices(command)
         probes = []
         for index, role in enumerate(("Reviewer", "Reviewer", "Security Reviewer", "Review Validator")):
             name = domain + " " + role
@@ -252,7 +256,7 @@ def doctor(plugin, *, live=False, command=None, model=None, effort=None, cancel=
             kind = "validator" if index == 3 else "primary"
             mid = requested_model(kind, model)
             level = requested_effort(kind, effort)
-            provider = review_copilot.provider_identity(mid, effort=level)
+            provider = review_copilot.provider_identity(mid, effort=level, catalog=catalog)
             probes.append(dict(id=f"probe-{index}", agentId=roles[name][0], nonce=nonce,
                                agentSha256=digest(roles[name][1].encode()),
                                pluginDir=mount_worker(root, roles[name], name), attempts=[],
@@ -315,7 +319,7 @@ def required(value):
     return value
 
 
-def freeze_jobs(store, plan, roles, model, effort=None):
+def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
     if plan.get("schema") != "review-stage-v1" or plan.get("kind") not in KINDS:
         raise EvidenceError("invalid stage plan")
     safe_id(plan["runId"])
@@ -333,6 +337,7 @@ def freeze_jobs(store, plan, roles, model, effort=None):
     string_ids([safe_id(j["id"]).lower() for j in plan["jobs"]], "jobs")
     packets, reviewers, batches, frozen = [], [], [], []
     angles = {}
+    catalog = None
     for job in plan["jobs"]:
         kind, name, expected = job["resultKind"], job["agentName"], job["expected"]
         required(job["description"])
@@ -397,7 +402,9 @@ def freeze_jobs(store, plan, roles, model, effort=None):
         agent_id, content = roles[name]
         selected = requested_model(kind, model or job.get("model", plan.get("model")))
         level = requested_effort(kind, effort if effort is not None else job.get("effort", plan.get("effort")))
-        provider = review_copilot.provider_identity(selected, store.boundaries, effort=level)
+        if catalog is None:
+            catalog = byok_choices(command, store)
+        provider = review_copilot.provider_identity(selected, store.boundaries, effort=level, catalog=catalog)
         frozen.append({**job, "providerSha256": provider, "agentId": agent_id, "agentSha256": digest(content.encode()),
                        "model": selected, "effort": level, "promptPath": store.publish(data)["path"]})
     if plan["kind"] == "primary" and any(len(group) < 2 for group in angles.values()):
@@ -481,8 +488,8 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
                     job["model"] = previous[-1]["model"]
                     if inherit_effort:
                         job["effort"] = previous[-1].get("effort", "default")
-    plan["jobs"] = freeze_jobs(store, plan, roles, model, effort)
     command = command or cli_command()
+    plan["jobs"] = freeze_jobs(store, plan, roles, model, effort, command=command)
     run = store.root / "dispatch" / plan["runId"]
     store.check_path(run)
     run.mkdir(parents=True, exist_ok=True)
@@ -602,7 +609,7 @@ def main(argv=None):
     for sub in (check, run):
         sub.add_argument("--plugin-dir", type=Path, required=True)
         sub.add_argument("--model")
-        sub.add_argument("--effort", "--reasoning-effort", choices=("default", *review_copilot.EFFORT_LEVELS))
+        sub.add_argument("--effort", "--reasoning-effort", help="default or a level offered by Copilot ACP")
     args = vars(parser.parse_args(argv))
     action = args.pop("action")
     try:

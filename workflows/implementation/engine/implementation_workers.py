@@ -68,7 +68,7 @@ def probe(command, models=False):
                 credentialConfigured=transport._provider_path().is_file(),
                 supportsEffort="--reasoning-effort" in flags)
     if models:
-        catalog = byok_choices()
+        catalog = byok_choices(command)
         info.update(models=list(catalog), efforts=catalog)
     return info
 
@@ -82,7 +82,7 @@ def pick(runtime):
 
 def role_efforts(values):
     require(isinstance(values, dict) and values.keys() <= ROLES.keys(), "invalid effort roles")
-    return {role: transport.check_effort(values.get(role, "default"), transport.EFFORT_LEVELS) for role in ROLES}
+    return {role: transport.check_effort(values.get(role, "default")) for role in ROLES}
 
 
 class Workers:
@@ -95,7 +95,8 @@ class Workers:
         self.efforts = role_efforts({} if efforts is None else efforts)
         require(self.runtime["supportsEffort"] or all(v == "default" for v in self.efforts.values()),
                 "CLI lacks --reasoning-effort")
-        self.providers = {k: transport.provider_identity(v, effort=self.efforts[k]) for k, v in models.items()}
+        self.providers = {k: transport.provider_identity(v, effort=self.efforts[k], catalog=self.runtime["efforts"])
+                          for k, v in models.items()}
         self.sessions = set()
         self.session_lock = threading.Lock()
         self.cancel = threading.Event()

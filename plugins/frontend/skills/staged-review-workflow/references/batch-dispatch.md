@@ -4,7 +4,7 @@ Use one trusted, absolute `REVIEW_PLUGIN_DIR` for the requested domain. Read thi
 
 ## Prepare once
 
-Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. A worker uses a new temporary HOME and COPILOT_HOME. Workers use only BYOK models listed in the private static `COPILOT_PROVIDERS_CONFIG` file (default `~/.copilot/providers.json`). Always use the full `provider/id`. Never request credentials in chat or switch providers on failure. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact.
+Verify the folder, domain and coordinator source before proceeding. Use a private external store per run. A worker uses a new temporary HOME and COPILOT_HOME. Workers use only BYOK models from an isolated Copilot ACP session with the current host’s private provider configuration. Always use the full `provider/id`. Never request credentials in chat or switch providers on failure. Consult the Ubuntu deployment guide before first use. Do not include credentials in a prompt, plan or artifact.
 
 The following commands use Bash variables. Quote paths on all platforms. `repo` is the verified root, `store` the private directory used for [capture](capture.md), and `snapshot` the full capture descriptor ID. Use terminal equivalents on Windows.
 
@@ -20,12 +20,12 @@ This check does not contact a model. Missing capabilities mean `Incomplete`. Nev
 
 ## Choose worker models
 
-Once per nonempty Deep or Light run, execute `python3 "$dispatch" models`. Skip for Quick. The command reads local BYOK models, their supported reasoning levels (`efforts` keyed by full model ID), and optional presets for each role. Catalog membership does not prove access.
+Once per nonempty Deep or Light run, execute `python3 "$dispatch" models`. Skip for Quick. The command queries `copilot --acp --stdio` without sending a prompt. It returns BYOK models, their supported reasoning levels (`efforts` keyed by full model ID), and optional presets for each role. Catalog membership does not prove access.
 
 1. Keep `configured` IDs from `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL`. For `missing` roles, present `choices` using the host's question picker (`ask_user` when available) or a numbered list in the user's language. Allow one shared selection or separate selections in primary, validator order. Wait for explicit choices.
 2. Even when both models are preset, check `configuredEfforts` from `REVIEW_EFFORT` and `REVIEW_VALIDATOR_EFFORT`. For each unset role with supported levels, ask for reasoning effort using only `default` and the chosen model's `efforts` list. Offer independent choices even for a shared model. Explain that `default` omits the CLI flag. For an empty list use `default` without asking. Reject incompatible presets.
 3. Record exact IDs and levels in the top-level `models` and `efforts` fields of routes.json. The packet builder pins them for both stages. Keep choices local to this run. Never infer from the chat model, pass user text to a shell or rely on shell variables persisting across calls.
-4. Stop on cancellation. If unattended, report `Incomplete` for missing model IDs and use `default` for unset efforts. On lookup failure check the private BYOK configuration and both provider/id values. Never call terminal-only `--pick` from a tool.
+4. Stop on cancellation. If unattended, report `Incomplete` for missing model IDs and use `default` for unset efforts. On lookup failure check CLI support for ACP model switching, the private BYOK configuration and both provider/id values. Never call terminal-only `--pick` from a tool.
 
 ## Plan and primary stage
 

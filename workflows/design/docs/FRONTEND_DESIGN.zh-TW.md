@@ -58,7 +58,7 @@ packages/api-client，以及後端 MCP 的 Orders v2 規格和對應程式碼。
 
 一般看稿由 Frontend Design 自查。需要獨立驗證時，由主持人提供固定版號的 JSON 與去識別化證據。確認允許將這些資料送至所選 BYOK 端點。驗證程序不能存取專案、MCP 或其他工具，請在證據 JSON 物件中附上必要節錄。
 
-在原始碼或 Ubuntu 封包根目錄執行下列命令。設定檔預設位於 `~/.copilot/providers.json`，也可用 `COPILOT_PROVIDERS_CONFIG` 指定受信任的絕對路徑。Linux 上限本人讀寫，請設為 `chmod 600`。選單只讀本機設定。選擇 `default` 時省略推理強度旗標。
+在原始碼或 Ubuntu 封包根目錄執行下列命令。設定檔預設位於 `~/.copilot/providers.json`，也可用 `COPILOT_PROVIDERS_CONFIG` 指定受信任的絕對路徑。Linux 上限本人讀寫，請設為 `chmod 600`。選單透過 Copilot CLI 的 ACP 介面切換模型並讀取可用的 effort，不送出推論提示。選擇 `default` 時省略推理強度旗標。
 
 ```bash
 dispatcher="$PWD/plugins/frontend/skills/frontend-design-workflow/scripts/design_dispatch.py"

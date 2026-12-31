@@ -57,11 +57,11 @@ def validate(handoff, evidence, model, effort="default", *, command=None):
             or not isinstance(handoff["designId"], str) or not handoff["designId"].strip()
             or type(handoff["revision"]) is not int or handoff["revision"] < 1):
         raise ValueError("expected a versioned design handoff")
-    catalog = byok_choices()
+    command = command or cli_command()
+    catalog = byok_choices(command)
     if model not in catalog:
         raise ValueError("select a BYOK provider/id from models")
-    provider = transport.provider_identity(model, effort=effort)
-    command = command or cli_command()
+    provider = transport.provider_identity(model, effort=effort, catalog=catalog)
     role = AGENT.read_text(encoding="utf-8")
     packet = dict(protocol="design-validation-v1", handoff=handoff, evidence=evidence)
     rules = [SKILL / "references/handoff.md", SKILL / "references/handoff.schema.json",

@@ -27,7 +27,7 @@ REVIEW_TOOLS = {
     "Security Reviewer": [],
     "Review Validator": [],
 }
-REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "packets")
+REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "acp", "packets")
 
 REMOVED_TERMS = {
     "agent-skills.review-dispatcher",

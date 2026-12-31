@@ -13,7 +13,7 @@ def configure_byok(case, *ids):
     config = home / ".copilot/providers.json"
     config.parent.mkdir()
     config.write_text(json.dumps({
-        "providers": [dict(name="local", type="openai", baseUrl="http://localhost:8080/v1", apiKey="fixture-private")],
+        "providers": [dict(name="local", type="openai", baseUrl="http://fixture.invalid/v1", apiKey="fixture-private")],
         "models": [dict(provider="local", id=mid, name="Demo", capabilities={"supports": {}}) for mid in ids]
     }))
     config.chmod(0o600)

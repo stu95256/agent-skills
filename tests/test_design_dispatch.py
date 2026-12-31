@@ -31,7 +31,7 @@ class DesignDispatchTests(unittest.TestCase):
             dispatch.validate(self.packet, {}, "local/demo", command=self.command + ["--fake-mode", "stale"])
 
     def test_no_fallback_or_unsupported_level(self):
-        with patch.object(dispatch, "cli_command", side_effect=AssertionError):
+        with patch.object(dispatch, "cli_command", return_value=self.command):
             for model, level in (("demo", "low"), ("local/missing", "default"), ("local/demo", "max")):
                 with self.assertRaises(ValueError):
                     dispatch.validate(self.packet, {}, model, level)

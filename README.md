@@ -52,6 +52,10 @@ Install a plugin through VS Code:
 
 Do not copy plugins into `~/.copilot` or install them as a second personal customization catalog.
 
+## BYOK worker discovery
+
+Design, Implementation and Review query the installed Copilot CLI through [ACP over stdio](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server). Configure BYOK on each host, then confirm the models in `/model`. Discovery creates a temporary offline session, switches the active model to read its effort options and sends no inference prompt. It requires an ACP-capable CLI and never falls back to GitHub authentication. The worker receives only the selected profile and model. The plugin does not assign an endpoint or port. Prefer HTTPS because plain HTTP exposes credentials and prompts in transit.
+
 ## Frontend design
 
 Choose **Frontend Design** in VS Code Chat or run `copilot --plugin-dir ./plugins/frontend --agent frontend-design` from this repository. For independent BYOK validation use `python3 plugins/frontend/skills/frontend-design-workflow/scripts/design_dispatch.py models --pick`. See the [design discussion guide](workflows/design/docs/FRONTEND_DESIGN.zh-TW.md) for MCP scope, model selection and handoff examples.
