@@ -248,6 +248,26 @@ class ReviewAutomationTests(unittest.TestCase):
         self.assertEqual("D", deleted["status"])
         self.assertIsNone(deleted["new"])
 
+    def test_lockfiles_excluded_from_diff_blobs_and_context(self):
+        self.git("checkout", "-qb", "feature")
+        (self.repo / "app").mkdir()
+        for name in snapshot.JS_LOCKFILES:
+            path = self.repo / ("." if name == "package-lock.json" else "app") / name
+            path.write_bytes(b"excluded-lock-content")
+        self.git("add", ".")
+        mixed = self.staged()
+        self.assertEqual([self.path.name], [f["path"] for f in mixed["files"]])
+        self.assertNotIn(b"excluded-lock-content", self.store.get(mixed["patch"]["id"]))
+        snapshot.verify_snapshot(self.store, self.snapshot_ref)
+        self.git("restore", "--staged", "--", self.path.name)
+        self.assertEqual("empty", self.staged()["state"])
+        self.git("commit", "-qm", "locks only")
+        branch = snapshot.capture_snapshot(self.store, "branch", target="master")
+        self.assertEqual("empty", branch["state"])
+        snapshot.verify_snapshot(self.store, self.publish(branch))
+        with self.assertRaisesRegex(snapshot.SnapshotError, "lockfile excluded"):
+            snapshot.view(self.store, branch, ["app/yarn.lock"])
+
     def test_branch_ignores_index_and_ref_movement(self) -> None:
         self.git("checkout", "-qb", "feature")
         self.git("commit", "-qm", "contribution")

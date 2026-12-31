@@ -11,7 +11,7 @@ python <helper> view --repo <root> --store <store> --snapshot <snapshot.id> [--p
 python <helper> recheck --repo <root> --store <store> --snapshot <snapshot.id>
 ```
 
-Run one capture. Keep the returned `snapshot` descriptor. Use its full `id` (sha256:…), distinct from the short `snapshot_id`. Stop on `empty`. On failure report `Incomplete` with the reason.
+Run one capture. Keep the returned `snapshot` descriptor. Use its full `id` (sha256:…), distinct from the short `snapshot_id`. Stop on `empty`, including lockfile-only changes. Staged and Branch exclude package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml, yarn.lock, bun.lock and bun.lockb at any depth. Never read or attach these files as context or additional evidence, even when a specialist requests them. Keep package.json in scope. On failure report `Incomplete` with the reason.
 
 First run `view` without paths for Git identities, path inventory and the patch descriptor. Read its actual bytes. Then repeat `--path` to request frozen base/new blob descriptors for changed files or unchanged callers, tests and config. Read the relevant `content.path` bytes, respecting deletions and renames. Avoid loading the full snapshot JSON with its entire tree maps. Use the frozen entries for targeted lookup when a path is unknown. Missing or unreadable material scope remains a gap. No live worktree reads as substitutes.
 

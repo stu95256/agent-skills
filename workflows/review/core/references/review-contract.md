@@ -17,7 +17,7 @@ For changes spanning frontend and backend behavior, keep one pinned snapshot and
 Record known missing required work in the [finalization plan](automation.md#finalization-plan) before dispatch: keep identified Skills in `preflight.required_cells` even without seats; when unavailable routing prevents identifying the Skill, record the affected changed path and missing review in `required_gaps`. Do not use `limits` in place of either. Continue available work and preserve its confirmed findings.
 
 Required coverage cells are `(skill, path/hunk)`:
-- Baseline covers every changed file/hunk, including deletions, renames, config and lockfiles.
+- Baseline covers every changed file/hunk, including deletions, renames, config and in-scope lockfiles. Exclude JavaScript package manager lockfiles at every depth.
 - Specialists cover every hunk assigned to their risk, with pinned callers/contracts available.
 - Every cell needs at least two independent completed valid seats; disjoint assignments, shards and validators cannot lower or fill that quorum.
 - Each seat explicitly partitions its assignment into `reviewed_scope` and `unreviewed_scope`. Only complete inspection counts. Unsupported binaries or inaccessible behavior remain gaps; irrelevant assets may have justified metadata-only coverage.

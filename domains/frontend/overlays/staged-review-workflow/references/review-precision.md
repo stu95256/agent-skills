@@ -17,7 +17,7 @@ Checked 2026-11-02. These sources support mechanics; Low/nit policy and batch si
 Review uses [Copilot CLI programmatic mode](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) and [custom agents](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference). See [runtime boundaries](vscode-copilot-compatibility.md) for other catalog workflows.
 
 - [Azure DevOps MCP overview](https://learn.microsoft.com/en-us/azure/devops/mcp-server/mcp-server-overview?view=azure-devops) and [remote configuration](https://learn.microsoft.com/en-us/azure/devops/mcp-server/remote-mcp-server?view=azure-devops): PR/work-item reads depend on available toolsets and authentication. The optional check does not create a connection or request write access. Documented remote configuration uses `ado-remote-mcp`; local deployments commonly use `ado`, with actual names discovered at runtime.
-- [npm lockfile reference](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/): package entries identify exact resolution and integrity. Use the affected importer's equivalent entries for npm, pnpm or Yarn and account for patches/overrides before relying on implementation behavior.
+- Skip JavaScript package manager lockfiles. Use independently verified package metadata and source for version-specific claims. Disclose any unresolved version or patch assumptions.
 
 ## Behavioral evaluation cases
 

@@ -96,6 +96,16 @@ def patch_blobs_match(patch: bytes, changed: list[dict[str, Any]], old: dict, ne
     return True
 
 
+# Filter before Git generates patches, stats or rename candidates.
+JS_LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb")
+DIFF_SCOPE = ("--", *(f":(top,exclude,glob)**/{name}" for name in JS_LOCKFILES))
+
+
+def branch_contribution(base_sha, source_sha, names, old, new):
+    # A reverted branch still needs log inspection. A lockfile-only delta does not.
+    return bool(names) or (base_sha != source_sha and old == new)
+
+
 def capture_snapshot(store: EvidenceStore, mode: str, source: str | None = None,
                      target: str = "master", fetch_remote: str | None = None) -> dict[str, Any]:
     cap = Capture(store)
@@ -107,10 +117,10 @@ def capture_snapshot(store: EvidenceStore, mode: str, source: str | None = None,
             manifest = cap.git("ls-files", "--stage", "-z")
             new = entries(manifest, True)
             base = [] if head.startswith("unborn:") else [head]
-            patch = cap.git("diff", "--cached", "--find-renames", "--full-index", "--binary", *base)
-            names = cap.git("diff", "--cached", "--find-renames", "--name-status", "-z", *base)
-            stat = cap.git("diff", "--cached", "--stat", *base)
-            check = cap.git("diff", "--cached", "--check", *base, allowed=(0, 1, 2, 3))
+            patch = cap.git("diff", "--cached", "--find-renames", "--full-index", "--binary", *base, *DIFF_SCOPE)
+            names = cap.git("diff", "--cached", "--find-renames", "--name-status", "-z", *base, *DIFF_SCOPE)
+            stat = cap.git("diff", "--cached", "--stat", *base, *DIFF_SCOPE)
+            check = cap.git("diff", "--cached", "--check", *base, *DIFF_SCOPE, allowed=(0, 1, 2, 3))
             if head == cap.head() and manifest == cap.git("ls-files", "--stage", "-z"):
                 break
             if attempt:
@@ -159,17 +169,17 @@ def capture_snapshot(store: EvidenceStore, mode: str, source: str | None = None,
             raise SnapshotError("exactly one merge base is required")
         base_sha = bases[0].decode("ascii")
         identities = {"source_sha": source_sha, "target_sha": target_sha, "merge_base_sha": base_sha}
-        patch = cap.git("diff", "--find-renames", "--full-index", "--binary", base_sha, source_sha)
-        names = cap.git("diff", "--find-renames", "--name-status", "-z", base_sha, source_sha)
-        stat = cap.git("diff", "--stat", base_sha, source_sha)
-        check = cap.git("diff", "--check", base_sha, source_sha, allowed=(0, 1, 2, 3))
+        patch = cap.git("diff", "--find-renames", "--full-index", "--binary", base_sha, source_sha, *DIFF_SCOPE)
+        names = cap.git("diff", "--find-renames", "--name-status", "-z", base_sha, source_sha, *DIFF_SCOPE)
+        stat = cap.git("diff", "--stat", base_sha, source_sha, *DIFF_SCOPE)
+        check = cap.git("diff", "--check", base_sha, source_sha, *DIFF_SCOPE, allowed=(0, 1, 2, 3))
         cap.git("log", "--reverse", "--format=%H%x09%s", base_sha + ".." + source_sha)
         cap.git("log", "--reverse", "--format=%H%x09%s", base_sha + ".." + target_sha)
         old = entries(cap.git("ls-tree", "-r", "-z", base_sha), False)
         new = entries(cap.git("ls-tree", "-r", "-z", source_sha), False)
         identity_bytes = [canonical_json(identities), patch]
         refs = {"source": source, "target": target}
-        has_contribution = base_sha != source_sha
+        has_contribution = branch_contribution(base_sha, source_sha, names, old, new)
     else:
         raise SnapshotError("unknown review mode")
     changed = changed_paths(names)
@@ -245,15 +255,16 @@ def verify_snapshot(store: EvidenceStore, ref: dict[str, Any]) -> dict[str, Any]
     full_snapshot_id = framed_hash(identity_bytes)
     if (snapshot["snapshot_id"] not in {full_snapshot_id, full_snapshot_id[:SNAPSHOT_ID_LENGTH]}
             or snapshot["base_entries"] != old or snapshot["new_entries"] != new
-            or patch != captured(["diff", *diff_args, "--find-renames", "--full-index", "--binary", *base])):
+            or patch != captured(["diff", *diff_args, "--find-renames", "--full-index", "--binary", *base, *DIFF_SCOPE])):
         raise SnapshotError("snapshot identity/source differs from captured bytes")
-    names = captured(["diff", *diff_args, "--find-renames", "--name-status", "-z", *base])
+    names = captured(["diff", *diff_args, "--find-renames", "--name-status", "-z", *base, *DIFF_SCOPE])
     if names != store.verify_descriptor(snapshot["name_status"]):
         raise SnapshotError("changed paths differ from capture")
     for key, flag in (("stat", "--stat"), ("diff_check", "--check")):
-        if store.verify_descriptor(snapshot[key]) != captured(["diff", *diff_args, flag, *base], (0, 1, 2, 3) if key == "diff_check" else (0,)):
+        if store.verify_descriptor(snapshot[key]) != captured(["diff", *diff_args, flag, *base, *DIFF_SCOPE], (0, 1, 2, 3) if key == "diff_check" else (0,)):
             raise SnapshotError("diff metadata differs from capture")
-    contribution = bool(names) if snapshot["mode"] == "staged" else identities["merge_base_sha"] != identities["source_sha"]
+    contribution = bool(names) if snapshot["mode"] == "staged" else branch_contribution(
+        base_sha, source_sha, names, old, new)
     if snapshot.get("has_contribution") != contribution or snapshot["state"] != ("ready" if contribution else "empty"):
         raise SnapshotError("contribution state differs from captured identities")
     if changed_paths(names) != [{k: f[k] for k in ("status", "old_path", "path")} for f in snapshot["files"]]:
@@ -301,6 +312,8 @@ def view(store: EvidenceStore, snapshot: dict[str, Any], paths: list[str]) -> di
     cap = Capture(store)
     blobs = {}
     for path in dict.fromkeys(paths):
+        if path.rsplit("/", 1)[-1] in JS_LOCKFILES:
+            raise SnapshotError(f"lockfile excluded from review context: {path}")
         if path in changed:
             files.append(changed[path])
             continue

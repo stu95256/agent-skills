@@ -4,7 +4,7 @@ Use the [runtime](runtime-and-evidence.md) once at the top level. Workers receiv
 
 ## Selection and coverage
 
-Select [code-review-and-quality](../../code-review-and-quality/SKILL.md) once across all changed paths, including deletions, renames, config and lockfiles. Inspect every changed hunk. Route specialists only for distinct failure questions supported by the [changed behavior](skill-routing.md). Group related files under the same question. A dependency name, extension or preferred style alone never triggers another seat. Use exact installed criteria or inject just the applicable reviewed rules, never implementation steps.
+Select [code-review-and-quality](../../code-review-and-quality/SKILL.md) once across all changed paths, including deletions, renames, config and in-scope lockfiles. Exclude JavaScript package manager lockfiles at every depth. Inspect every changed hunk. Route specialists only for distinct failure questions supported by the [changed behavior](skill-routing.md). Group related files under the same question. A dependency name, extension or preferred style alone never triggers another seat. Use exact installed criteria or inject just the applicable reviewed rules, never implementation steps.
 
 Record each required (skill, path/hunk) cell before dispatch. Include missing assignments with zero seats. If missing routing prevents identifying a skill, record its changed path and reason in `required_gaps`. Cover cross-domain contracts on both sides with pinned callers and one baseline. A host lacking either routing table or required named workers must keep the uncovered scope explicit. Informational limits cannot replace required gaps.
 
