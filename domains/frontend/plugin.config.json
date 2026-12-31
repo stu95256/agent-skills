@@ -1,7 +1,7 @@
 {
   "name": "frontend-skill",
   "version": "0.2.0",
-  "description": "Frontend design discovery and review in Copilot CLI and VS Code, plus VS Code implementation workflows.",
+  "description": "Frontend design discovery, Copilot CLI isolated implementation and review workflows.",
   "domain": {
     "id": "frontend",
     "title": "Frontend"
@@ -23,7 +23,7 @@
   },
   "expected": {
     "skills": 49,
-    "agents": 12,
+    "agents": 10,
     "instructions": 2,
     "workflows": [
       "frontend-design-workflow",
@@ -38,8 +38,6 @@
       "VS Code Skill Creator"
     ],
     "workers": [
-      "Frontend Implementer",
-      "Frontend Verifier",
       "Frontend Reviewer",
       "Frontend Security Reviewer",
       "Frontend Review Validator",

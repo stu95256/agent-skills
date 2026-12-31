@@ -49,7 +49,7 @@ cleanup 只清理已整合、內容未變動的工作樹。先前修復嘗試仍
 
 ## M4 從 VS Code Chat 或 Copilot CLI 啟動
 
-在 agent-skills checkout 的終端或具備終端權限的 Chat 中執行同一支控制器。這是原始碼版入口，未封裝到安裝版外掛。正式專案仍走 Frontend Implementation。M4 只送出內建按鈕或訂單頁題目、相關程式片段、測試倉庫識別及必要回報，不讀業務專案或接受任意 Plan。
+在 agent-skills checkout 的終端或具備終端權限的 Chat 中執行同一支控制器。正式專案產生隔離補丁請走 [source-check 與 source](SOURCE.zh-TW.md)（或部署後的 `frontend-implementation` 外掛入口）。以下 lab 命令只送出內建按鈕或訂單頁題目、相關程式片段、測試倉庫識別及必要回報，不讀業務專案或接受任意 Plan。
 
 ```powershell
 # PATH 已指向獨立 CLI 時可省略 --cli 和路徑

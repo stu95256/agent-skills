@@ -47,6 +47,8 @@ REMOVED_TERMS = {
     "Frontend Task Preflight",
     "Frontend Researcher",
     "Frontend Plan Reviewer",
+    "Frontend Implementer",
+    "Frontend Verifier",
 }
 
 OBSOLETE_SKILLS = {"frontend-debug-workflow", "frontend-task-preflight", "frontend-heavy-staged-review-workflow", "accessibility", "accessibility-compliance", "fixing-motion-performance", "animation-performance", "webapp-testing", "playwright-cli", "playwright-best-practices", "browser-testing-with-devtools", "using-superpowers", "react-router-declarative-mode", "react-router-data-mode", "react-router-framework-mode", "ag-grid", "tailwind-v4-shadcn", "vitest-testing", "playwright-mcp-usage", "openapi-to-typescript"}
@@ -494,6 +496,19 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
     referenced = set()
     review_agents = set()
     if "implementation" in config.get("workflows", []):
+        title = config["domain"]["title"]
+        impl_name = f"{title} Implementation"
+        if impl_name not in parsed:
+            errors.append(f"Missing CLI implementation agent: {impl_name}")
+        else:
+            impl_path, impl_data = parsed[impl_name]
+            impl_text = impl_path.read_text(encoding="utf-8")
+            if (set(impl_data) != {"name", "description", "tools", "disable-model-invocation"}
+                    or impl_data.get("disable-model-invocation") is not True
+                    or impl_data.get("tools") != ["read", "search", "execute"]
+                    or "implementation.py" not in impl_text
+                    or "runSubagent" in impl_text):
+                errors.append(f"Invalid CLI implementation coordinator: {impl_name}")
         for source, relative in implementation_files():
             target = output / "skills/incremental-implementation" / relative
             if not target.is_file() or target.read_text(encoding="utf-8") != source.read_text(encoding="utf-8"):

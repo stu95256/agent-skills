@@ -50,10 +50,17 @@ assert engine.DESIGN.is_relative_to(plugin) and engine.DESIGN.is_file()
 assert (orders.SOURCE / 'check.mjs').is_file()
 """
             subprocess.run([sys.executable, "-B", "-c", probe, str(scripts), str(plugin)], cwd=root, check=True)
+            agents = plugin / "com.github.copilot/agents"
+            coordinator = agents / "frontend-implementation.agent.md"
+            self.assertTrue(coordinator.is_file())
+            self.assertFalse((agents / "frontend-implementer.agent.md").exists())
+            self.assertFalse((agents / "frontend-verifier.agent.md").exists())
             (scripts / "implementation_paths.py").unlink()
+            coordinator.write_text(coordinator.read_text(encoding="utf-8") + "\nagent/runSubagent\n", encoding="utf-8")
             config, domain = cli.load_plugin("frontend")
             errors = cli.validate_catalog(plugin, config, domain)
             self.assertTrue(any("implementation_paths.py" in error for error in errors))
+            self.assertTrue(any("Frontend Implementation" in error for error in errors))
 
     def test_single_runtime_in_each_plugin(self):
         with tempfile.TemporaryDirectory() as temp:

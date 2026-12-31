@@ -4,7 +4,7 @@
 
 ## 交付範圍
 
-在 VS Code Chat 選擇 [frontend-implementation-v2](../../../../.github/agents/frontend-implementation-v2.agent.md)，或在本倉庫啟動 `copilot --agent=frontend-implementation-v2`。兩端使用同一個主持人和控制器。原來的 Frontend Implementation 保留原有執行方式。
+在獨立部署環境啟動 `copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation`，或在本原始碼倉庫選擇 [frontend-implementation-v2](../../../../.github/agents/frontend-implementation-v2.agent.md)（`copilot --agent=frontend-implementation-v2`）。兩端共用同一套 V2 控制器，舊版 V1 VS Code Local 子代理直接改檔模式已移除。
 
 source-check 只檢查設計、Plan、路徑、授權與檢查器。source 另啟動獨立 Copilot CLI。每次嘗試最多使用三個 session，最終再使用一個 reviewer session。模型服務可能計費。不要把憑證、機密或未授權外傳的內容放入設計、Plan 或選定的檔案。控制器會將設計決策、排除項、API 契約、需求、相關原始碼與前次修復內容交給指定模型。最終 reviewer 會收到全部核准的原始碼快照與變更。檔名檢查無法辨識所有敏感資料。
 

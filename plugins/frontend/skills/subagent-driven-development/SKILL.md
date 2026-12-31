@@ -6,15 +6,17 @@ license: MIT
 
 # Subagent-Driven Development
 
-Execute an approved plan through VS Code Local custom subagents, including BYOK, while keeping a durable, plan-scoped ledger. Every Local invocation is stateless; only files and the complete task packet carry state forward.
+For approved frontend implementation plans on Ubuntu or standalone Copilot CLI, use **Frontend Implementation** and the packaged [V2 CLI controller](../incremental-implementation/references/implementation-v2.md) instead of host subagents.
+
+This skill applies only when an approved plan is executed manually in a host session that exposes custom subagents and a durable, plan-scoped ledger. Every subagent invocation is stateless; only files and the complete task packet carry state forward.
 
 ## When to use
 
 Use when a plan has multiple bounded tasks and independent implementation/review contexts reduce bias. Do not use for one trivial edit, tightly coupled parallel edits, or work that still needs design decisions.
 
-## VS Code requirements
+## Host requirements
 
-The top-level parent must have the `agent` tool enabled. The preferred entry point is the **Frontend Implementation** custom agent, whose `agents` allowlist names `Frontend Implementer`, `Frontend Reviewer`, and `Frontend Verifier`. Another top-level agent needs those same installed, allowed roles. Invoke `agent/runSubagent` with explicit `agentName`, required `description`, and the complete task packet in `prompt`; `#tool:agent/runSubagent` is a reference, not an executed call.
+The top-level parent must have the `agent` tool enabled and explicitly allowed implementer, reviewer (such as `Frontend Reviewer`), and verifier worker roles installed in that host. Invoke `agent/runSubagent` with explicit `agentName`, required `description`, and the complete task packet in `prompt`; `#tool:agent/runSubagent` is a reference, not an executed call.
 
 Do not substitute an anonymous invocation when a named worker is missing: Local inherits the current agent's instructions/tools, which may prevent editing or contradict the assigned role. Report the affected independent gate as `BLOCKED`. Keep this orchestration skill inline, without `context: fork`; if it is already running as a subagent, return `needs_parent_dispatch`. See [harness compatibility](../staged-review-workflow/references/vscode-copilot-compatibility.md) before adapting this workflow to native Copilot's `task` tool.
 
@@ -67,7 +69,7 @@ Write the ledger after every state transition. On restart or context compaction,
 
 ### 2. Invoke a fresh implementer
 
-Invoke `agent/runSubagent` with `agentName="Frontend Implementer"`, a short `description`, and the populated [implementer-prompt.md](implementer-prompt.md) in `prompt`. The worker cannot ask follow-up questions or receive a later message.
+Invoke `agent/runSubagent` with the configured implementer role's `agentName`, a short `description`, and the populated [implementer-prompt.md](implementer-prompt.md) in `prompt`. The worker cannot ask follow-up questions or receive a later message.
 
 If it returns `NEEDS_CONTEXT` or `BLOCKED`, resolve the missing decision in the parent and invoke a **new** worker with all prior context plus the answer. Do not say “continue” or “resume.”
 
@@ -94,7 +96,7 @@ Approve only when specification and quality gates pass. `UNVERIFIED` is not appr
 For blocking findings:
 
 1. Set status to `fixing`, increment `round`, and record every finding verbatim.
-2. Invoke a **new** `Frontend Implementer` with the original packet, current report/package, all findings, and current repository state.
+2. Invoke a **new** implementer worker with the original packet, current report/package, all findings, and current repository state.
 3. Generate a new fix-only review package from the prior reviewed snapshot.
 4. Invoke a **new** `Frontend Reviewer` with [re-review-prompt.md](re-review-prompt.md).
 5. Stop after three unsuccessful fix rounds and return the unresolved findings to the user.
@@ -110,7 +112,7 @@ Mark the task `approved` only after review and required verification pass. Recor
 After all tasks:
 
 1. Run the repository's relevant tests, lint, type checks, and build.
-2. Invoke `agent/runSubagent` with `agentName="Frontend Verifier"`, `description`, and the original requirements, final diff, and complete verification contract in `prompt`.
+2. Invoke `agent/runSubagent` with the configured verifier role's `agentName`, `description`, and the original requirements, final diff, and complete verification contract in `prompt`.
 3. When the work spans multiple tasks or commits, run **Frontend Review** in branch mode as a separate top-level workflow. Do not invoke that coordinator as a subagent because nested subagents are disabled by default.
 4. Confirm every task is `approved`, the plan hash still matches, and `git status` contains only expected files.
 5. Report files changed, exact commands/results, review findings addressed, and remaining risks. Stop there. PR preparation belongs to a separate workflow. Never draft PR content, create or update a pull request, or trigger a PR workflow. Exclude those actions from task packets and acceptance gates.

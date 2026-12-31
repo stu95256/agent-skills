@@ -6,6 +6,7 @@
 |---|---|---|
 | Frontend Design | `frontend-design` | 直接查詢指定 Figma 與 MCP，討論設計缺口並輸出交接資料 |
 | Frontend Design Validator | `frontend-design-validator` | 選用的新會話，只讀核對同版設計、前後端證據與驗收條件 |
+| Frontend Implementation | `frontend-implementation` | 在 Ubuntu／獨立 Copilot CLI 透過 V2 Python 控制器執行隔離 worktree 實作、分支審查與補丁輸出 |
 | Frontend Review | `frontend-review` | 頂層選定 Git 範圍與技能，透過終端機執行 Python 流程 |
 | Frontend Reviewer | `frontend-reviewer` | 依單一工作包檢查完整指定範圍，也能讀取實作任務的審查檔案 |
 | Frontend Security Reviewer | `frontend-security-reviewer` | 針對指定風險檢查安全與隱私證據 |
@@ -21,4 +22,4 @@ Deep 與輕量模式遵循[批次派工協定](../../../workflows/review/skills/
 
 ## VS Code Local 工作流程
 
-**Frontend Implementation** 用 `agent/runSubagent` 選用 Frontend Implementer、Frontend Verifier、Frontend Reviewer。共用的 Reviewer 使用任務報告和修復回合格式，無法直接執行的檢查交由父層安排。**VS Code Skill Creator** 以相同方式選用 Skill Trigger Evaluator 和 Skill Description Optimizer。各項呼叫傳入精確的 `agentName`、`description` 與完整 `prompt`。這兩個流程仍需 Local 相容環境，與 CLI 審查派工各自獨立。
+**VS Code Skill Creator** 用 `agent/runSubagent` 選用 Skill Trigger Evaluator 和 Skill Description Optimizer。各項呼叫傳入精確的 `agentName`、`description` 與完整 `prompt`。此流程仍需 Local 相容環境，與 CLI 實作及審查派工各自獨立。

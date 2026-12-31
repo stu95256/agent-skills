@@ -1,6 +1,6 @@
-# Frontend Implementer Task Template
+# Implementer Task Template
 
-Use this as the complete prompt for a fresh `Frontend Implementer` invocation through `agent/runSubagent`.
+Use this as the complete prompt for a fresh implementer subagent invocation through `agent/runSubagent`.
 
 ```markdown
 You are implementing Task [N]: [TASK_NAME]. This invocation is stateless; all required context is below.

@@ -14,14 +14,18 @@ Select the top-level **Frontend Review** agent or start `copilot --plugin-dir "$
 
 Deep is the default. Only use Light or Quick on explicit request. Deep and Light use `review_dispatch.py` with separate Copilot CLI processes and independent `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL` settings. Follow the workflow's model picker for missing settings. Missing required capabilities or evidence means `Incomplete`. Quick inspects the frozen scope directly, rechecks the snapshot and discloses the lack of independent verification. It cannot approve. See the [compatibility guide](../../../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md).
 
-## Local implementation and skill authoring
+## Isolated implementation
 
-Frontend Implementation and VS Code Skill Creator still depend on VS Code Local. Check the harness and actual tool schema. Use **Chat: Manage Language Models** to configure a BYOK provider with tool calling when needed. VS Code provider settings do not configure separate Copilot CLI processes.
+**Frontend Implementation** runs through standalone Copilot CLI on Ubuntu (`copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation`), driving the packaged V2 controller (`skills/incremental-implementation/scripts/implementation.py`) with external BYOK policy, isolated Git worktrees, patch output and Deep Branch Review. Do not invoke `agent/runSubagent` or edit a target checkout directly for implementation runs.
 
-1. Run each coordinator at the top level. Keep nested delegation disabled.
+## Local skill authoring
+
+VS Code Skill Creator still depends on VS Code Local. Check the harness and actual tool schema. Use **Chat: Manage Language Models** to configure a BYOK provider with tool calling when needed. VS Code provider settings do not configure separate Copilot CLI processes.
+
+1. Run the coordinator at the top level. Keep nested delegation disabled.
 2. Invoke `agent/runSubagent` only for a discovered, allowed worker. Supply the exact `agentName`, `description` and a complete `prompt`. Missing a required worker blocks that gate.
-3. Local calls are stateless. Include decisive evidence in the final text or verified artifacts. The shared Frontend Reviewer follows the implementation task template for these calls.
-4. Parallelize independent read-only work. Keep overlapping edits and dependent tasks sequential. Avoid pinning worker models unless a route has been tested.
+3. Local calls are stateless. Include decisive evidence in the final text or verified artifacts.
+4. Parallelize independent read-only work. Avoid pinning worker models unless a route has been tested.
 5. Verify actual tool activity and results. Report missing evidence, provider limits and failed checks.
 
 ## Context

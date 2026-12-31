@@ -2,7 +2,7 @@
 
 本文件說明何時選擇 user-facing Custom Agent、應附加哪些 Markdown，以及建議的輸入格式。Plugin 安裝方式請參考 [`VS_CODE_CHAT_SETUP.zh-TW.md`](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md)。
 
-Staged 與 Branch Review 共用 Copilot CLI 派工。Frontend Implementation 與 VS Code Skill Creator 仍使用 VS Code Local，請先確認該環境可用。詳見[相容性核對](../../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
+Staged、Branch Review 與 Frontend Implementation 共用獨立 Copilot CLI（Ubuntu）與 Python 控制器派工。僅 VS Code Skill Creator 仍使用 VS Code Local，請先確認該環境可用。詳見[相容性核對](../../../workflows/review/skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
 
 ## 使用原則
 
@@ -11,11 +11,11 @@ Staged 與 Branch Review 共用 Copilot CLI 派工。Frontend Implementation 與
 | Agent | 適用情境 | 最重要的輸入 |
 |---|---|---|
 | [Frontend Design](../../../workflows/design/docs/FRONTEND_DESIGN.zh-TW.md) | VS Code Chat 或 CLI 討論設計、釐清缺口 | 畫面目標、Figma 節點、可查詢的 MCP 與範圍 |
-| Frontend Implementation | 執行已核准的計畫 | 已核准計畫、驗收條件、允許修改範圍 |
+| Frontend Implementation | 在 Ubuntu／Copilot CLI 依核准計畫產生隔離補丁與分支審查 | 結構化 V2 `plan.json`、同版核准 `design.json`、外部 `policy.json` |
 | Frontend Review | staged 或 branch review | 明確 review mode 與 Git scope |
 | VS Code Skill Creator | 建立或改善 Agent Skill | Skill 目標、正負觸發例、目的位置 |
 
-請由對應的 Coordinator 選取 Worker。實作及技能建立流程使用 Local 的 `agent/runSubagent`，傳入精確的 `agentName`、完整 `prompt` 和 `description`。共用的 Frontend Reviewer 在實作任務中沿用任務審查及修復回合格式。獨立的 Staged 與 Branch Review 則遵守凍結證據、覆蓋及驗證規則。詳見[角色分工](AGENTS.md)。
+Review 與 Implementation 均透過獨立 Copilot CLI 與套件內 Python 程式在受控目錄派工，不使用 `agent/runSubagent` 或直接修改受審／目標工作目錄。僅技能建立流程（`VS Code Skill Creator`）使用 Local 的 `agent/runSubagent`，傳入精確的 `agentName`、完整 `prompt` 和 `description`。獨立的 Staged 與 Branch Review 遵守凍結證據、覆蓋及驗證規則。詳見[角色分工](AGENTS.md)。
 
 設計流程不會自動派工。需要獨立查證時，在新會話手動選 **Frontend Design Validator**，操作見[驗證指南](../../../workflows/design/docs/FRONTEND_DESIGN.zh-TW.md#選用獨立查核)。
 
@@ -77,63 +77,51 @@ docs/tasks/TASK-123.md
 
 ## Frontend Implementation
 
-若要從已核准的 Plan 和原始碼提交產生本機補丁，請使用 [source 操作指南](../../../workflows/implementation/docs/implementation-v2/SOURCE.zh-TW.md)。此入口只在隔離副本修改授權檔案，保留原倉庫的分支與未提交變更。
+實作流程已移除舊版 V1（VS Code Local 子代理直接改檔模式），統一在 Ubuntu 與獨立 Copilot CLI 下執行 V2 隔離控制器。詳細命令與欄位請參考 [V2 獨立部署指南](../../../workflows/implementation/skills/incremental-implementation/references/implementation-v2.md) 與 [source 操作指南](../../../workflows/implementation/docs/implementation-v2/SOURCE.zh-TW.md)。此入口只從目標 Git 提交投影授權檔案到暫存隔離倉庫，保留原倉庫的分支與未提交變更。
 
-要在原始碼倉庫測試 VS Code Chat 或 Copilot CLI 的三角色派工，請使用 [M4 隔離實驗](../../../workflows/implementation/docs/implementation-v2/CLI.zh-TW.md)。可在暫存倉庫執行單一按鈕或四任務訂單頁。
+要在原始碼倉庫測試獨立 Copilot CLI 的三角色派工，請使用 [M4 隔離實驗](../../../workflows/implementation/docs/implementation-v2/CLI.zh-TW.md)，可在暫存倉庫執行單一按鈕或四任務訂單頁。
 
-實作止於本機成果與驗證報告。PR 標題、描述、建立與更新由另外的流程負責，不列入實作驗收，也不自動觸發。已授權的本機 Task 整合與程式碼審查照常進行。
+實作止於本機隔離補丁（`changes.patch`）與 Deep Branch Review 驗證證據（`deliveryStatus: approved`）。PR 標題、描述、建立與更新由另外的流程負責，不列入實作驗收，也不自動觸發。
 
-### 何時使用
+### 啟動與執行（Ubuntu Bash）
 
-已經有明確且核准的 implementation plan，需要依序實作、驗證與 review 時使用。需求與可執行計畫應先補齊，再交由此 Agent 實作。
+將完整的 `plugins/frontend` 部署到目標專案外的可信目錄，確認 Git、Python 3.10+、`uv`（或已安裝 `jsonschema==4.26.0` 的 `python3`）及獨立 Copilot CLI 與 BYOK 設定（`~/.copilot/providers.json`，權限 `600`）皆已就緒：
 
-### 建議附件
+```bash
+PLUGIN_DIR="/opt/agent-skills/plugins/frontend"
+controller="$PLUGIN_DIR/skills/incremental-implementation/scripts/implementation.py"
 
-- 已核准計畫，例如 `docs/plans/TASK-123-plan.md`
-- 原始需求或 acceptance criteria
-- 前次 review findings（若是修正回合）
+# 1. 查看與挑選三個角色（implementer / verifier / reviewer）的 BYOK 模型與 effort
+uv run "$controller" runtime --models
+uv run "$controller" runtime --pick
 
-### 最小輸入
-
-```text
-請實作附件 TASK-123-plan.md 中已核准的計畫。
-只修改計畫允許的範圍，執行其中的驗證，完成後回報實際修改、命令結果與剩餘風險。
-不要 commit 或 push。
+# 2. 啟動 CLI 協調器（或直接以 uv run "$controller" 執行下方步驟）
+copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation
 ```
 
-### 完整輸入模板
+### 必要輸入
 
-```markdown
-請執行 Frontend Implementation。
+- 目標 Git 儲存庫根目錄（`--repo`，須指向已提交的 `baseSha`）
+- 已核准的 [Design Handoff JSON](../../../workflows/design/skills/frontend-design-workflow/references/handoff.md)（`--design`，`status` 為 `approved`）
+- 通過獨立審查且符合 [V2 Schema](../../../workflows/implementation/docs/implementation-v2/protocol.schema.json) 的結構化計畫（`plan.json`）
+- 存放於目標倉庫外的授權檔（`--policy`），綁定 `planHash`、`designDigest`、`reads`、`scope`、`checks`、`runners`、各角色 BYOK `models`／`efforts` 與 `branchScopes`
 
-## Approved plan
-- 附件：`docs/plans/TASK-123-plan.md`
-- 計畫狀態：已核准
+### 標準操作流程
 
-## Allowed changes
-- `src/...`
-- `tests/...`
+```bash
+inputs=("$plan" --repo "$repo" --design "$design" --policy "$policy")
+uv run "$controller" doctor --repo "$repo"
+uv run "$controller" source-check "${inputs[@]}"
+# 確認 status 為 source_preflight 且授權無誤後再執行
+uv run "$controller" source "${inputs[@]}"
+# 中斷時以原始輸入與輸出的 root 接續：uv run "$controller" source-resume "${inputs[@]}" --root "$root"
 
-## Forbidden changes
-- 不修改：`...`
-- 不新增 dependency／不改 API contract／其他限制
-
-## Acceptance criteria
-- [ ] ...
-- [ ] ...
-
-## Required verification
-- `npm run lint`
-- `npm run typecheck`
-- `npm test -- ...`
-
-## Git authorization
-- 允許修改檔案：是
-- 允許 commit：否
-- 允許 push：否
+uv run "$controller" source-review --root "$root" --policy "$policy"
+uv run "$controller" git-status --root "$root"
+git -C "$repo" apply --check "$patch"
 ```
 
-若需要 commit 或 push，必須在輸入中另外明確授權。
+只有 `deliveryStatus` 為 `approved` 且唯讀 `git apply --check` 通過，補丁才視為可交付；控制器不會自動套用補丁、commit 或 push。
 
 ---
 

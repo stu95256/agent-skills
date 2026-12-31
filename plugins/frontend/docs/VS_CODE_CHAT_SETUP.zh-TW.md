@@ -59,6 +59,6 @@ Deep 預設每個必要技能與範圍兩席。僅明確指定 `light` 或「輕
 
 ## 其他前端工作流程
 
-**Frontend Implementation** 與 **VS Code Skill Creator** 仍使用 VS Code Local 的具名委派。兩者各自保持頂層執行，透過 `agent/runSubagent` 傳送 `agentName`、`description` 和完整 `prompt`，無須開放巢狀委派。共用的 Frontend Reviewer 接受實作任務的報告格式。請從 [前端使用指南](https://github.com/stu95256/agent-skills/blob/main/domains/frontend/docs/AGENT_USAGE_GUIDE.zh-TW.md) 取得範例。
+**Frontend Implementation** 已統一改用 Ubuntu 與獨立 Copilot CLI 的 V2 隔離控制器（`copilot --plugin-dir "$REVIEW_PLUGIN_DIR" --agent frontend-implementation` 及套件內的 `skills/incremental-implementation/scripts/implementation.py`），不再使用 VS Code Local 子代理直接改檔。僅 **VS Code Skill Creator** 仍使用 VS Code Local 的具名委派，保持頂層執行並透過 `agent/runSubagent` 傳送 `agentName`、`description` 和完整 `prompt`。請從 [前端使用指南](https://github.com/stu95256/agent-skills/blob/main/domains/frontend/docs/AGENT_USAGE_GUIDE.zh-TW.md) 取得範例。
 
-依 [VS Code Custom Agents](https://code.visualstudio.com/docs/agent-customization/custom-agents)，Local 已棄用，預計 2027 年 2 月移除。若該選項不可用，這兩套既有委派流程仍待另行移植。可用 **Chat: Manage Language Models** 設定支援工具呼叫的 BYOK 提供者，並在新會話檢查是否確實載入具名角色。VS Code 的帳號、BYOK 設定和工具權限不會自動配置獨立 CLI。參閱 [VS Code 模型設定](https://code.visualstudio.com/docs/agent-customization/language-models) 與[相容性說明](../skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。
+依 [VS Code Custom Agents](https://code.visualstudio.com/docs/agent-customization/custom-agents)，Local 已棄用，預計 2027 年 2 月移除。若該選項不可用，Skill Creator 委派流程仍待另行移植。可用 **Chat: Manage Language Models** 設定支援工具呼叫的 BYOK 提供者，並在新會話檢查是否確實載入具名角色。VS Code 的帳號、BYOK 設定和工具權限不會自動配置獨立 CLI。參閱 [VS Code 模型設定](https://code.visualstudio.com/docs/agent-customization/language-models) 與[相容性說明](../skills/staged-review-workflow/references/vscode-copilot-compatibility.md)。

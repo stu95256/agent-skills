@@ -1,6 +1,6 @@
 # Frontend Implementation Workflow V2 規格
 
-版本 2.0 草案，2026-12-30。下文的「必須」定義 V2 目標行為。現有 Frontend Implementation 仍使用 VS Code Local。M1 至 M3 已提供[唯讀命令、本機模擬與隔離 Git 實驗](CLI.zh-TW.md)。M4 可從原始碼倉庫使用獨立 CLI 與指定模型，Git 寫入限於暫存倉庫。
+版本 2.0 草案，2026-12-30。下文的「必須」定義 V2 目標行為（舊版 V1 VS Code Local 子代理模式已移除，`Frontend Implementation` 統一透過獨立 Copilot CLI 執行 V2）。M1 至 M3 已提供[唯讀命令、本機模擬與隔離 Git 實驗](CLI.zh-TW.md)。M4 可從原始碼倉庫或獨立部署的 `plugins/frontend` 使用獨立 CLI 與指定模型，Git 寫入限於暫存倉庫。
 
 **交付邊界**　一份已核准的 Plan 對應一條本機整合分支。完成時交付可追溯版本、驗收證據和剩餘風險。PR 標題、描述、建立、更新及自動轉交均排除在實作和驗收之外。不得自行合併到目標主分支、推送或發布。
 
@@ -14,7 +14,7 @@
 
 V2 的控制器以 Python 3.10+ 為基準。doctor、plan、validate 已可使用。run、status、resume、cancel 服務 M2 模擬帳本。git-lab、git-status、git-resume、cleanup 使用另一種識別碼的 M3 帳本。doctor 目前盤點 Git、Repo、工具路徑類型、鎖檔、根目錄腳本與磁碟。CLI 版本能力、可用模型、權限及程序回收尚未實測，明列為 unverified。
 
-先核對 [Design Handoff v1](../../../design/skills/frontend-design-workflow/references/handoff.md) 的來源與同版核准。缺設計封包的既有計畫可繼續走原 Local 流程。V2 要求建立可追溯的設計基準，不從聊天自動推定核准。計畫核准與執行授權分開保存。run 必須取得對應 repo、planHash、允許路徑、本機分支建立、Task commit、整合和清理的適用授權。沿用已給定的授權，缺少必要操作權限時停在可驗證的階段。
+先核對 [Design Handoff v1](../../../design/skills/frontend-design-workflow/references/handoff.md) 的來源與同版核准。V2 要求建立可追溯的設計基準，不從聊天自動推定核准。計畫核准與執行授權分開保存。run 必須取得對應 repo、planHash、允許路徑、本機分支建立、Task commit、整合和清理的適用授權。沿用已給定的授權，缺少必要操作權限時停在可驗證的階段。
 
 ## 2. 角色與模型
 

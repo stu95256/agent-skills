@@ -2,9 +2,9 @@
 
 ## 已套用的範圍
 
-[Implementation](../agents/implementation.agent.md) 與 [Implementer](../agents/implementer.agent.md)、直接執行計畫及派工模板都排除 PR 標題、內容、建立和更新。含混合工作的 Plan 只擷取本次實作與驗證項目。PR 由另一個流程處理，不自動呼叫、不因沒有 PR 而阻塞完成。保留已授權的本機 Task 整合及獨立程式碼審查。缺少事實回 NEEDS_CONTEXT，需要新決策回 BLOCKED。
+[Implementation](../agents/implementation.agent.md)、V2 控制器及各角色封包都排除 PR 標題、內容、建立和更新。含混合工作的 Plan 只擷取本次實作與驗證項目。PR 由另一個流程處理，不自動呼叫、不因沒有 PR 而阻塞完成。保留已授權的本機 Task 整合及獨立程式碼審查。缺少事實回 NEEDS_CONTEXT，需要新決策回 BLOCKED。
 
-以下是 V2 提案。現有 Local 會話仍按 [SDD](../../../domains/frontend/skills/subagent-driven-development/SKILL.md) 執行，未接入 CLI 平行實作引擎。
+以下說明 V2 平行實作引擎的 Worker 協定（舊版依賴 [SDD](../../../domains/frontend/skills/subagent-driven-development/SKILL.md) 的 VS Code Local V1 子代理模式已移除）。
 
 ## 上下文分配
 
