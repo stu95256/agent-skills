@@ -3,23 +3,25 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 from collections import Counter
 import os
 import math
 from pathlib import Path
 import re
-import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import uuid
 
-import review_acp
-import review_copilot
+from review_copilot import byok_choices, provider_identity, worker_directory
+from copilot.models import valid_model_id
+from copilot.picker import pick_roles
+from copilot.provider import check_effort
+from copilot.runtime import check_cli, cli_command
+from copilot.scheduler import run_jobs
+from copilot.worker import mount_worker
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
 from review_finalize import auxiliary_findings, check_primary_policy, content_id, read_record
 from review_preflight import IDENTITY_FIELDS, load_object, normalize, string_ids
@@ -29,40 +31,6 @@ ROLES = ("Review", "Reviewer", "Security Reviewer", "Review Validator")
 KINDS = {"primary": {"primary", "auxiliary"}, "validation": {"validator"},
          "repair": {"primary", "auxiliary", "validator"}}
 ARTIFACTS = ("stdout", "stderr", "sessionEvents", "raw", "normalized")
-
-
-def cli_command():
-    path = shutil.which("copilot")
-    if os.name == "nt" and path and "copilot-shim" in path.lower():
-        # The VS Code shim can shadow the standalone npm installation.
-        package = Path.home() / "AppData/Roaming/npm/node_modules/@github/copilot/node_modules/@github"
-        for arch in ("x64", "arm64"):
-            binary = package / f"copilot-win32-{arch}/copilot.exe"
-            if binary.is_file():
-                path = str(binary)
-                break
-    if not path or "vs code" in path.lower() or "vscode" in path.lower() or Path(path).suffix.lower() in {".cmd", ".bat"}:
-        raise EvidenceError("Standalone Copilot CLI required (check PATH, VS Code shims are unsupported)")
-    return [str(Path(path).resolve(strict=True))]
-
-
-def check_cli(command, cwd, *, require_effort=False):
-    env = review_copilot._base_environment(cwd, [])
-    env["COPILOT_OFFLINE"] = "true"
-
-    def probe(flag):
-        result = subprocess.run([*command, flag], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                capture_output=True, timeout=15, check=True)
-        return result.stdout.decode("utf-8").strip()
-    version = probe("--version")
-    flags = set(re.findall(r"--[a-z][a-z0-9-]+", probe("--help")))
-    required_flags = set(review_copilot.REQUIRED_FLAGS)
-    if require_effort:
-        required_flags.add("--reasoning-effort")
-    missing = sorted(required_flags - flags)
-    if not version or missing:
-        raise EvidenceError(f"Copilot CLI capability check failed, missing flags: {missing}")
-    return version
 
 
 def plugin_roles(plugin):
@@ -101,27 +69,11 @@ def plugin_roles(plugin):
                  "templates/validator-prompt.md", "templates/validator-claims-prompt.md",
                  "templates/validator-coverage-prompt.md", "scripts/review_packets.py",
                  "scripts/review_finalize.py", "scripts/review_snapshot.py", "scripts/review_dispatch.py",
-                 "scripts/review_copilot.py", "scripts/review_acp.py", "scripts/review_preflight.py", "scripts/review_evidence.py",
+                 "scripts/review_copilot.py", "scripts/review_preflight.py", "scripts/review_evidence.py",
                  "../branch-review-workflow/templates/subagent-prompt.md", "../code-review-and-quality/SKILL.md"):
         if not (workflow / path).is_file():
             raise EvidenceError(f"missing plugin resource: {path}")
     return domain, roles
-
-
-def mount_worker(root, role, name):
-    """A private agent-only plugin avoids loading other agents, skills or hooks."""
-    agent_id, content = role
-    plugin = root / agent_id
-    if not plugin.exists():
-        directory = plugin / "com.github.copilot/agents"
-        directory.mkdir(parents=True)
-        (plugin / "plugin.json").write_bytes(canonical_json({
-            "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-            "name": "review-worker", "version": "1.0.0", "description": name}))
-        body = content.split("\n---\n", 1)[1]
-        worker = f"---\nname: {name}\ndescription: {name}\ntools: []\n---\n" + body
-        (directory / (agent_id + ".agent.md")).write_bytes(worker.encode())
-    return plugin
 
 
 MODEL_VARS = {"primary": "REVIEW_MODEL", "validator": "REVIEW_VALIDATOR_MODEL"}
@@ -133,7 +85,7 @@ EFFORT_VARS = {"primary": "REVIEW_EFFORT", "validator": "REVIEW_VALIDATOR_EFFORT
 def requested_effort(kind, explicit=None):
     variable = EFFORT_VARS["validator" if kind == "validator" else "primary"]
     value = explicit if explicit is not None else os.getenv(variable) or "default"
-    return review_copilot.check_effort(value)
+    return check_effort(value)
 
 
 def requested_model(kind, explicit=None):
@@ -142,20 +94,6 @@ def requested_model(kind, explicit=None):
     if not isinstance(value, str) or not valid_model_id(value):
         raise EvidenceError(f"provide a BYOK provider/id via {variable} or --model (see review_dispatch.py models)")
     return value
-
-
-def valid_model_id(value):
-    part = r"[a-zA-Z0-9][a-zA-Z0-9._:+-]*"
-    return len(value) <= 256 and re.fullmatch(part + "/" + part + r"(?:/[a-zA-Z0-9._:+-]+)*", value)
-
-
-def byok_choices(command=None, store=None):
-    config = review_copilot.provider_path(store.boundaries if store else ())
-    with worker_directory(store) as root:
-        efforts = review_acp.discover(command or cli_command(), root, config, valid_model_id)
-    if not efforts:
-        raise EvidenceError("no selectable BYOK models. Check providers.json")
-    return efforts
 
 
 def model_options():
@@ -167,73 +105,15 @@ def model_options():
     for kind, model in configured.items():
         if model not in choices:
             raise EvidenceError(f"{MODEL_VARS[kind]} is not a configured BYOK model")
-        review_copilot.check_effort(presets.get(kind, "default"), efforts[model])
+        check_effort(presets.get(kind, "default"), efforts[model])
     return dict(configured=configured, missing=missing, choices=choices if missing else [], source="byok",
                 efforts=efforts, configuredEfforts=presets)
-
-
-def pick_roles(catalog, labels, configured=None, presets=None):
-    selected = dict(configured or {})
-    missing = [role for role in labels if role not in selected]
-    if missing:
-        choices = list(catalog)
-        menu = {str(i): mid for i, mid in enumerate(choices, 1)}
-        for i, mid in menu.items():
-            levels = ", ".join(catalog[mid]) or "default"
-            print(f"{i}. {mid} ({levels})", file=sys.stderr)
-        names = "、".join(labels[role] for role in missing)
-        label = f"輸入一個編號共用，或依序輸入{names}的編號（空格分隔）" if len(missing) > 1 else f"請選擇{names}模型編號"
-        while True:
-            print(label + "，按 Enter 取消 > ", end="", flush=True, file=sys.stderr)
-            numbers = sys.stdin.readline().split()
-            if not numbers:
-                raise EvidenceError("model selection cancelled")
-            if len(numbers) == 1:
-                numbers *= len(missing)
-            if len(numbers) == len(missing) and all(n in menu for n in numbers):
-                selected.update(zip(missing, (menu[n] for n in numbers)))
-                break
-    efforts = {}
-    for role, label in labels.items():
-        mid = selected[role]
-        levels = catalog[mid]
-        value = (presets or {}).get(role)
-        if value is None and levels:
-            menu = ["default", *levels]
-            print(f"{label} {mid} effort（default 使用模型預設值）", file=sys.stderr)
-            print("  ".join(f"{i}. {level}" for i, level in enumerate(menu, 1)), file=sys.stderr)
-            while True:
-                print("請輸入編號或等級，按 Enter 取消 > ", end="", flush=True, file=sys.stderr)
-                answer = sys.stdin.readline().strip()
-                if not answer:
-                    raise EvidenceError("effort selection cancelled")
-                if answer in menu:
-                    value = answer
-                    break
-                if answer in {str(i) for i in range(1, len(menu) + 1)}:
-                    value = menu[int(answer) - 1]
-                    break
-        efforts[role] = review_copilot.check_effort(value or "default", levels)
-    return selected, efforts
 
 
 def pick_models(options):
     selected, efforts = pick_roles(options["efforts"], {"primary": "初審", "validator": "驗證"},
                                    options["configured"], options["configuredEfforts"])
     return selected["primary"], selected["validator"], efforts["primary"], efforts["validator"]
-
-
-@contextmanager
-def worker_directory(store=None):
-    # Keep transient provider secrets separate from exported evidence, even on a crash.
-    parent = Path(tempfile.gettempdir()).resolve()
-    if store and any(parent.is_relative_to(path) for path in [store.root, *store.boundaries]):
-        raise EvidenceError("choose a private TMPDIR outside checkout, Git and evidence directories")
-    for path in (parent, *parent.parents):
-        if any((path / item).exists() for item in (".github/agents", ".claude/agents", ".git")):
-            raise EvidenceError("worker TMPDIR must be outside projects and agent discovery roots")
-    with tempfile.TemporaryDirectory(prefix="review-worker-", dir=parent) as temp:
-        yield Path(temp)
 
 
 def doctor(plugin, *, live=False, command=None, model=None, effort=None, cancel=None):
@@ -256,14 +136,14 @@ def doctor(plugin, *, live=False, command=None, model=None, effort=None, cancel=
             kind = "validator" if index == 3 else "primary"
             mid = requested_model(kind, model)
             level = requested_effort(kind, effort)
-            provider = review_copilot.provider_identity(mid, effort=level, catalog=catalog)
+            provider = provider_identity(mid, effort=level, catalog=catalog)
             probes.append(dict(id=f"probe-{index}", agentId=roles[name][0], nonce=nonce,
                                agentSha256=digest(roles[name][1].encode()),
                                pluginDir=mount_worker(root, roles[name], name), attempts=[],
                                model=mid, effort=level, providerSha256=provider,
                                prompt="CLI role probe. Follow your agent's role probe rule. Keep nonce.\n"
                                       + canonical_json({"nonce": nonce}).decode()))
-        responses = review_copilot.run_jobs(probes, plugin_dir=plugin, command=command,
+        responses = run_jobs(probes, plugin_dir=plugin, command=command,
                                             work_dir=root, max_retries=0, cancel=cancel)
         result["checks"] = []
         sessions = set()
@@ -404,7 +284,7 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
         level = requested_effort(kind, effort if effort is not None else job.get("effort", plan.get("effort")))
         if catalog is None:
             catalog = byok_choices(command, store)
-        provider = review_copilot.provider_identity(selected, store.boundaries, effort=level, catalog=catalog)
+        provider = provider_identity(selected, store.boundaries, effort=level, catalog=catalog)
         frozen.append({**job, "providerSha256": provider, "agentId": agent_id, "agentSha256": digest(content.encode()),
                        "model": selected, "effort": level, "promptPath": store.publish(data)["path"]})
     if plan["kind"] == "primary" and any(len(group) < 2 for group in angles.values()):
@@ -555,7 +435,7 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
             keep_lock = True
             try:
                 if jobs:
-                    results = review_copilot.run_jobs(jobs, plugin_dir=plugin, command=command, work_dir=work,
+                    results = run_jobs(jobs, plugin_dir=plugin, command=command, work_dir=work,
                                 max_concurrency=max_concurrency, timeout=timeout, max_retries=max_retries,
                                 launch_interval=launch_interval, cancel=cancel, on_start=start, on_finish=finish)
                     rows.update((row["jobId"], row) for row in results)

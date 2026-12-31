@@ -8,17 +8,20 @@ import sys
 
 SKILL = Path(__file__).resolve().parents[1]
 ROOT = SKILL.parents[1]
-if ROOT.name == "design":
-    REVIEW = ROOT.parent / "review/skills/staged-review-workflow/scripts"
+if ROOT.parent.name == "workflows" and ROOT.name == "design":
+    RUNTIME = ROOT.parents[1] / "shared/runtime"
     AGENT = ROOT / "agents/design-validator.agent.md"
 else:
-    REVIEW = ROOT / "skills/staged-review-workflow/scripts"
+    RUNTIME = ROOT / "runtime"
     AGENT = ROOT / "com.github.copilot/agents/frontend-design-validator.agent.md"
-sys.path.insert(0, str(REVIEW))
-import review_copilot as transport
-from review_dispatch import (byok_choices, check_cli, cli_command, mount_worker, pick_roles,
-                             worker_directory)
-from review_preflight import load_object
+sys.path.insert(0, str(RUNTIME))
+from copilot.codec import load_object
+from copilot.models import byok_choices
+from copilot.picker import pick_roles
+from copilot.provider import provider_identity
+from copilot.scheduler import run_jobs
+from copilot.worker import mount_worker, qualified_agent
+from copilot.runtime import check_cli, cli_command, worker_directory
 
 
 def read_input(path):
@@ -61,7 +64,7 @@ def validate(handoff, evidence, model, effort="default", *, command=None):
     catalog = byok_choices(command)
     if model not in catalog:
         raise ValueError("select a BYOK provider/id from models")
-    provider = transport.provider_identity(model, effort=effort, catalog=catalog)
+    provider = provider_identity(model, effort=effort, catalog=catalog)
     role = AGENT.read_text(encoding="utf-8")
     packet = dict(protocol="design-validation-v1", handoff=handoff, evidence=evidence)
     rules = [SKILL / "references/handoff.md", SKILL / "references/handoff.schema.json",
@@ -76,9 +79,9 @@ def validate(handoff, evidence, model, effort="default", *, command=None):
         check_cli(command, root, require_effort=effort != "default")
         agent = "frontend-design-validator"
         plugin = mount_worker(root, (agent, role), "Frontend Design Validator")
-        job = dict(id="design", agentId="review-worker:" + agent, pluginDir=plugin, model=model,
+        job = dict(id="design", agentId=qualified_agent(agent), pluginDir=plugin, model=model,
                    effort=effort, providerSha256=provider, prompt=prompt)
-        row, = transport.run_jobs([job], plugin_dir=plugin, command=command, work_dir=root, max_retries=0)
+        row, = run_jobs([job], plugin_dir=plugin, command=command, work_dir=root, max_retries=0)
     if row["status"] != "returned":
         raise ValueError("design worker " + row["status"])
     attempt = row["attempts"][-1]

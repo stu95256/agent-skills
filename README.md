@@ -11,7 +11,7 @@ Shared project-curated content is vendored into each plugin at build time. The p
 
 ```text
 workflows/               design, implementation and review agents, skills, engines and docs
-shared/                  reusable skills, common agents and instructions
+shared/                  reusable skills, common agents, runtime and instructions
 domains/frontend/        frontend skills, config, overlays, docs and sources
 domains/backend/         backend config, skeleton and domain profile
 tools/skillkit/
@@ -25,7 +25,9 @@ plugins/                 generated plugin output
 
 Each domain selects workflows in the top-level `workflows` list of its `plugin.config.json`. Frontend enables [design](workflows/design/workflow.json), [implementation](workflows/implementation/workflow.json) and [review](workflows/review/workflow.json). Backend enables review. Each workflow's `workflow.json` lists the skills and agent templates to install. By default the domain tracks skill provenance in `sources.json`. Set `"catalog": "shared"` for a package tracked in `shared/CURATED.md`. The builder prefixes agent IDs with the domain and applies domain overlays last. The `expected.workflows` list checks installed skill IDs.
 
-Keep workflow-specific code, contracts and guides next to the manifest. Put domain-specific routing in `domains/<domain>/overlays/` and independent utilities in `shared/`. The implementation CLI in `scripts/` loads the engine from `workflows/implementation/engine/`, which reads the design handoff schema and uses review's Copilot transport directly from this checkout.
+Keep workflow-specific code, contracts and guides next to the manifest. Put domain-specific routing in `domains/<domain>/overlays/` and independent utilities in `shared/`. The implementation CLI in `scripts/` loads the engine from `workflows/implementation/engine/`, which reads the design handoff schema and calls the review workflow for branch review.
+
+Design, implementation and review use [one BYOK runtime](shared/runtime/copilot/) for Copilot CLI discovery, model and effort selection, isolated workers, retries and usage. The builder includes one copy at `runtime/copilot/` in each plugin. Transfer the entire plugin directory. Configure Copilot CLI and BYOK providers on the destination machine.
 
 ## Quick start
 

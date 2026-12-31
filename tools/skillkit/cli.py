@@ -27,7 +27,10 @@ REVIEW_TOOLS = {
     "Security Reviewer": [],
     "Review Validator": [],
 }
-REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "acp", "packets")
+REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "packets")
+COPILOT_RUNTIME = SHARED / "runtime/copilot"
+COPILOT_MODULES = ("__init__", "acp", "codec", "models", "picker", "provider", "runtime",
+                   "scheduler", "usage", "worker")
 
 REMOVED_TERMS = {
     "agent-skills.review-dispatcher",
@@ -189,6 +192,11 @@ def build_plugin(plugin: str, output: Path | None = None) -> Path:
 
     skills_out = output / "skills"
     skills_out.mkdir()
+    if config.get("workflows"):
+        runtime = output / "runtime/copilot"
+        runtime.mkdir(parents=True)
+        for name in COPILOT_MODULES:
+            shutil.copyfile(COPILOT_RUNTIME / f"{name}.py", runtime / f"{name}.py")
     slugs: set[str] = set()
 
     # Domain skills are copied first so duplicate detection covers every source.
@@ -396,6 +404,16 @@ def validate_review_runtime(output: Path, config: dict, agents: dict) -> list[st
 
 def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]:
     errors: list[str] = []
+    if config.get("workflows"):
+        runtime = output / "runtime/copilot"
+        for name in COPILOT_MODULES:
+            module = COPILOT_RUNTIME / f"{name}.py"
+            target = runtime / module.name
+            if not module.is_file() or not target.is_file() or target.read_bytes() != module.read_bytes():
+                errors.append(f"Missing or stale Copilot runtime: {target.relative_to(output)}")
+        for extra in runtime.glob("*.py"):
+            if extra.stem not in COPILOT_MODULES:
+                errors.append(f"Unexpected Copilot module: {extra.name}")
     expected = config.get("expected", {})
     skills = skill_directories(output / "skills")
     slugs = {path.name for path in skills}

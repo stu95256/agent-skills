@@ -14,8 +14,8 @@ from unittest.mock import patch
 
 from review_byok_fixture import configure_byok, set_efforts
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/review/skills/staged-review-workflow/scripts"))
-import review_copilot as cli
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared/runtime"))
+from copilot import scheduler as cli, provider as providers, worker, usage as accounting
 
 
 class CopilotTests(unittest.TestCase):
@@ -29,13 +29,13 @@ class CopilotTests(unittest.TestCase):
                 dict(type="result", sessionId="abc", exitCode=0),
             ]
             attempt = dict(stdout=b"\n".join(json.dumps(e).encode() for e in events),
-                           usage=dict.fromkeys(cli.METRICS), actualModel=None)
+                           usage=dict.fromkeys(accounting.METRICS), actualModel=None)
             if valid:
-                cli._parse(attempt, self.root, "local/demo")
+                accounting._parse(attempt, self.root, "local/demo")
                 self.assertEqual(attempt["actualModel"], "local/demo")
             else:
                 with self.assertRaises(ValueError):
-                    cli._parse(attempt, self.root, "local/demo")
+                    accounting._parse(attempt, self.root, "local/demo")
 
     def setUp(self):
         self.config = configure_byok(self, "test-model")
@@ -119,8 +119,8 @@ class CopilotTests(unittest.TestCase):
         def parse(rows, saved):
             (folder / "events.jsonl").write_text(json.dumps(saved), encoding="utf8")
             attempt = dict(stdout="\n".join(map(json.dumps, rows)).encode(), actualModel=None,
-                           usage=dict.fromkeys(cli.METRICS))
-            cli._parse(attempt, self.root, "requested")
+                           usage=dict.fromkeys(accounting.METRICS))
+            accounting._parse(attempt, self.root, "requested")
             return attempt
         for rows in ([message, terminal], [message, usage, terminal]):
             self.assertEqual(7, parse(rows, usage)["usage"]["input_tokens"])
@@ -142,20 +142,20 @@ class CopilotTests(unittest.TestCase):
                 "COPILOT_GITHUB_TOKEN": "fake-test-credential",
                 "COPILOT_PROVIDERS_CONFIG": str(config), "REVIEW_BYOK": ""}):
             with self.assertRaisesRegex(ValueError, "provider/id"):
-                cli.provider_identity("github-model")
+                providers.provider_identity("github-model")
             with self.assertRaises(ValueError):
-                cli.provider_identity(model, [self.root])
+                providers.provider_identity(model, [self.root])
             with self.assertRaises(ValueError):
-                cli.provider_identity("external/not-listed")
+                providers.provider_identity("external/not-listed")
             with patch.dict(os.environ, {"COPILOT_PROVIDERS_CONFIG": "relative/path"}):
                 with self.assertRaises(ValueError):
-                    cli.provider_identity(model)
+                    providers.provider_identity(model)
             if os.name != "nt":
                 config.chmod(0o644)
                 with self.assertRaises(ValueError):
-                    cli.provider_identity(model)
+                    providers.provider_identity(model)
                 config.chmod(0o600)
-            job = dict(self.job, model=model, providerSha256=cli.provider_identity(model))
+            job = dict(self.job, model=model, providerSha256=providers.provider_identity(model))
             result, = self.dispatch("inspect", [job])
             self.assertEqual("returned", result["status"], result.get("error"))
             isolated = json.loads(result["attempts"][0]["raw"])
@@ -175,7 +175,7 @@ class CopilotTests(unittest.TestCase):
             provider["command"] = "untrusted"
             write()
             with self.assertRaises(ValueError):
-                cli.provider_identity(model)
+                providers.provider_identity(model)
 
     def test_effort_flag_only_for_supported_explicit_level(self):
         set_efforts(self.config, **{"test-model": ["low", "high"]})
@@ -184,7 +184,7 @@ class CopilotTests(unittest.TestCase):
             argv = json.loads(result["attempts"][0]["raw"])["argv"]
             flags = [flag for flag in argv if flag.startswith("--reasoning-effort")]
             self.assertEqual([] if level == "default" else ["--reasoning-effort=high"], flags)
-        selected = cli._provider(self.job["model"])["models"][0]
+        selected = providers._provider(self.job["model"])["models"][0]
         self.assertEqual(json.loads(self.config.read_bytes())["models"][0], selected)
 
     def test_move_between_http_providers_without_endpoint_rules(self):
@@ -192,9 +192,9 @@ class CopilotTests(unittest.TestCase):
         for url in ("http://internal.invalid/cline", "http://second.invalid:9182", "https://proxy.invalid/v1"):
             data["providers"][0]["baseUrl"] = url
             self.config.write_text(json.dumps(data))
-            job = dict(self.job, providerSha256=cli.provider_identity(self.job["model"]))
+            job = dict(self.job, providerSha256=providers.provider_identity(self.job["model"]))
             with tempfile.TemporaryDirectory() as directory:
-                env = cli._environment(Path(directory), job, [])
+                env = providers._environment(Path(directory), job, [])
                 copied = json.loads(Path(env["COPILOT_PROVIDERS_CONFIG"]).read_bytes())
                 self.assertEqual(url, copied["providers"][0]["baseUrl"])
 
@@ -258,11 +258,11 @@ class CopilotTests(unittest.TestCase):
             self.assertIn(b"waiting", attempt["stdout"])
 
     def test_unconfirmed_cleanup_aborts_queued_jobs(self):
-        stop = cli._stop
+        stop = worker._stop
         def uncertain(process):
             stop(process)
             return False
-        with patch.object(cli, "_stop", uncertain):
+        with patch.object(worker, "_stop", uncertain):
             results = self.dispatch("hang", [self.job, dict(self.job, id="b")], max_concurrency=1, timeout=.2)
         self.assertEqual(["unknown", "cancelled"], [item["status"] for item in results])
         self.assertEqual([], results[1]["attempts"])
@@ -313,8 +313,8 @@ class CopilotTests(unittest.TestCase):
         def launch(*args, **kwargs):
             launches.append(time.monotonic())
             return popen(*args, **kwargs)
-        popen = cli.subprocess.Popen
-        with patch.object(cli.subprocess, "Popen", launch):
+        popen = worker.subprocess.Popen
+        with patch.object(worker.subprocess, "Popen", launch):
             results = self.dispatch(jobs=jobs, args=["--delay", ".25"], max_concurrency=2, launch_interval=.07)
         self.assertEqual([job["id"] for job in jobs], [r["jobId"] for r in results])
         self.assertEqual(4, len(launches))

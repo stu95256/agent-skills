@@ -1,22 +1,22 @@
 """Copilot adapter for isolated Git projects."""
 import hashlib
 import json
-import os
-from pathlib import Path
 import re
 import secrets
 import signal
-import subprocess
 import sys
-import tempfile
 import threading
 
-from implementation_paths import REVIEW
+from implementation_paths import RUNTIME
 
-sys.path.insert(0, str(REVIEW))
-import review_copilot as transport
-from review_dispatch import byok_choices, cli_command, mount_worker, pick_roles, valid_model_id
-from review_preflight import load_object
+sys.path.insert(0, str(RUNTIME))
+from copilot.codec import load_object
+from copilot.models import byok_choices, valid_model_id
+from copilot.picker import pick_roles
+from copilot.provider import check_effort, provider_configured, provider_identity
+from copilot.scheduler import run_jobs
+from copilot.worker import mount_worker, qualified_agent
+from copilot.runtime import cli_command as executable, cli_info, worker_directory
 
 GOAL = ('Create one native HTML button with type="button" and visible text Save. '
         'Only optional attribute is class with a single CSS identifier. '
@@ -41,32 +41,12 @@ class Repair(ValueError):
     """A bounded correction is possible without changing the task scope."""
 
 
-def executable(path):
-    if not path:
-        return cli_command()
-    require(path and Path(path).is_absolute(), "provide an absolute --cli path to standalone Copilot")
-    binary = Path(path).resolve(strict=True)
-    require(binary.is_file() and "copilot-shim" not in str(binary).lower()
-            and (os.name != "nt" or binary.suffix.lower() == ".exe"),
-            "standalone Copilot required, VS Code shim and shell wrappers unsupported")
-    return [str(binary)]
-
-
 def probe(command, models=False):
-    with tempfile.TemporaryDirectory() as tmp:
-        env = transport._base_environment(Path(tmp), [])
-        env["COPILOT_OFFLINE"] = "true"
-
-        def read(flag):
-            return subprocess.run([*command, flag], cwd=tmp, env=env, stdin=subprocess.DEVNULL,
-                                  timeout=30, check=True, capture_output=True).stdout.decode().strip()
-        version = read("--version")
-        require(version.startswith("GitHub Copilot CLI "), "unexpected CLI version")
-        flags = set(re.findall(r"--[a-z][a-z0-9-]+", read("--help")))
-        require(set(transport.REQUIRED_FLAGS) <= flags, "missing Copilot isolation flags")
-    info = dict(version=version.splitlines()[0], provider="byok",
-                credentialConfigured=transport._provider_path().is_file(),
-                supportsEffort="--reasoning-effort" in flags)
+    with worker_directory() as root:
+        info = cli_info(command, root)
+    require(info["version"].startswith("GitHub Copilot CLI "), "unexpected CLI version")
+    info.update(version=info["version"].splitlines()[0], provider="byok",
+                credentialConfigured=provider_configured())
     if models:
         catalog = byok_choices(command)
         info.update(models=list(catalog), efforts=catalog)
@@ -82,7 +62,7 @@ def pick(runtime):
 
 def role_efforts(values):
     require(isinstance(values, dict) and values.keys() <= ROLES.keys(), "invalid effort roles")
-    return {role: transport.check_effort(values.get(role, "default")) for role in ROLES}
+    return {role: check_effort(values.get(role, "default")) for role in ROLES}
 
 
 class Workers:
@@ -95,7 +75,7 @@ class Workers:
         self.efforts = role_efforts({} if efforts is None else efforts)
         require(self.runtime["supportsEffort"] or all(v == "default" for v in self.efforts.values()),
                 "CLI lacks --reasoning-effort")
-        self.providers = {k: transport.provider_identity(v, effort=self.efforts[k], catalog=self.runtime["efforts"])
+        self.providers = {k: provider_identity(v, effort=self.efforts[k], catalog=self.runtime["efforts"])
                           for k, v in models.items()}
         self.sessions = set()
         self.session_lock = threading.Lock()
@@ -142,12 +122,11 @@ class Workers:
                        '(DONE, BLOCKED, NEEDS_CONTEXT or DONE_WITH_CONCERNS), value and reason '
                        '(nonempty short assessment). All fields except a file map are strings.')
         agent = "implementation-" + role
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+        with worker_directory() as root:
             plugin = mount_worker(root, (agent, "---\n---\n" + instruction), agent)
-            job = dict(id=role, agentId="review-worker:" + agent, model=model, pluginDir=plugin,
+            job = dict(id=role, agentId=qualified_agent(agent), model=model, pluginDir=plugin,
                        effort=self.efforts[role], providerSha256=self.providers[role], prompt=instruction + "\n" + json.dumps(packet))
-            result, = transport.run_jobs([job], plugin_dir=plugin, command=self.command,
+            result, = run_jobs([job], plugin_dir=plugin, command=self.command,
                                          work_dir=root, timeout=self.timeout,
                                          max_retries=0, cancel=self.cancel)
         if result["status"] == "unknown":

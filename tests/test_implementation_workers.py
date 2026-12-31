@@ -144,7 +144,8 @@ class WorkerLab(unittest.TestCase):
                 name = "frontend-implementation-v2"
                 src = Path(__file__).resolve().parents[1] / ".github/agents" / (name + ".agent.md")
                 shutil.copyfile(src, agents / src.name)
-                env = adapter.transport._base_environment(root, [])
+                from copilot.provider import _base_environment
+                env = _base_environment(root, [])
                 config = root / "providers.json"
                 config.write_text(json.dumps(dict(
                     providers=[dict(name="local", type="openai", baseUrl=f"http://127.0.0.1:{server.server_port}/v1")],

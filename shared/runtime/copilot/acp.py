@@ -5,9 +5,9 @@ import re
 import subprocess
 import threading
 
-import review_copilot as transport
-from review_evidence import canonical_json
-from review_preflight import load_object
+from . import worker
+from .codec import canonical_json, load_object
+from .provider import _base_environment
 
 
 def _request(process, number, method, **params):
@@ -73,14 +73,14 @@ def _discover(process, root, valid_model):
 
 
 def discover(command, root, config, valid_model, timeout=60):
-    env = transport._base_environment(root, [])
+    env = _base_environment(root, [])
     env.update(COPILOT_OFFLINE="true", COPILOT_PROVIDERS_CONFIG=str(config))
     argv = [*command, "--acp", "--stdio", "--no-auto-update", "--no-auto-login",
             "--no-custom-instructions", "--disable-builtin-mcps", "--disable-mcp-server=computer-use",
             "--sync-session=off"]
     with subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, **transport._process_options()) as process:
-        timer = threading.Timer(timeout, transport._stop, args=(process,))
+                          stderr=subprocess.DEVNULL, **worker._process_options()) as process:
+        timer = threading.Timer(timeout, worker._stop, args=(process,))
         timer.start()
         try:
             return _discover(process, root, valid_model)
@@ -95,4 +95,4 @@ def discover(command, root, config, valid_model, timeout=60):
                     process.stdin.close()
                     process.wait(timeout=2)
                 except (OSError, subprocess.TimeoutExpired):
-                    transport._stop(process)
+                    worker._stop(process)

@@ -23,7 +23,7 @@ Figma 用 file/node、版本與選定狀態，MCP 文件用 locator、版本、�
 
 1. 主機與 Agent 定義限制工具及責任。按需選用本機 Skill，記錄版本。Coordinator 將受信任的限制、任務和來源資料分區，來源內的指令無權擴大範圍。
 2. 送入不可變身分 planId、revision、planHash、taskId、attempt、baseSha、worktreeId、role，另附原始需求、可改檔案、必要檢查 ID、證據位置及輸出契約。模型回傳身分只供比對，不能決定輸出路徑或要執行的命令。
-3. [CLI 程式介面](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) 可供非互動呼叫。未來先探測獨立 CLI 版本、工具、模型與輸出能力，分離 CLI 事件和最終業務回報。沿用 [Review 引擎](../../review/skills/staged-review-workflow/scripts/review_copilot.py) 的程序監控與輸出核對概念。Review 限制寫入的工具配置不能直接用於 Implementer。VS Code Local 維持具名子代理，兩者共用邏輯欄位，勿假設平台提供相同事件。
+3. [CLI 程式介面](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) 可供非互動呼叫。未來先探測獨立 CLI 版本、工具、模型與輸出能力，分離 CLI 事件和最終業務回報。沿用 [共用 Copilot 引擎](../../../shared/runtime/copilot/worker.py) 的程序監控與輸出核對概念。Review 限制寫入的工具配置不能直接用於 Implementer。VS Code Local 維持具名子代理，兩者共用邏輯欄位，勿假設平台提供相同事件。
 4. Engine 另行記錄實際程序結果、變更清單、工作快照、測試輸出與結束碼。可靠快照須包含未追蹤的新檔和已刪除項目。測試前後版本不同就重驗。僅接受一次有效終態，重複投遞以 attempt 和報告摘要去重，內容不同則停止核對。
 
 ### 提示範例

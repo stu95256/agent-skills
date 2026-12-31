@@ -37,7 +37,7 @@
 
 ## 程序與資源
 
-沿用 [Review CLI 的程序管理經驗](../../review/skills/staged-review-workflow/scripts/review_copilot.py)。現有 _stop 在 Windows 使用 taskkill /T，Unix 使用程序群組。實作工作可能額外啟動測試、瀏覽器或開發伺服器，需要更完整的存活證據。
+沿用 [共用 Copilot CLI 的程序管理經驗](../../../shared/runtime/copilot/worker.py)。現有 _stop 在 Windows 使用 taskkill /T，Unix 使用程序群組。實作工作可能額外啟動測試、瀏覽器或開發伺服器，需要更完整的存活證據。
 
 | 平台 | 建議與限制 |
 |---|---|

@@ -6,14 +6,18 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import uuid
 
 from implementation_workers import require, Repair, role_efforts, valid_model_id
 from implementation_git import git
-from implementation_paths import PLUGIN
+from implementation_paths import PLUGIN, REVIEW
 import implementation_git as lab
 import implementation_ledger as ledger
+
+# Branch review is the only controller integration that needs review scripts.
+sys.path.insert(0, str(REVIEW))
 from review_evidence import EvidenceStore, canonical_json
 from review_snapshot import capture_snapshot
 from review_finalize import finalize

@@ -37,6 +37,12 @@ import implementation_orders as orders
 import implementation_source as source
 import review_dispatch as review
 plugin = Path(sys.argv[2])
+sys.path.insert(0, str(plugin / 'skills/frontend-design-workflow/scripts'))
+import design_dispatch as design
+import implementation_workers as workers
+import copilot.picker
+assert Path(copilot.picker.__file__).resolve() == plugin / 'runtime/copilot/picker.py'
+assert design.pick_roles is workers.pick_roles is review.pick_roles is copilot.picker.pick_roles
 assert source.PLUGIN == plugin
 assert Path(review.__file__).resolve().is_relative_to(plugin)
 assert review.plugin_roles(plugin)[0] == 'Frontend'
@@ -48,6 +54,19 @@ assert (orders.SOURCE / 'check.mjs').is_file()
             config, domain = cli.load_plugin("frontend")
             errors = cli.validate_catalog(plugin, config, domain)
             self.assertTrue(any("implementation_paths.py" in error for error in errors))
+
+    def test_single_runtime_in_each_plugin(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for name in ("frontend", "backend"):
+                plugin = cli.build_plugin(name, Path(temp) / name)
+                picker = plugin / "runtime/copilot/picker.py"
+                self.assertEqual([picker], list(plugin.rglob("picker.py")))
+                self.assertFalse(list(plugin.rglob("review_acp.py")))
+                picker.write_text("# stale", encoding="utf-8")
+                (picker.parent / "scheduler.py").unlink()
+                errors = "\n".join(cli.validate_catalog(plugin, *cli.load_plugin(name)))
+                self.assertIn("picker.py", errors)
+                self.assertIn("scheduler.py", errors)
 
     def test_workflow_selection_and_source_locations(self):
         frontend, domain = cli.load_plugin("frontend")

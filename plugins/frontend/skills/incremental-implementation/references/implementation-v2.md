@@ -12,7 +12,7 @@ uv run "$controller" runtime --models
 uv run "$controller" runtime --pick
 ```
 
-[範例計畫](plan.example.json) 僅用於預覽。[計畫規格](protocol.schema.json) 與 [設計交接規格](../../frontend-design-workflow/references/handoff.schema.json) 隨插件提供。互動選單輸出三個角色的 `selection.models` 與 `selection.efforts`，不會啟動模型或授權執行。自動化請用 `runtime --models`。選擇 `default` 會略過推理強度旗標。
+[範例計畫](plan.example.json) 僅用於預覽。[計畫規格](protocol.schema.json) 與 [設計交接規格](../../frontend-design-workflow/references/handoff.schema.json) 隨插件提供。互動選單輸出三個角色的 `selection.models` 與 `selection.efforts`，不會啟動模型或授權執行。自動化請用 `runtime --models`。輸入一個模型編號讓三個角色共用，或以空格分隔各角色的編號。effort 可逐一選擇，也可輸入 `all high` 等選單列出的共用等級。沒有可選等級的模型會自動使用 `default`。選擇 `default` 會略過推理強度旗標。
 
 ## 從已核准的計畫產生補丁
 

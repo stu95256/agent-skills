@@ -13,6 +13,7 @@ from review_byok_fixture import configure_byok, set_efforts
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "workflows/review/skills/staged-review-workflow/scripts"))
 import review_dispatch as dispatch
+from copilot import acp, models, provider
 
 TOKENS = ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
 
@@ -21,7 +22,7 @@ class ModelTests(unittest.TestCase):
     def setUp(self):
         self.config = configure_byok(self, "one", "two")
         self.command = [sys.executable, str(ROOT / "tests/fake_copilot.py")]
-        cli = patch.object(dispatch, "cli_command", return_value=self.command)
+        cli = patch.object(models, "cli_command", return_value=self.command)
         cli.start()
         self.addCleanup(cli.stop)
         os.environ.update(REVIEW_MODEL="", REVIEW_VALIDATOR_MODEL="", REVIEW_BYOK="0")
@@ -33,7 +34,7 @@ class ModelTests(unittest.TestCase):
             self.assertEqual("byok", options["source"])
             self.assertEqual(["local/one", "local/two"], options["choices"])
             self.assertNotIn("fixture-private", repr(options))
-            cli = dispatch.review_copilot
+            cli = provider
             job = dict(model="local/one", providerSha256=cli.provider_identity("local/one"))
             with dispatch.worker_directory() as root:
                 env = cli._environment(root, job, [])
@@ -44,7 +45,7 @@ class ModelTests(unittest.TestCase):
 
     def test_missing_config_never_falls_back(self):
         self.config.unlink()
-        with patch.object(dispatch, "cli_command", side_effect=AssertionError), self.assertRaisesRegex(ValueError, "BYOK"):
+        with patch.object(models, "cli_command", side_effect=AssertionError), self.assertRaisesRegex(ValueError, "BYOK"):
             dispatch.model_options()
 
     def test_existing_ids_checked_against_acp(self):
@@ -73,6 +74,14 @@ class ModelTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "effort"):
                 dispatch.model_options()
 
+    def test_shared_effort_uses_intersection_without_overwriting_presets(self):
+        catalog = {"local/one": ["low", "high"], "local/two": ["high", "max"], "local/three": []}
+        labels = dict(a="A", b="B", c="C", d="D")
+        with patch("sys.stdin", io.StringIO("1 2 3\nall low\nall high\n")), patch("sys.stderr", io.StringIO()):
+            selected, levels = dispatch.pick_roles(catalog, labels, {"a": "local/one"}, {"a": "low"})
+        self.assertEqual(["local/one", "local/one", "local/two", "local/three"], list(selected.values()))
+        self.assertEqual(dict(a="low", b="high", c="high", d="default"), levels)
+
     def test_cli_levels_override_file_and_never_bleed_between_models(self):
         set_efforts(self.config, one=["medium"], two=["high"])
         choices = dispatch.byok_choices(self.command + ["--fake-mode", "acp-new"])
@@ -86,7 +95,7 @@ class ModelTests(unittest.TestCase):
 
     def test_acp_timeout(self):
         with dispatch.worker_directory() as root, self.assertRaisesRegex(ValueError, "ACP"):
-            dispatch.review_acp.discover(self.command + ["--fake-mode", "acp-timeout"], root, self.config,
+            acp.discover(self.command + ["--fake-mode", "acp-timeout"], root, self.config,
                                          dispatch.valid_model_id, timeout=.5)
 
     def test_catalog_and_one_or_two_numbers(self):

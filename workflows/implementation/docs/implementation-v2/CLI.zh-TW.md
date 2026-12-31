@@ -60,7 +60,7 @@ uv run scripts/implementation.py runtime --cli "$cli" --models
 
 Implementation 派工一律使用 BYOK。若遇到 copilot-shim，請省略 `--cli` 讓程式尋找獨立 CLI，或指定可信任的絕對路徑。預設讀取 `~/.copilot/providers.json`，也可用 `COPILOT_PROVIDERS_CONFIG` 指定私人設定檔。Ubuntu 上限本人讀寫，請設為 `chmod 600`。遠端供應商會收到任務資料且可能計費。
 
-`runtime --models` 透過 `copilot --acp --stdio` 取得 `provider/id` 與切換到各模型後可選的 effort，不送出推論提示。`runtime --pick` 會詢問實作、驗證與審查三個角色，可輸入一個共用編號或三個編號，各自選 effort。回傳的 `selection.models` 與 `selection.efforts` 供核對，不能自動授權。選 `default` 時不傳推理強度旗標。Lab 可用 `--effort` 設定共用等級，另以 `--verifier-effort` 和 `--reviewer-effort` 覆寫。正式 source 只使用已核准的 policy。
+`runtime --models` 透過 `copilot --acp --stdio` 取得 `provider/id` 與切換到各模型後可選的 effort，不送出推論提示。`runtime --pick` 會詢問實作、驗證與審查三個角色，可輸入一個共用編號或三個編號，可各自選 effort，或輸入 `all high` 等共用等級套用到剩餘角色。回傳的 `selection.models` 與 `selection.efforts` 供核對，不能自動授權。選 `default` 時不傳推理強度旗標。Lab 可用 `--effort` 設定共用等級，另以 `--verifier-effort` 和 `--reviewer-effort` 覆寫。正式 source 只使用已核准的 policy。
 
 只複製 `plugins/` 部署時，請在 `plugins/frontend/skills/incremental-implementation/` 目錄執行 `uv run scripts/implementation.py runtime --pick`。也可在已安裝 `jsonschema==4.26.0` 的 Python 3.10+ 環境中用 `python3 scripts/implementation.py`。實際任務依檢查項目準備 Git、Node.js 或其他工具。
 
