@@ -109,3 +109,11 @@ orders-lab 以實際 Git 基準產生 V2 Plan，使用 orders-lab-v2 內部訊�
 source-resume 重新核對版本、授權、模型來源、租約與 Git 進度。未確認程序結束時停止接管。完成後輸出 deliveryStatus=ready 及 reviewHandoff。Branch Review 由獨立流程決定審查範圍、次數與模型，結果不改寫實作狀態。
 
 Windows 的獨立 CLI 與本機固定回應端點可驗證調度、事件與 Git 整合。平台與模型驗收請依 [M4 驗收程序](ACCEPTANCE.zh-TW.md) 記錄。Multica 接口維持預留。
+
+### 依 Task 選擇測試
+
+`testStrategies` 提供建議與已授權檢查。進階檢查由 Policy 選用，沿用既有 Task、候選合併及最終驗收階段。恢復執行時核對檢查規則及腳本摘要。詳見[執行條件和範例](../../skills/incremental-implementation/references/implementation-v2.md#每個-task-的測試策略)。
+
+### 選用 TDD 的執行契約
+
+以既有 Task 的租約執行 Red 和 Green，Red 不建立整合候選。控制器只接受測試檔案，先在本次 fork 上驗證指定反例，再允許實作角色修改 Policy 限定的產品檔案。Red 證據記錄工作樹、基準、驗收 ID、測試、唯讀檔及 runner 摘要。既有修復額度不變。恢復後重新比對測試及唯讀輸入，若不一致便停止。完成的行為證據必須對上整合成功的嘗試、任務 SHA、候選 SHA 與最終 SHA。詳見 [Source](SOURCE.zh-TW.md)。

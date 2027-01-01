@@ -1,5 +1,6 @@
 """Source adapter exercises a real, disposable target repository."""
 import json
+from contextlib import nullcontext
 import os
 from pathlib import Path
 import shutil
@@ -16,12 +17,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/implemen
 import implementation as engine
 import implementation_preferences as prefs
 import implementation_git as lab
+import implementation_tdd as tdd
 from implementation_source import Source, Repair
 from test_implementation_workers import make_writable, LocalModel
 
 QUERY, EMPTY, CLIENT = "src/orders/query.ts", "src/orders/empty.js", "src/orders/client.ts"
 CODE = {QUERY: "import {get} from './client'\nexport const list = () => get('/orders')\n",
         EMPTY: "export const empty = 'No orders'\n"}
+
+
+MODULE, TEST = "src/orders/page.mjs", "src/orders/page.test.mjs"
+BUG = "export const page = () => 2;\n"
+FIX = BUG.replace("2", "1")
+REGRESSION = """import test from 'node:test';
+import assert from 'node:assert/strict';
+import {page} from './page.mjs';
+test('AC1', () => assert.equal(page(), 1));
+"""
 
 
 class SourceTests(unittest.TestCase):
@@ -69,6 +81,8 @@ class SourceTests(unittest.TestCase):
     def verify(self, result):
         self.assertEqual(result["status"], "completed", result)
         self.assertEqual(len(result["projectChecks"]), 3)
+        self.assertEqual(result["behaviorUnverified"], ["AC1"])
+        self.assertEqual(result["acceptanceChecks"]["AC1"]["level"], "static")
         self.assertEqual(result["projectChecks"][-1]["sha"], result["integrationHead"])
         self.assertEqual(result["deliveryStatus"], "ready")
         self.assertEqual(engine.source_action(result), "check_patch")
@@ -85,6 +99,214 @@ class SourceTests(unittest.TestCase):
         self.assertEqual((self.repo / CLIENT).read_bytes(), b"UNCOMMITTED_CHANGE")
         self.assertNotIn("NEVER_SEND_THIS", patch.read_text())
         self.assertIn("No orders", patch.read_text())
+
+    def regression_project(self):
+        plan = json.loads(self.plan.read_bytes())
+        (self.repo / MODULE).write_bytes(BUG.encode())
+        lab.git(self.repo, "add", MODULE)
+        lab.git(self.repo, "commit", "-m", "Wrong page")
+        plan.update(baseSha=engine.head(self.repo), scope=[MODULE, TEST], finalChecks=["AC1"])
+        plan["tasks"][0].update(writes=plan["scope"], checks=["AC1"])
+        self.plan.write_text(json.dumps(plan))
+        rule = dict(kind="tdd", image=os.getenv("M4_DOCKER_IMAGE", "node@sha256:" + "a" * 64),
+                    test=TEST, production=[MODULE], expected=1, counterexample=2)
+        self.options.update(planHash=engine.load(self.plan)[1], scope=plan["scope"], checks=["AC1"],
+                            reads=[CLIENT, MODULE, TEST], runners={"AC1": rule})
+        self.policy.write_text(json.dumps(self.options))
+        return self.regression_resume()
+
+    def regression_resume(self):
+        with patch.object(Source, "image_preflight") if not os.getenv("M4_DOCKER_IMAGE") else nullcontext():
+            project = self.project()
+        project.cancel = threading.Event()
+        project.workers = self
+        return project
+
+    def test_scoped_probe(self):
+        import implementation_strategy as strategy
+        self.assertTrue(next(iter(self.project().strategies.values()))["staticOnly"])
+        plan = json.loads(self.plan.read_bytes())
+        plan.update(scope=[MODULE], finalChecks=["AC1"])
+        plan["tasks"][0].update(goal="normalize API response", writes=[MODULE], checks=["AC1"])
+        self.plan.write_text(json.dumps(plan))
+        rule = dict(kind="property", image="node@sha256:" + "a"*64, entry=MODULE, files=[MODULE],
+                    domain="integer", transform="normalize", seed=17, runs=50)
+        self.options.update(planHash=engine.load(self.plan)[1], scope=[MODULE], checks=["AC1"],
+                            reads=[CLIENT, MODULE], runners={"AC1": rule})
+        self.policy.write_text(json.dumps(self.options))
+        with patch.object(Source, "image_preflight"):
+            project = self.project()
+        key = plan["tasks"][0]["id"]
+        self.assertIn("property", project.strategies[key]["recommended"])
+        self.assertFalse(project.strategies[key]["staticOnly"])
+        project.container = ["docker"]
+        (self.repo / MODULE).write_text("export const normalize = Math.abs")
+        result = dict(kind="property", passed=True, seed=17, runs=50, replay="")
+        with patch("subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = json.dumps(result).encode()
+            self.assertEqual(project.package(self.repo, rule), result)
+            self.assertIn("--network=none", run.call_args.args[0])
+            self.assertEqual(json.loads(run.call_args.kwargs["input"]), rule)
+        evidence = dict(id="AC1", observation=result, exitCode=0, **project.probes["AC1"])
+        status = dict(probes=project.probes, integrationHead="f",
+                      queue=[dict(task=key, phase="integrated", head="t", candidate="c")],
+                      projectChecks=[dict(stage=s, sha=s[0], taskId=key, exitCode=0, results=[evidence])
+                                     for s in ("task", "candidate", "final")])
+        self.assertEqual(strategy.verify_probes(status), ["AC1"])
+        result["runs"] = 0
+        with self.assertRaisesRegex(ValueError, "task"):
+            strategy.verify_probes(status)
+        result["runs"] = 50
+        status["projectChecks"].pop(1)
+        with self.assertRaisesRegex(ValueError, "candidate"):
+            strategy.verify_probes(status)
+        with self.assertRaises(ValueError):
+            strategy.report(rule, json.dumps(dict(result, seed=19)).encode())
+        for edits in [dict(files=[MODULE, ".env"]), dict(runs=1), dict(seed=True)]:
+            project.rules["AC1"] = dict(rule, **edits)
+            with self.assertRaises(ValueError):
+                strategy.configure(project)
+        browser = dict(kind="browser", image=rule["image"], entry="page.html", files=["page.html"],
+                       viewport=dict(width=320, height=480), steps=[dict(action="click", selector="button")])
+        with self.assertRaisesRegex(ValueError, "assertion"):
+            strategy.validate(browser)
+        with self.assertRaisesRegex(ValueError, "digest"):
+            strategy.validate(dict(browser, kind="visual"))
+
+    def test_tdd_reporter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / MODULE).parent.mkdir(parents=True)
+            (directory / MODULE).write_text(BUG)
+            for text, result in [
+                (REGRESSION, "red"), (REGRESSION.replace("AC1", "AC2"), None),
+                (REGRESSION.replace("test(", "test.skip("), None),
+                (REGRESSION.replace("page(), 1", "page(), 3"), None),
+                (REGRESSION.replace("page(), 1", "4, 1"), None),
+                (REGRESSION.replace("page()", "missing()"), None),
+                (REGRESSION + "broken(", None), ("// no tests", None),
+            ]:
+                with self.subTest(text=text):
+                    (directory / TEST).write_text(text)
+                    self.assertEqual(self.local_case(directory), result)
+
+    def local_case(self, directory):
+        # Only the literal synthetic fixtures above run locally. Production requires Docker.
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = tdd.runner_args(Path(tmp), dict(case="AC1", test=TEST))
+            cmd[1] = str(Path(tmp) / cmd[1])
+            result = subprocess.run(cmd, cwd=directory, input=b'{"expected":1,"counterexample":2}',
+                                    capture_output=True, timeout=15)
+        return result.stdout.decode() if result.returncode == 0 else None
+
+    def test_tdd_repair_and_resume(self):
+        project = self.regression_project()
+        root = lab.create(None, None, 1, project=project)
+        self.addCleanup(shutil.rmtree, root, onerror=make_writable)
+        cancel = project.cancel
+        phases = []
+
+        def answer(role, context, content, *, project):
+            if role != "implementer":
+                return "PASS", "{}"
+            phase = context["phase"]
+            phases.append(phase)
+            if phase == "red":
+                self.assertEqual(project["task"]["writes"], [TEST])
+                return {TEST: REGRESSION}, "{}"
+            self.assertEqual(project["inputs"][TEST], REGRESSION)
+            self.assertEqual(project["task"]["writes"], [MODULE])
+            if phases.count("green") == 1:
+                cancel.set()
+                return {MODULE: FIX}, "{}"
+            if phases.count("green") == 2:
+                return {MODULE: BUG + "// still wrong\n"}, "{}"
+            return {MODULE: FIX}, "{}"
+
+        def run_fixture(directory, rule, case):
+            self.assertEqual((directory / TEST).read_text(), REGRESSION)
+            self.assertIn((directory / MODULE).read_text(), (BUG, BUG + "// still wrong\n", FIX))
+            return self.local_case(directory)
+
+        def drive(project):
+            runner = nullcontext() if os.getenv("M4_DOCKER_IMAGE") else patch.object(project, "package", run_fixture)
+            with runner, patch.object(self, "ask", answer):
+                lab.drive(root, project.digest, project.report, workers=project, project=project)
+
+        drive(project)
+        self.assertEqual(lab.status(root)["status"], "paused")
+        self.assertEqual(lab.status(root)["behaviorVerified"], [])
+        project = self.regression_resume()
+        drive(project)
+        state = lab.status(root)
+        self.assertEqual(state["status"], "completed", state["queue"])
+        self.assertEqual(phases, ["red", "green", "green", "green"])
+        self.assertEqual(state["behaviorVerified"], ["AC1"])
+        self.assertEqual(state["behaviorUnverified"], [])
+        self.assertEqual(len(state["redEvidence"]), 3)
+        for stage in ("task", "candidate", "final"):
+            incomplete = [e for e in state["projectChecks"] if e["stage"] != stage]
+            with self.assertRaisesRegex(ValueError, "missing TDD"):
+                tdd.verify_evidence(dict(state, projectChecks=incomplete))
+        hashes = {e["testSha256"] for e in state["redEvidence"]}
+        self.assertEqual(hashes, {tdd.sha(REGRESSION)})
+        for event in state["projectChecks"][-3:]:
+            self.assertEqual(event["results"][0]["phase"], "green")
+            self.assertIn(event["results"][0]["testSha256"], hashes)
+        lab.git(self.repo, "apply", "--check", state["patch"])
+        self.assertFalse((self.repo / TEST).exists())
+        self.assertEqual((self.repo / MODULE).read_text(), BUG)
+
+    def test_tdd_docker_contract(self):
+        project = self.regression_project()
+        rule = project.rules["AC1"]
+        case = project.cases["T1"]
+        (self.repo / TEST).write_text(REGRESSION)
+        project.container = ["docker"]
+        def dispatch(argv, **kwargs):
+            self.assertIn("--network=none", argv)
+            self.assertIn("--read-only", argv)
+            self.assertIn("-i", argv)
+            self.assertEqual(argv[-5:], ["node", rule["image"], ".tdd.cjs", TEST, "AC1"])
+            self.assertEqual(json.loads(kwargs["input"]), {"expected": 1, "counterexample": 2})
+            projected = Path(argv[argv.index("--mount") + 1].split("src=")[1].split(",")[0])
+            self.assertEqual((projected / ".tdd.cjs").read_text(), tdd.REPORTER)
+            self.assertFalse((projected / ".git").exists())
+            self.assertFalse((projected / ".env").exists())
+            return subprocess.CompletedProcess(argv, 0, b"red")
+        with patch("subprocess.run", side_effect=dispatch):
+            self.assertEqual(project.package(self.repo, rule, case), "red")
+        for code, text in [(1, b"red"), (0, b""), (0, b"unexpected")]:
+            with patch("subprocess.run", return_value=subprocess.CompletedProcess([], code, text)):
+                with self.assertRaisesRegex(ValueError, "runner failure"):
+                    project.package(self.repo, rule, case)
+
+    def test_tdd_rejects_bypass(self):
+        project = self.regression_project()
+        project.root = self.home
+        project.prepare("T1", self.repo)
+        context = dict(baseSha="a", worktreeId="test")
+        with self.assertRaisesRegex(ValueError, "scope"):
+            project.red("T1", self.repo, {MODULE: FIX}, context)
+        with patch.object(project, "package", return_value="green"), self.assertRaisesRegex(ValueError, "already"):
+            project.red("T1", self.repo, {TEST: REGRESSION}, context)
+        (self.repo / TEST).unlink()
+        with patch.object(project, "package", return_value="red"):
+            project.red("T1", self.repo, {TEST: REGRESSION}, context)
+        with self.assertRaisesRegex(ValueError, "scope"):
+            project.normalize("T1", {MODULE: FIX, TEST: "// skip"}, project.production("T1"))
+        for name in (TEST, CLIENT):
+            original = (self.repo / name).read_bytes()
+            (self.repo / name).write_text("// bypass")
+            with self.assertRaisesRegex(ValueError, "test or fixture changed"):
+                project.test(self.repo, ["AC1"])
+            (self.repo / name).write_bytes(original)
+        (self.repo / TEST).unlink()
+        self.options["runners"]["AC1"]["production"] = [MODULE, TEST]
+        self.policy.write_text(json.dumps(self.options))
+        with self.assertRaisesRegex(ValueError, "exclusive"):
+            self.regression_resume()
 
     def test_project(self):
         project = self.project()

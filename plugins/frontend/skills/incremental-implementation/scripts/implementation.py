@@ -288,7 +288,9 @@ def source_command(args, output):
         project = Source(repo, plan, digest, report, design, policy, value["repairs"])
         project.selection = value
         output.update(status="source_preflight", planHash=digest, sourceBase=plan["baseSha"],
-                      policyHash=project.policy_hash, conventions=project.patterns, selection=value, **report)
+                      policyHash=project.policy_hash, conventions=project.patterns, selection=value,
+                      acceptanceChecks=project.coverage, tddTasks=project.cases,
+                      testStrategies=project.strategies, probes=project.probes, **report)
         return project
 
     project = prepare(selection)

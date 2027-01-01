@@ -19,6 +19,20 @@ class DesignDispatchTests(unittest.TestCase):
         self.packet = dispatch.read_input(dispatch.SKILL / "references/example.json")
         self.command = [sys.executable, str(ROOT / "tests/fake_copilot.py")]
 
+    def test_dependencies_and_branch_pruning(self):
+        q = self.packet["questions"][0]
+        items = [dict(q, id="Q0"), dict(q, id="Q1", dependsOn=["D1"]),
+                 dict(q, id="Q2", dependsOn=["Q1"])]
+        self.packet["questions"] = items
+        self.assertEqual(dispatch.decision_order(self.packet),
+                         dict(ready=["Q1", "Q0"], blocked={"Q2": ["Q1"]}, nextQuestion="Q1"))
+        for deps in (["Q2"], ["unknown"], ["D1", "D1"]):
+            items[1]["dependsOn"] = deps
+            with self.assertRaises(ValueError):
+                dispatch.decision_order(self.packet)
+        self.packet["questions"] = items[:1]
+        self.assertEqual(dispatch.decision_order(self.packet)["nextQuestion"], "Q0")
+
     def test_isolated_validation(self):
         with patch.dict(os.environ, GH_TOKEN="ignored", REVIEW_BYOK="0"):
             result = dispatch.validate(self.packet, {"E1": "fixture"}, "local/demo", "high", command=self.command)

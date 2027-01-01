@@ -30,6 +30,8 @@ Unattended runs use `--unattended` instead of `--settings`. Set REVIEW_MODEL and
 
 ## Run review
 
+When the assigned diff suggests error handling, tests or a shared contract, the baseline worker receives optional `reviewFocus` leads. Verify lost errors against actual handling, test assertions against a plausible wrong result and impact against concrete callers. For direct review apply the same checks inline. Never add seats for these leads or report an unverified suspicion. Only frozen files in scope and explicitly supplied context can support the analysis.
+
 After [routing](skill-routing.md), save a UTF-8 object as `$store/routes.json`. Supply actual changed paths and required pinned callers. A minimal example follows.
 
 ```json

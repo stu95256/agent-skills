@@ -1,5 +1,7 @@
 # Skill routing
 
+For shared API and component changes, include relevant callers in authorized frozen context when available. Read `reviewFocus.impact.pinnedImports` as separate base and new graphs of [dependency, consumer] pairs. The graph follows unambiguous relative imports only, up to 24 edges per side. Check actual symbol use and fallback handling. Record gaps for aliases, dynamic calls or truncation. Context files alone cannot be finding targets.
+
 Coordinator only: read after freezing the changed paths/hunks. Workers receive only their selected criteria/resources, not this entire matrix.
 
 Apply the [contract's selection rules](review-contract.md#selection-and-coverage): baseline once, specialists only for a specific changed-hunk risk and no generic substitute for missing criteria. An extension or installed dependency alone is insufficient. All selected checklists remain subordinate to [the finding gate](finding-gate.md).

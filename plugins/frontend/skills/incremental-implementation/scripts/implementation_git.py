@@ -64,6 +64,10 @@ def create(digest, report, slots, conflict=False, reject=None, *, copilot=False,
             settings.update(sourceBase=project.plan["baseSha"], policyHash=project.policy_hash)
             if hasattr(project, "selection"):
                 settings["selection"] = project.selection
+            settings["acceptanceChecks"] = project.coverage
+            settings["tddTasks"] = project.cases
+            settings["probes"] = project.probes
+            settings["testStrategies"] = project.strategies
             settings["providers"] = getattr(project.workers, "providers", {})
     ledger.initialize(root / "run.sqlite", digest, report["dependencies"], settings,
                       tag=TAG, extra_schema=EXTRA)
@@ -117,6 +121,13 @@ def status(root):
     if settings.get("worker") == "source":
         result.update(labOnly=False, sourceReadOnly=True, executionEnabled=True)
         result["deliveryStatus"] = "not_ready"
+        result["acceptanceChecks"] = settings.get("acceptanceChecks", {})
+        result["tddTasks"] = settings.get("tddTasks", {})
+        result["probes"] = settings.get("probes", {})
+        result["testStrategies"] = settings.get("testStrategies", {})
+        result["redEvidence"] = [json.loads(e["detail"]) for e in result["events"] if e["state"] == "tdd_red"]
+        result["behaviorVerified"] = []
+        result["behaviorUnverified"] = sorted(result["acceptanceChecks"])
         result["unsettled"] = len(list(root.glob("active-*")))
         result["sessions"] = []
         for event in result["events"]:
@@ -133,6 +144,10 @@ def status(root):
             result.update(patch=str(patch), patchSha256=final["patchSha256"])
             if "session" in final["review"]:
                 result["sessions"].append(final["review"])
+            from implementation_tdd import verify_evidence
+            from implementation_strategy import verify_probes
+            result["behaviorVerified"] = sorted(verify_evidence(result) + verify_probes(result))
+            result["behaviorUnverified"] = sorted(result["acceptanceChecks"].keys() - set(result["behaviorVerified"]))
             result["deliveryStatus"] = "ready"
             result["reviewHandoff"] = dict(repo=str(repo), source=final["sha"], target=settings["initial"])
     result["realGit"] = True
@@ -309,7 +324,10 @@ def drive(root, digest, report, hook=lambda stage, row: None, *, workers=None, p
               "terminal lab")
         if source:
             project.check_resume(root, settings)
+            check(project.probes == settings.get("probes", {}), "probe settings changed during resume")
             check(settings["providers"] == getattr(project.workers, "providers", {}), "provider changed")
+            for event in db.execute("SELECT task,detail FROM events WHERE state='tdd_red' ORDER BY seq"):
+                project.restore_red(root, event["task"], json.loads(event["detail"]))
             if hasattr(project.workers, "sessions"):
                 for event in db.execute("SELECT detail FROM events WHERE state IN ('running','reviewing','approved')"):
                     if event["detail"].startswith("{"):
@@ -362,6 +380,8 @@ def drive(root, digest, report, hook=lambda stage, row: None, *, workers=None, p
                                        worktreeId=directory.name, baseSha=fork)
                         if project:
                             project.prepare(key, directory)
+                        if source and key in project.cases:
+                            context["phase"] = "red"
                         pending[pool.submit(workers.ask, "implementer", context)] = (row, context)
                         continue
                     pending[pool.submit(mock_edit, directory, key, settings["conflict"])] = token
@@ -382,10 +402,24 @@ def drive(root, digest, report, hook=lambda stage, row: None, *, workers=None, p
                     try:
                         content, proof = future.result()
                         ledger.move(db, key, "running", proof)
-                        if project:
+                        if source and context.get("phase") == "red":
+                            verify_tree(repo, directory, row["fork"], directory.name)
+                            proof = project.red(key, directory, content, context)
+                            db.execute("INSERT INTO events(task,attempt,state,detail,at) VALUES(?,?,'tdd_red',?,strftime('%s','now'))",
+                                       (key, row["attempt"], json.dumps(proof)))
+                            if workers.cancel.is_set():
+                                break
+                            context = dict(context, phase="green")
+                            pending[pool.submit(workers.ask, "implementer", context)] = (row, context)
+                            continue
+                        if source and context.get("phase") == "green":
+                            content = project.normalize(key, content, project.production(key))
+                        elif project:
                             content = project.normalize(key, content)
                         if project and project.mode == "source":
                             project.write(key, directory, content)
+                            if key in project.cases:
+                                content = {**content, project.cases[key]["test"]: project.locks[key]["text"]}
                         else:
                             with (directory / name).open("xb") as stream:
                                 stream.write(content.encode("utf8") + b"\n")

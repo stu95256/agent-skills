@@ -136,6 +136,11 @@
             "type": "string",
             "pattern": "\\S"
           },
+          "dependsOn": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
+          },
           "question": {
             "type": "string",
             "pattern": "\\S"

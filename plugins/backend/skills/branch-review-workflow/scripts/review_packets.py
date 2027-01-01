@@ -14,6 +14,7 @@ import uuid
 from review_copilot import byok_choices, provider_identity
 from copilot import settings
 import review_preferences
+from review_focus import focus
 from review_dispatch import (MODEL_VARS, cancellation, plugin_roles, requested_effort, requested_model,
                              required, run_stage, safe_id)
 from review_evidence import EvidenceError, EvidenceStore, canonical_json
@@ -205,6 +206,11 @@ def build_plan(store, plugin, snapshot_ref, routes):
         source = source_packet(store, snapshot, paths, ids)
         source.update(files=file_map(files), criteria_id=ref["id"], criteria=criteria.decode(), cells=cells,
                       question=required(scope.get("question", "Inspect the entire assigned contribution.")))
+        if skill == BASELINE:
+            ordered = [f["path"] for f in snapshot["files"] if f["path"] in paths]
+            cues = focus(source, ordered)
+            if cues:
+                source["reviewFocus"] = cues
         for index in range(SEATS[profile]):
             jid = f"{scope_id}-{chr(97 + index)}"
             agent = "Security Reviewer" if security and (index or profile == "light" or domain == "Frontend") else "Reviewer"
@@ -218,7 +224,9 @@ def build_plan(store, plugin, snapshot_ref, routes):
             angle = ANGLES[index]
             pp["assignments"].append(dict(**expected, seat_id=jid, criteria_id=ref["id"], assigned_cells=assigned,
                                            angle=angle, files=source["files"]))
-            jobs.append(make_job(store, jid, domain + " " + agent, "primary", schema + "\n" + gate(plugin),
+            extra = ("\nConsider reviewFocus only for the indicated files. Verify each lead with pinned evidence. "
+                     "These hints never establish defects or expand scope." if "reviewFocus" in source else "")
+            jobs.append(make_job(store, jid, domain + " " + agent, "primary", schema + "\n" + gate(plugin) + extra,
                                  dict(**source, expected=expected, angle=angle), criteriaId=ref["id"],
                                  assignedCells=assigned, angle=angle, cellInventory=content_id(cells)))
     if {path for skill, path in covered if skill == BASELINE} != changed:

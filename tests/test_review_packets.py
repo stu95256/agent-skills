@@ -75,6 +75,36 @@ class PacketTests(unittest.TestCase):
         self.stage(draft, check["stage"])
         self.assertEqual("Approve", packets.finish(self.store, draft)["verdict"])
 
+    def test_frozen_focus_without_extra_seats(self):
+        self.plugin = ROOT / "plugins/frontend"
+        for path, text in {"api.ts": "export const load = () => fetch('/orders')",
+                           "middle.ts": "export {load} from './api.js'",
+                           "page.ts": "import {load} from './middle'",
+                           "page.test.ts": "test('loads', () => expect(actual).toEqual(expected))",
+                           "unrelated.ts": "let a = 1"}.items():
+            (self.repo / path).write_text(text)
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        (self.repo / "api.ts").write_text("export const load = () => fetch('/orders').catch(() => [])")
+        (self.repo / "page.test.ts").write_text("test.skip('loads', () => {})")
+        (self.repo / "unrelated.ts").write_text("let a = 2")
+        self.git("add", ".")
+        (self.repo / "page.ts").write_text("no imports in dirty file")
+        (self.repo / "unrelated.ts").write_text("catch (error) {}")
+        ref = packets.freeze(self.store, capture_snapshot(self.store, "staged"))
+        scopes = [dict(skill=packets.BASELINE, paths=["page.test.ts", "api.ts"], context=["page.ts", "middle.ts"]),
+                  dict(skill=packets.BASELINE, paths=["unrelated.ts"])]
+        _, primary = packets.build_plan(self.store, self.plugin, ref, {"scopes": scopes})
+        jobs = read_record(self.store, primary)["jobs"]
+        self.assertEqual(len(jobs), 4)
+        data = [json.loads(Path(j["promptPath"]).read_bytes().splitlines()[-1]) for j in jobs]
+        cues = data[0]["reviewFocus"]
+        self.assertEqual(cues["testQuality"]["paths"], ["page.test.ts"])
+        self.assertEqual(cues["silentFailure"]["paths"], ["api.ts"])
+        self.assertEqual(cues["impact"]["pinnedImports"]["new"]["edges"],
+                         [["api.ts", "middle.ts"], ["middle.ts", "page.ts"]])
+        self.assertNotIn("reviewFocus", data[2])
+
     def test_automated_review_pins_settings_and_finishes(self):
         self.fixture()
         selection = dict(profile="4", max_concurrency=0, launch_interval=0,

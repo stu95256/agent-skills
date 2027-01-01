@@ -21,6 +21,7 @@ class DesignHandoffTests(unittest.TestCase):
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
         paused = json.loads((folder / "example.json").read_text(encoding="utf-8"))
+        self.assertIn(paused["decisions"][0]["id"], paused["acceptance"][0])
         waiting = dict(paused, revision=3, status="awaiting_approval", questions=[])
         approved = dict(waiting, status="approved", approval="User approved revision 3")
         operation = dict(

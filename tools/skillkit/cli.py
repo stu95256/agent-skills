@@ -27,7 +27,7 @@ REVIEW_TOOLS = {
     "Security Reviewer": [],
     "Review Validator": [],
 }
-REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "packets", "preferences")
+REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "packets", "preferences", "focus")
 COPILOT_RUNTIME = SHARED / "runtime/copilot"
 COPILOT_MODULES = ("__init__", "acp", "codec", "diagnostics", "models", "picker", "preferences", "provider", "runtime",
                    "scheduler", "settings", "usage", "worker")
@@ -161,8 +161,9 @@ def implementation_files():
     """Only ship the controller, its offline exercise and its plan resources."""
     root = WORKFLOWS / "implementation"
     for name in ("implementation", "implementation_git", "implementation_ledger", "implementation_orders",
-                 "implementation_paths", "implementation_preferences", "implementation_source", "implementation_workers"):
+                 "implementation_paths", "implementation_preferences", "implementation_source", "implementation_strategy", "implementation_tdd", "implementation_workers"):
         yield root / "engine" / f"{name}.py", f"scripts/{name}.py"
+    yield root / "engine/implementation_probe.cjs", "scripts/implementation_probe.cjs"
     for name in ("check.mjs", "data.json", "index.html", "orders.mjs"):
         yield root / "engine/fixtures/orders" / name, f"scripts/fixtures/orders/{name}"
     for name in ("protocol.schema.json", "plan.example.json"):

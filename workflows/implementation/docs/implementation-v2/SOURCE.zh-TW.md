@@ -95,6 +95,10 @@ $state.reviewHandoff
 
 控制器在 Task 和 candidate SHA 都執行檢查。最後在整合版本跑 finalChecks，另啟動獨立 reviewer。通過才核對原 HEAD 和總變更範圍，於隔離基準檢查補丁可套用並記錄 patchSha256。git-status 會核對補丁與整合分支。測試失敗可在上限內重派，越界、缺少權限或未取得唯一回報會停止該 Task。保留失敗現場。不要用模擬的 git-resume 接管。
 
+## 驗收分級與 TDD
+
+[設定方式及完整範例](../../skills/incremental-implementation/references/implementation-v2.md#驗收證據與回歸測試)。`source-check` 的 `acceptanceChecks` 僅宣告預計使用的證據種類。舊版 `syntax` 與 `contains` 對應 static，`package` 對應 package。兩類都不會直接標記為已驗證行為。TDD 需要 Red 及三階段 Green。另可依[每個 Task 的測試策略](../../skills/incremental-implementation/references/implementation-v2.md#每個-task-的測試策略)選用 browser、visual 或 property，三階段實測均符合預期後才列入 `behaviorVerified`。上方 AC1 範例只做語法檢查，不能證明查詢頁碼正確。
+
 ## 專案套件測試
 
 需要本機 Docker Linux 容器及已在本機的可信映像。將 package.json、測試與必要設定、原始碼列入 Task reads 或 writes。package.json 需宣告 scripts 並可辨識套件管理器，支援 npm、pnpm、yarn、bun。以下範例可作為 runners 的一個檢查。將同名 ID 登記到 checks 及對應 Task 或 finalChecks。

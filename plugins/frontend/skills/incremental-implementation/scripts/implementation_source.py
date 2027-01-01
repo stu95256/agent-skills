@@ -13,6 +13,8 @@ from implementation_workers import require, Repair
 from implementation_preferences import allowed_roles
 from implementation_git import git
 import implementation_git as lab
+import implementation_tdd as tdd
+import implementation_strategy as strategy
 
 WRITE = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".vue", ".css", ".scss", ".html"}
 READ = WRITE | {".md", ".json", ".graphql", ".yaml", ".yml"}
@@ -110,15 +112,29 @@ class Source:
         require(isinstance(self.rules, dict), "missing check runners")
         allowed_roles(policy)
         self.container = None
+        self.images = set()
+        self.cases, self.coverage = tdd.configure(self)
+        self.probes = strategy.configure(self)
+        self.locks = {}
+        self.case_by_check = {c["check"]: key for key, c in self.cases.items()}
         for task in plan["tasks"]:
             self.validate_rules(task["checks"], set(task["writes"]), set(task["reads"] + task["writes"]))
         self.validate_rules(plan["finalChecks"], self.writes, self.names)
+        self.strategies = strategy.strategies(self)
 
     def validate_rules(self, checks, writes, available):
         covered = set()
         for key in checks:
             rule = self.rules.get(key)
             require(isinstance(rule, dict), "missing check runner " + key)
+            if key in self.probes:
+                self.image_preflight(rule)
+                covered.update([rule["entry"]] if rule["kind"] == "property" else rule["files"])
+                continue
+            if rule.get("kind") == "tdd":
+                self.image_preflight(rule)
+                covered.update([rule["test"], *rule["production"]])
+                continue
             if rule.get("kind") == "package":
                 self.package_preflight(rule)
                 covered.update(writes)
@@ -134,12 +150,9 @@ class Source:
             else:
                 require(rule.get("kind") == "contains" and isinstance(rule.get("text"), str)
                         and rule["text"].strip(), "unsupported check " + key)
-        require(writes <= covered, "every write needs syntax or package coverage at task and final stages")
+        require(writes <= covered, "every write needs syntax, package or scoped probe coverage at task and final stages")
 
     def package_preflight(self, rule):
-        image = rule.get("image")
-        require(isinstance(image, str) and re.fullmatch(r"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}", image),
-                "package checks need a pinned local Docker image")
         require("package.json" in self.seed_files, "include committed package.json in reads")
         manifest = json.loads(self.seed_files["package.json"])
         require(isinstance(manifest, dict) and isinstance(manifest.get("scripts"), dict)
@@ -148,11 +161,20 @@ class Source:
                 "unknown package script")
         self.manager = conventions(self.seed_files, manifest)["packageManager"]
         require(self.manager in ("npm", "pnpm", "yarn", "bun"), "missing or conflicting package manager")
-        require(shutil.which("docker"), "package checks require local Docker")
+        self.image_preflight(rule)
+
+    def image_preflight(self, rule):
+        image = rule.get("image")
+        require(isinstance(image, str) and re.fullmatch(r"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}", image),
+                "checks need a pinned local Docker image")
+        if image in self.images:
+            return
+        require(shutil.which("docker"), "container checks require local Docker")
         self.container = [shutil.which("docker"), "--host",
                           "npipe:////./pipe/docker_engine" if os.name == "nt" else "unix:///var/run/docker.sock"]
         require(subprocess.run([*self.container, "image", "inspect", image], capture_output=True,
                                timeout=15).returncode == 0, "pinned Docker image unavailable locally")
+        self.images.add(image)
 
     def seed(self, repo):
         for name, text in self.seed_files.items():
@@ -190,15 +212,48 @@ class Source:
         self.inputs[key] = {p: read(directory, p) for p in set(task["reads"] + task["writes"])
                             if p in task["reads"] or (directory / p).exists()}
 
+    def production(self, key):
+        return self.rules[self.cases[key]["check"]]["production"]
+
+    def restore_red(self, root, key, record):
+        case = self.cases[key]
+        require(all(record[k] == v for k, v in case.items()), "TDD case changed")
+        directory = lab.workpath(root, record["worktreeId"].removeprefix("t-"))
+        tdd.verify_lock(directory, case, record, read)
+        restored = {k: record[k] for k in ("testSha256", "fixtures", "runnerSha256")}
+        if key in self.locks:
+            require(all(self.locks[key][k] == v for k, v in restored.items()), "TDD evidence diverged")
+        self.locks[key] = dict(restored, text=read(directory, case["test"]))
+
     def ask(self, role, context, content=""):
         key = context["taskId"]
         task = self.tasks.get(key)
+        if role == "implementer" and context.get("phase") == "red" and key in self.locks:
+            lock = self.locks[key]
+            return {self.cases[key]["test"]: lock["text"]}, json.dumps(dict(replayedTest=lock["testSha256"]))
         meta = dict(kind="source", task=task or self.plan, baseline=self.plan["baseSha"],
                     inputs=self.inputs[key] if task else self.seed_files, decisions=self.design["decisions"],
                     api=self.design.get("apiIntegrations", []), exclusions=self.design["exclusions"],
                     acceptance=[a for a in self.plan["acceptance"] if not task or
                                 a["id"] in task["owns"] + task["contributesTo"]])
-        if role == "implementer" and key in self.feedback:
+        if task:
+            meta["strategy"] = self.strategies[key]
+            for check in task["checks"]:
+                if check in self.probes:
+                    meta.setdefault("probeContracts", {})[check] = {
+                        k: val for k, val in self.rules[check].items()
+                        if k in ("entry", "transform", "inverse", "domain", "viewport", "kind")
+                    }
+        if key in self.cases:
+            case = self.cases[key]
+            phase = context.get("phase")
+            meta["regression"] = dict(case, phase=phase)
+            if role == "implementer":
+                rule = self.rules[case["check"]]
+                meta["task"] = dict(task, writes=[case["test"]] if phase == "red" else rule["production"])
+                if phase == "green":
+                    meta["inputs"] = {**meta["inputs"], case["test"]: self.locks[key]["text"]}
+        if role == "implementer" and key in self.feedback and context.get("phase") != "red":
             meta["repair"] = self.feedback[key]
         require(len(encode([meta, content])) <= 768 * 1024, "worker context exceeds budget")
         if task:
@@ -208,8 +263,8 @@ class Source:
             meta["patterns"] = self.patterns
         return self.guarded(self.workers.ask, role, context, content, project=meta)
 
-    def normalize(self, key, value):
-        require(isinstance(value, dict) and set(value) == set(self.tasks[key]["writes"]),
+    def normalize(self, key, value, writes=None):
+        require(isinstance(value, dict) and set(value) == set(writes or self.tasks[key]["writes"]),
                 "worker write scope mismatch")
         for path, text in value.items():
             require(isinstance(text, str) and text.strip() and "\0" not in text
@@ -229,22 +284,45 @@ class Source:
             with path.open("xb") as stream:
                 stream.write(text.encode())
 
-    def package(self, directory, rule):
+    def package(self, directory, rule, case=None):
         # Only project files enter the container. No .git, host credentials or writable host mounts.
         with tempfile.TemporaryDirectory() as tmp:
             require("," not in tmp, "unsupported Docker mount path")
-            for name in self.names:
+            probe = rule["kind"] in strategy.PROBES
+            names = rule["files"] if probe else self.names
+            if case:
+                task = self.tasks[self.case_by_check[case["check"]]]
+                names = set(task["reads"] + task["writes"])
+            for name in names:
                 if (directory / name).exists():
                     target = Path(tmp) / name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(read(directory, name).encode())
             label = "implementation-" + uuid.uuid4().hex
-            cmd = [*self.container, "run", "--name", label, "--rm", "--pull=never", "--network=none",
+            if probe:
+                require(all((Path(tmp) / name).is_file() for name in names), "missing scoped probe input")
+                shutil.copyfile(strategy.SCRIPT, Path(tmp) / ".probe.cjs")
+                entry = ["node", ".probe.cjs"]
+            else:
+                entry = tdd.runner_args(Path(tmp), case) if case else [self.manager, "run", rule["script"]]
+            cmd = [*self.container, "run", *(["-i"] if case or probe else []), "--name", label, "--rm", "--pull=never", "--network=none",
                    "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=128",
                    "--memory=1g", "--cpus=1", "--read-only", "--tmpfs=/tmp:size=256m",
+                   *(["--env", "HOME=/tmp"] if probe else []),
                    "--mount", f"type=bind,src={tmp},dst=/source,readonly", "--workdir=/source",
-                   "--entrypoint", self.manager, rule["image"], "run", rule["script"]]
+                   "--entrypoint", entry[0], rule["image"], *entry[1:]]
             try:
+                if probe:
+                    result = subprocess.run(cmd, input=encode(rule), timeout=120, stdout=subprocess.PIPE,
+                                            stderr=subprocess.DEVNULL)
+                    require(result.returncode == 0, "probe unavailable or execution failed: " + rule["kind"])
+                    return strategy.report(rule, result.stdout)
+                if case:
+                    oracle = encode({k: rule[k] for k in ("expected", "counterexample")})
+                    result = subprocess.run(cmd, input=oracle, timeout=120, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                    require(result.returncode == 0 and result.stdout in (b"red", b"green"),
+                            "TDD missing case, wrong assertion or runner failure")
+                    return result.stdout.decode()
                 code = subprocess.run(cmd, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
             except subprocess.TimeoutExpired:
                 subprocess.run([*self.container, "rm", "-f", label], capture_output=True, timeout=15, check=True)
@@ -252,11 +330,40 @@ class Source:
             require(code not in (125, 126, 127), "container launch failed")
             return code == 0
 
+    def red(self, key, directory, files, context):
+        case = self.cases[key]
+        name = case["test"]
+        self.normalize(key, files, [name])
+        self.write(key, directory, files)
+        rule = self.rules[case["check"]]
+        lock = dict(testSha256=tdd.sha(files[name]), fixtures=tdd.frozen_inputs(directory, self.tasks[key], read),
+                    runnerSha256=tdd.sha(tdd.REPORTER + encode(rule).decode()))
+        if key in self.locks:
+            require(all(self.locks[key][k] == v for k, v in lock.items()), "TDD frozen inputs changed")
+        require(self.guarded(self.package, directory, rule, case) == "red", "TDD expected failure already passes")
+        tdd.verify_lock(directory, case, lock, read)
+        self.locks[key] = dict(lock, text=files[name])
+        return dict(**case, **lock, baseSha=context["baseSha"], worktreeId=context["worktreeId"], phase="red")
+
     def test(self, directory, checks):
         results = []
         for key in checks:
             rule = self.rules[key]
             kind = rule["kind"]
+            if key in self.probes:
+                result = self.guarded(self.package, directory, rule)
+                results.append(dict(id=key, exitCode=0, observation=result, **self.probes[key]))
+                continue
+            if kind == "tdd":
+                owner = self.case_by_check[key]
+                case, lock = self.cases[owner], self.locks[owner]
+                tdd.verify_lock(directory, case, lock, read)
+                require(lock["runnerSha256"] == tdd.sha(tdd.REPORTER + encode(rule).decode()), "TDD runner changed")
+                if self.guarded(self.package, directory, rule, case) != "green":
+                    raise Repair("regression still fails: " + key)
+                results.append(dict(id=key, kind=kind, phase="green", case=case["case"], exitCode=0,
+                                    testSha256=lock["testSha256"], runnerSha256=lock["runnerSha256"]))
+                continue
             if kind == "package":
                 passed = self.guarded(self.package, directory, rule)
             else:

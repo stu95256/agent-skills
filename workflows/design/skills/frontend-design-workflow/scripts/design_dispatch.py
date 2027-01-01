@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Dispatch a single tool-free BYOK validator for a fixed design revision."""
 import argparse
+from graphlib import TopologicalSorter
 import json
 from pathlib import Path
 import subprocess
@@ -55,19 +56,51 @@ def check_reply(reply, handoff):
         raise ValueError("inconsistent design validation result")
 
 
+def decision_order(handoff):
+    """Pending prerequisites are question IDs. Approved answers are decision IDs."""
+    questions, decisions = handoff.get("questions"), handoff.get("decisions")
+    if not isinstance(questions, list) or not isinstance(decisions, list):
+        raise ValueError("missing design questions or decisions")
+    ids = [item.get("id") if isinstance(item, dict) else None for item in decisions + questions]
+    if not all(isinstance(i, str) and i.strip() for i in ids) or len(set(ids)) != len(ids):
+        raise ValueError("invalid or duplicate design ID")
+    resolved = set(ids[:len(decisions)])
+    known = set(ids)
+    pending = {}
+    for question in questions:
+        deps = question.get("dependsOn", [])
+        if (not isinstance(deps, list) or not all(isinstance(i, str) and i in known for i in deps)
+                or len(set(deps)) != len(deps)):
+            raise ValueError("invalid prerequisite for " + question["id"])
+        pending[question["id"]] = [i for i in deps if i not in resolved]
+    graph = TopologicalSorter(pending)
+    graph.prepare()
+    # Prefer an immediately actionable question that releases more direct dependents.
+    ready = list(graph.get_ready())
+    counts = dict.fromkeys(ready, 0)
+    for deps in pending.values():
+        for key in deps:
+            if key in counts:
+                counts[key] += 1
+    ready.sort(key=lambda i: -counts[i])
+    return dict(ready=ready, blocked={k: v for k, v in pending.items() if v},
+                nextQuestion=ready[0] if ready else None)
+
+
 def validate(handoff, evidence, model, effort="default", *, command=None):
     schema = read_input(SKILL / "references/handoff.schema.json")
     if (handoff.get("schemaVersion") != 1 or not set(schema["required"]) <= handoff.keys()
             or not isinstance(handoff["designId"], str) or not handoff["designId"].strip()
             or type(handoff["revision"]) is not int or handoff["revision"] < 1):
         raise ValueError("expected a versioned design handoff")
+    order = decision_order(handoff)
     command = command or cli_command()
     catalog = byok_choices(command)
     if model not in catalog:
         raise ValueError("select a BYOK provider/id from models")
     provider = provider_identity(model, effort=effort, catalog=catalog)
     role = AGENT.read_text(encoding="utf-8")
-    packet = dict(protocol="design-validation-v1", handoff=handoff, evidence=evidence)
+    packet = dict(protocol="design-validation-v1", handoff=handoff, evidence=evidence, decisionOrder=order)
     rules = [SKILL / "references/handoff.md", SKILL / "references/handoff.schema.json",
              SKILL.parent / "frontend-api-analysis/SKILL.md"]
     prompt = "\n".join(path.read_text(encoding="utf-8") for path in rules)
@@ -93,10 +126,11 @@ def validate(handoff, evidence, model, effort="default", *, command=None):
     return dict(report=reply, model=model, effort=effort, sessionId=attempt["sessionId"], usage=attempt["usage"])
 
 
-@logged("design", {"models", "validate"})
+@logged("design", {"models", "validate", "questions"})
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("questions").add_argument("--packet", type=Path, required=True)
     models = commands.add_parser("models")
     models.add_argument("--pick", action="store_true")
     run = commands.add_parser("validate")
@@ -106,7 +140,9 @@ def main():
     run.add_argument("--effort", "--reasoning-effort", default="default")
     args = parser.parse_args()
     try:
-        if args.action == "models":
+        if args.action == "questions":
+            output = decision_order(read_input(args.packet))
+        elif args.action == "models":
             catalog = byok_choices()
             output = dict(provider="byok", models=list(catalog), efforts=catalog)
             if args.pick:

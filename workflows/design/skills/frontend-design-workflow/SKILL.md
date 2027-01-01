@@ -22,6 +22,8 @@ For any screen that reads or changes remote data, or an API-only design request,
 
 Summarize the flow in screen order with evidence IDs. For each relevant state check entry, visible content, action, transition and exit. Consider loading, empty, failure/retry, validation, permissions, keyboard/focus, responsive layout, long translations and token/component reuse. Only discuss gaps that affect this task.
 
+Track prerequisites only where a choice changes another question. Resolve from authorized evidence first. Ask only questions whose dependencies are settled. Prefer the blocker unlocking more decisions when costs are equal. After an answer, drop inapplicable branches and revisit affected decisions only. For example, choosing manual search removes debounce questions. On circular dependencies ask for the underlying product rule. A deferred blocker keeps descendants pending.
+
 Ask one consequential question per turn, prioritizing blockers and expensive reversals. Explain the consequence, give two or three feasible labeled choices with tradeoffs, recommend one with evidence or an explicit assumption, and accept free text or deferral. Use a host question control if available, otherwise plain text. Never infer consent from a default, silence or a recommendation. If evidence is missing, offer ways to obtain it instead of inventing product rules.
 
 Example in Traditional Chinese, using fictional evidence:
@@ -31,7 +33,7 @@ Example in Traditional Chinese, using fictional evidence:
 > B 保留條件並直接展開篩選面板，方便微調，但會占用手機畫面。
 > 也可以描述其他做法或暫緩。
 
-Record the chosen behavior, rationale, evidence and observable acceptance check. Revisit only affected decisions after changes. A vote on one question does not approve the whole design.
+Record the chosen behavior, rationale, evidence and observable acceptance check. For ambiguous rules or regressions, use one concrete example and the nearest wrong outcome to distinguish interpretations. Check the contract and project conventions first. Ask only if the distinction changes the decision and evidence cannot settle it. Revisit only affected decisions after changes. A vote on one question does not approve the whole design.
 
 ## Independent validation with BYOK
 
