@@ -25,7 +25,7 @@ plugins/                 generated plugin output
 
 Each domain selects workflows in the top-level `workflows` list of its `plugin.config.json`. Frontend enables [design](workflows/design/workflow.json), [implementation](workflows/implementation/workflow.json) and [review](workflows/review/workflow.json). Backend enables review. Each workflow's `workflow.json` lists the skills and agent templates to install. By default the domain tracks skill provenance in `sources.json`. Set `"catalog": "shared"` for a package tracked in `shared/CURATED.md`. The builder prefixes agent IDs with the domain and applies domain overlays last. The `expected.workflows` list checks installed skill IDs.
 
-Keep workflow-specific code, contracts and guides next to the manifest. Put domain-specific routing in `domains/<domain>/overlays/` and independent utilities in `shared/`. The implementation CLI in `scripts/` loads the engine from `workflows/implementation/engine/`, which reads the design handoff schema and calls the review workflow for branch review.
+Keep workflow-specific code, contracts and guides next to the manifest. Put domain-specific routing in `domains/<domain>/overlays/` and independent utilities in `shared/`. The implementation CLI in `scripts/` loads the engine from `workflows/implementation/engine/`, which reads the design handoff schema and exports commit IDs for optional independent review.
 
 Design, implementation and review use [one BYOK runtime](shared/runtime/copilot/) for Copilot CLI discovery, model and effort selection, isolated workers, retries and usage. The builder includes one copy at `runtime/copilot/` in each plugin. Transfer the entire plugin directory. Configure Copilot CLI and BYOK providers on the destination machine.
 
@@ -84,7 +84,7 @@ Run `uv run scripts/implementation.py orders-lab --offline` with Node.js 18+ for
 
 For an approved project, [source-check and source](workflows/implementation/docs/implementation-v2/SOURCE.zh-TW.md) prepare a local patch from explicitly authorized committed files. The [source prompt](.github/prompts/frontend-implementation-source.prompt.md) guides source-checkout sessions, and the target checkout stays unchanged.
 
-Select `frontend-implementation` from the deployed `plugins/frontend` bundle (`copilot --plugin-dir ./plugins/frontend --agent frontend-implementation`), or select [frontend-implementation-v2](.github/agents/frontend-implementation-v2.agent.md) in this source checkout (`copilot --agent=frontend-implementation-v2`). Use `source-resume` after interruption. A patch awaits Deep Branch Review until `source-review` or `source-accept` verifies it. See [M4 acceptance](workflows/implementation/docs/implementation-v2/ACCEPTANCE.zh-TW.md) for offline and platform checks.
+Select `frontend-implementation` from the deployed `plugins/frontend` bundle (`copilot --plugin-dir ./plugins/frontend --agent frontend-implementation`), or select [frontend-implementation-v2](.github/agents/frontend-implementation-v2.agent.md) in this source checkout (`copilot --agent=frontend-implementation-v2`). Use `source-resume` after interruption. A verified local patch has `deliveryStatus: ready`. Its `reviewHandoff` identifies the isolated repo and commits for optional independent Branch Review. See [M4 acceptance](workflows/implementation/docs/implementation-v2/ACCEPTANCE.zh-TW.md) for offline and platform checks.
 
 ## Review through Copilot CLI
 

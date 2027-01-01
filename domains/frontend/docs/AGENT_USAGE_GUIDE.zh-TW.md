@@ -81,7 +81,7 @@ docs/tasks/TASK-123.md
 
 要在原始碼倉庫測試獨立 Copilot CLI 的三角色派工，請使用 [M4 隔離實驗](../../../workflows/implementation/docs/implementation-v2/CLI.zh-TW.md)，可在暫存倉庫執行單一按鈕或四任務訂單頁。
 
-實作止於本機隔離補丁（`changes.patch`）與 Deep Branch Review 驗證證據（`deliveryStatus: approved`）。PR 標題、描述、建立與更新由另外的流程負責，不列入實作驗收，也不自動觸發。
+實作止於本機隔離補丁（`changes.patch`）與實作驗證紀錄。可另用 `reviewHandoff` 啟動獨立審查。PR 標題、描述、建立與更新由另外的流程負責，不列入實作驗收，也不自動觸發。
 
 ### 啟動與執行（Ubuntu Bash）
 
@@ -104,7 +104,7 @@ copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation
 - 目標 Git 儲存庫根目錄（`--repo`，須指向已提交的 `baseSha`）
 - 已核准的 [Design Handoff JSON](../../../workflows/design/skills/frontend-design-workflow/references/handoff.md)（`--design`，`status` 為 `approved`）
 - 通過獨立審查且符合 [V2 Schema](../../../workflows/implementation/docs/implementation-v2/protocol.schema.json) 的結構化計畫（`plan.json`）
-- 存放於目標倉庫外的授權檔（`--policy`），綁定 `planHash`、`designDigest`、`reads`、`scope`、`checks`、`runners`、各角色 BYOK `models`／`efforts` 與 `branchScopes`
+- 存放於目標倉庫外的授權檔（`--policy`），綁定 `planHash`、`designDigest`、`reads`、`scope`、`checks`、`runners`、各角色 BYOK `models`／`efforts`
 
 ### 標準操作流程
 
@@ -116,12 +116,11 @@ uv run "$controller" source-check "${inputs[@]}"
 uv run "$controller" source "${inputs[@]}"
 # 中斷時以原始輸入與輸出的 root 接續：uv run "$controller" source-resume "${inputs[@]}" --root "$root"
 
-uv run "$controller" source-review --root "$root" --policy "$policy"
 uv run "$controller" git-status --root "$root"
 git -C "$repo" apply --check "$patch"
 ```
 
-只有 `deliveryStatus` 為 `approved` 且唯讀 `git apply --check` 通過，補丁才視為可交付；控制器不會自動套用補丁、commit 或 push。
+只有 `deliveryStatus` 為 `ready` 且唯讀 `git apply --check` 通過，補丁才視為可交付；控制器不會自動套用補丁、commit 或 push。
 
 ---
 

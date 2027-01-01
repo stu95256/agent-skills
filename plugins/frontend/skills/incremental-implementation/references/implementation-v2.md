@@ -27,11 +27,11 @@ uv run "$controller" source-check "${inputs[@]}"
 uv run "$controller" source "${inputs[@]}"
 ```
 
-使用輸出中的 `root` 檢查進度。中斷時使用原始輸入與原始 root 執行 `source-resume`。完成實作後，若已授權 `branchScopes`，執行獨立分支審查。只有 `deliveryStatus` 為 `approved` 才能視為通過。產物為本機補丁，不會自動套用、推送或建立 PR。
+使用輸出中的 `root` 檢查進度。中斷時使用原始輸入與原始 root 執行 `source-resume`。完成後確認 `deliveryStatus` 為 `ready`，並對目標工作目錄執行唯讀補丁檢查。提供 `reviewHandoff` 供後續獨立審查，不啟動 Branch Review。產物為本機補丁，不會自動套用、推送或建立 PR。
 
 ```bash
 uv run "$controller" git-status --root "$root"
-uv run "$controller" source-review --root "$root" --policy "$policy"
+git -C "$repo" apply --check "$patch"
 ```
 
 ## 派工偏好

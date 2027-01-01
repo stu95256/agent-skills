@@ -32,17 +32,17 @@ uv run --isolated --with-requirements requirements-dev.txt python tests/run_m4.p
 |---|---|
 | Git 與平行 | T2、T3 同基準、獨立工作樹，修復使用新嘗試。更新前後中斷不重複合併 |
 | 控制器 | 模型替換、錯誤 nonce、工具呼叫、回報歧義、越界檔案、授權改變及未知程序狀態都停止 |
-| 真實 CLI | test_coordinator 由模型端確認角色指令已載入。test_real_binary 與 test_real_orders 核對獨立 session。test_real_source 產出補丁並跑完整 Deep 分支審查 |
+| 真實 CLI | test_coordinator 由模型端確認角色指令已載入。test_real_binary 與 test_real_orders 核對獨立 session。test_real_source 產出補丁並驗證交接資料 |
 | 專案檢查 | 既有 TS 與新增 JS、未提交檔案隔離、補丁摘要、原工作樹 git apply --check、故障後復原 |
 | Linux Docker | test_real_package 執行真實 npm 成功與失敗，確認 .git 及未授權 .env 沒有被掛載 |
-| 交付 | projectChecks 最終 SHA 與 integrationHead 相符。Branch Review 證據對應同一快照，deliveryStatus 為 approved |
+| 交付 | projectChecks 最終 SHA 與 integrationHead 相符。deliveryStatus 為 ready，reviewHandoff 的 source 與 target 可在隔離倉庫重現變更，未啟動 Branch Review |
 
 ## 互動與真實模型
 
-在 VS Code Chat 和 Copilot CLI 分別選擇 frontend-implementation-v2。先試「執行離線訂單頁實驗，顯示每個 Task 的檢查與最終 SHA」。確認使用正確入口、simulation 為 true 且原專案未改動。另以授權的測試倉庫，依 [原始碼流程](SOURCE.zh-TW.md) 完成預檢、實作、分支審查及補丁核對。記錄實際工作階段識別，不保存憑證或非必要原始碼。不要把 CLI 非互動載入測試當成兩端互動驗收。
+在 VS Code Chat 和 Copilot CLI 分別選擇 frontend-implementation-v2。先試「執行離線訂單頁實驗，顯示每個 Task 的檢查與最終 SHA」。確認使用正確入口、simulation 為 true 且原專案未改動。另以授權的測試倉庫，依 [原始碼流程](SOURCE.zh-TW.md) 完成預檢、實作、交接資料及補丁核對。記錄實際工作階段識別，不保存憑證或非必要原始碼。不要把 CLI 非互動載入測試當成兩端互動驗收。
 
 真實模型驗收需使用已允許傳送的測試資料及獨立認證。先執行 runtime --models，確認可用的 Sonnet、Opus 識別，核對 policy.models 和每個 session 的模型、用量及耗時。若缺少權限，將該項記為未驗證。不要自行替換模型。
 
 ## Multica 接口
 
-保留外部識別與本機 root 的映射。未來轉接器可讀取 planHash、sourceBase、integrationHead、queue、projectChecks、deliveryStatus、patchSha256 與審查證據識別。不得轉傳原始碼、完整工作階段、憑證或本機路徑。外部狀態變更不能授權執行。M4 不會自動連接 Multica。
+保留外部識別與本機 root 的映射。未來轉接器可讀取 planHash、sourceBase、integrationHead、queue、projectChecks、deliveryStatus、patchSha256 與 reviewHandoff 的提交識別。不得轉傳原始碼、完整工作階段、憑證或本機路徑。外部狀態變更不能授權執行。M4 不會自動連接 Multica。

@@ -6,21 +6,12 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import uuid
 
 from implementation_workers import require, Repair, role_efforts, valid_model_id
 from implementation_git import git
-from implementation_paths import PLUGIN, REVIEW
 import implementation_git as lab
-import implementation_ledger as ledger
-
-# Branch review is the only controller integration that needs review scripts.
-sys.path.insert(0, str(REVIEW))
-from review_evidence import EvidenceStore, canonical_json
-from review_snapshot import capture_snapshot
-from review_finalize import finalize
 
 WRITE = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".vue", ".css", ".scss", ".html"}
 READ = WRITE | {".md", ".json", ".graphql", ".yaml", ".yml"}
@@ -50,77 +41,6 @@ def conventions(files, manifest, sources=None):
     return dict(packageManager=manager, managerConflict=len(managers) > 1,
                 lockfiles=present, scripts=scripts, apiCandidates=clients[:50],
                 checkCandidates=[k for k in scripts if re.match(r"^(test|lint|typecheck|type-check|build|check)(:|$)", k)])
-
-
-def review_request(root, repo, initial, sha):
-    lab.child(root, "review").mkdir(mode=0o700, exist_ok=True)
-    store = EvidenceStore(repo, root / "review")
-    snapshot = capture_snapshot(store, "branch", sha, initial)
-    return dict(repo=str(repo), store=str(store.root), source=sha, target=initial,
-                snapshot=store.publish(canonical_json(snapshot)), snapshotId=snapshot["snapshot_id"])
-
-
-def accept(root, plan):
-    path, repo, settings = lab.identify(root)
-    with ledger.controller(path), ledger.connect(path, True, tag=lab.TAG) as db:
-        result = lab.status(root)
-        require(settings.get("worker") == "source" and result["status"] == "completed",
-                "completed source run required")
-        request = result["branchReview"]
-        require(request and plan.get("snapshot") == request["snapshot"], "different review snapshot")
-        store = EvidenceStore(repo, lab.child(root, "review"))
-        manifest = finalize(store, plan)
-        sha = result["integrationHead"]
-        require(manifest["valid"] and manifest["mode"] == "branch" and manifest["verdict"] == "Approve"
-                and manifest["snapshot_id"] == request["snapshotId"]
-                and manifest["profile"] == "deep" and not manifest["confirmed_findings"]
-                and manifest["git_identities"] == dict(source_sha=sha, target_sha=settings["initial"],
-                                                       merge_base_sha=settings["initial"]),
-                "need complete Deep Branch Review approval for this integration")
-        receipt = dict(sha=sha, patchSha256=result["patchSha256"], manifest=store.publish(canonical_json(manifest)))
-        require(lab.status(root)["patchSha256"] == receipt["patchSha256"], "patch changed during review")
-        db.execute("INSERT INTO events(task,attempt,state,detail,at) VALUES('final',1,'branch_approved',?,strftime('%s','now'))",
-                   (json.dumps(receipt),))
-        return dict(status="approved", patch=result["patch"], **receipt)
-
-
-def branch_review(root, policy, command, timeout, *, scheduling=None):
-    import review_packets as packets
-    from review_dispatch import run_stage
-    path, repo, settings = lab.identify(root)
-    require(settings.get("worker") == "source" and settings["policyHash"] == hashlib.sha256(encode(policy)).hexdigest(),
-            "review policy mismatch")
-    scopes = policy.get("branchScopes")
-    require(isinstance(scopes, list) and scopes and all(isinstance(s, dict) and
-            set(s) <= {"skill", "paths", "context"} and isinstance(s.get("skill"), str)
-            and isinstance(s.get("paths"), list) for s in scopes), "authorize branchScopes in policy")
-    models = policy["models"]
-    efforts = role_efforts(policy.get("efforts", {}))
-    plugin = PLUGIN
-    with ledger.controller(path):
-        state = lab.status(root)
-        require(state.get("deliveryStatus") == "awaiting_branch_review" and state.get("branchReview"),
-                "no pending branch review")
-        store = EvidenceStore(repo, lab.child(root, "review"))
-        routes = dict(profile="deep", scopes=scopes, models=dict(primary=models["reviewer"],
-                                                                 validator=models["verifier"]),
-                      efforts=dict(primary=efforts["reviewer"], validator=efforts["verifier"]))
-        draft, primary = packets.build_plan(store, plugin, state["branchReview"]["snapshot"], routes)
-
-        def dispatch(stage):
-            outcome = run_stage(plugin, Path(stage["path"]), command=command, timeout=timeout,
-                                max_retries=0, **(scheduling or {}))
-            packets.collect(store, draft, outcome["manifest"])
-
-        dispatch(primary)
-        validation = packets.validation_plan(store, plugin, draft)
-        require(validation["mechanically_complete"] and validation["stage"], "incomplete branch coverage")
-        dispatch(validation["stage"])
-        result = packets.finish(store, draft)
-        result["reviewPlan"] = packets.freeze(store, draft)
-    if result["verdict"] != "Approve":
-        return dict(status="blocked", **result)
-    return dict(result, **accept(root, draft))
 
 
 def encode(data):

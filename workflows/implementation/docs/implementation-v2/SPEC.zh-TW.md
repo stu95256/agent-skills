@@ -84,7 +84,7 @@ identity 的 baseSha 是該次工作樹分岔點，可以晚於 Plan 基準。in
 
 單一佇列對 I、T 做合併預檢，在隔離環境建立父提交依序為 I、T 的候選 M。核對實際 parents、無越界變更、必跑檢查集合完整、全部為 M 的成功結果，且測試未改內容。先保存候選及推進意圖，再以預期舊值 I 保護分支更新。若 I 移動，重建重驗。更新後中斷則透過 M 和帳本比對復原，避免重複整合。整合失敗保留證據，分辨基準問題、單項問題與跨項交互作用，見[合併研究](../IMPLEMENTATION_ALGORITHMS.zh-TW.md)。
 
-全部 integrated 後，針對最終 SHA 執行 finalChecks、完整驗收及獨立 Frontend Branch Review。檢查若因環境無法執行，明列未驗證項，不得宣稱成功。報告包含計畫版本、基準與成果 SHA、Task 狀態、變更、驗收對照、測試執行結果、審查發現、未處理風險及證據路徑。到此停止。清理只適用於獲授權且已確認可回收的工作樹，未知 ignored 檔案必須保留。
+全部 integrated 後，針對最終 SHA 執行 finalChecks、完整驗收及實作整合審查。檢查若因環境無法執行，明列未驗證項，不得宣稱成功。報告包含計畫版本、基準與成果 SHA、Task 狀態、變更、驗收對照、測試執行結果、審查發現、未處理風險及證據路徑。到此停止。清理只適用於獲授權且已確認可回收的工作樹，未知 ignored 檔案必須保留。
 
 ## 8. 實作順序與驗收
 
@@ -106,6 +106,6 @@ orders-lab 以實際 Git 基準產生 V2 Plan，使用 orders-lab-v2 內部訊�
 
 [source](SOURCE.zh-TW.md) 以獨立授權的檔案清單建立隔離副本，使用 implementation-source-v2 訊息。Worker 回傳限定路徑的完整檔案映射。控制器驗證差異、檢查與最終審查後輸出補丁。Plan 審查聲明由可信控制端負責，沒有自動套用或變更原專案。
 
-source-resume 重新核對版本、授權、模型來源、租約與 Git 進度。未確認程序結束時停止接管。source-review 使用原有 Deep Branch Review 引擎執行雙席審查與驗證。source-accept 可重驗獨立產出的審查計畫。兩者都以同一份不可變快照驗證最終結果，未通過時不得把補丁標記為可交付。
+source-resume 重新核對版本、授權、模型來源、租約與 Git 進度。未確認程序結束時停止接管。完成後輸出 deliveryStatus=ready 及 reviewHandoff。Branch Review 由獨立流程決定審查範圍、次數與模型，結果不改寫實作狀態。
 
 Windows 的獨立 CLI 與本機固定回應端點可驗證調度、事件與 Git 整合。平台與模型驗收請依 [M4 驗收程序](ACCEPTANCE.zh-TW.md) 記錄。Multica 接口維持預留。

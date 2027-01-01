@@ -15,7 +15,7 @@ from http.server import ThreadingHTTPServer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/implementation/engine"))
 import implementation as engine
 import implementation_git as lab
-from implementation_source import Source, Repair, branch_review, accept
+from implementation_source import Source, Repair
 from test_implementation_workers import make_writable, LocalModel
 
 QUERY, EMPTY, CLIENT = "src/orders/query.ts", "src/orders/empty.js", "src/orders/client.ts"
@@ -69,6 +69,14 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(result["status"], "completed", result)
         self.assertEqual(len(result["projectChecks"]), 3)
         self.assertEqual(result["projectChecks"][-1]["sha"], result["integrationHead"])
+        self.assertEqual(result["deliveryStatus"], "ready")
+        handoff = result["reviewHandoff"]
+        repo = Path(handoff["repo"])
+        self.assertFalse((repo.parent / "review").exists())
+        self.assertEqual(handoff["source"], result["integrationHead"])
+        self.assertEqual(handoff["target"], lab.git(repo, "rev-parse", "refs/heads/main"))
+        self.assertEqual(set(lab.git(repo, "diff", "--name-only", handoff["target"], handoff["source"]).splitlines()),
+                         {QUERY, EMPTY})
         patch = Path(result["patch"])
         lab.git(self.repo, "apply", "--check", str(patch))
         self.assertEqual(lab.git(self.repo, "status", "--porcelain"), " M " + CLIENT)
@@ -88,7 +96,7 @@ class SourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "patch changed"):
             lab.status(root)
 
-    def test_resume_and_deep_review(self):
+    def test_resume_with_legacy_policy(self):
         set_efforts(configure_byok(self, "one"), one=["high", "low"])
         self.options["models"] = dict.fromkeys(("implementer", "verifier", "reviewer"), "local/one")
         self.options["efforts"] = dict(verifier="low", reviewer="high")
@@ -104,7 +112,10 @@ class SourceTests(unittest.TestCase):
                 raise KeyboardInterrupt
         with self.assertRaises(KeyboardInterrupt):
             lab.drive(root, project.digest, project.report, interrupt, workers=project, project=project)
-        moved = lab.status(root)["integrationHead"]
+        interrupted = lab.status(root)
+        self.assertEqual(interrupted["deliveryStatus"], "not_ready")
+        self.assertNotIn("reviewHandoff", interrupted)
+        moved = interrupted["integrationHead"]
         project = self.project()
         project.cancel, project.workers = threading.Event(), self
         settings = lab.identify(root)[2]
@@ -119,13 +130,6 @@ class SourceTests(unittest.TestCase):
         self.verify(state)
         self.assertEqual(moved, state["integrationHead"])
         self.assertEqual(len(state["queue"]), 1)
-        self.assertEqual(state["deliveryStatus"], "awaiting_branch_review")
-        with self.assertRaisesRegex(ValueError, "different review snapshot"):
-            accept(root, {"snapshot": {}})
-        command = [sys.executable, str(Path(__file__).resolve().with_name("fake_copilot.py"))]
-        result = branch_review(root, self.options, command, 60)
-        self.assertEqual(result["status"], "approved", result)
-        self.assertEqual(lab.status(root)["deliveryStatus"], "approved")
 
     def test_committed_conventions(self):
         (self.repo / "package.json").write_text('{"scripts":{"test":"vitest","start":"vite"}}')
@@ -226,10 +230,5 @@ class SourceTests(unittest.TestCase):
                 if result.get("root"):
                     self.addCleanup(shutil.rmtree, Path(result["root"]), onerror=make_writable)
                 self.verify(result)
-                review = subprocess.run([sys.executable, engine.__file__, "source-review", "--root", result["root"],
-                                         "--policy", str(self.policy), "--cli", os.environ["M4_TEST_SOURCE_CLI"]],
-                                        capture_output=True, env=env, timeout=650)
-                decision = json.loads(review.stdout)
-                self.assertEqual(decision["status"], "approved", decision)
             finally:
                 server.shutdown()

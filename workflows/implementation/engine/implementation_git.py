@@ -131,16 +131,8 @@ def status(root):
             result.update(patch=str(patch), patchSha256=final["patchSha256"])
             if "session" in final["review"]:
                 result["sessions"].append(final["review"])
-            result["branchReview"] = final.get("branchReview")
-            result["deliveryStatus"] = "awaiting_branch_review"
-            approvals = [json.loads(e["detail"]) for e in result["events"] if e["state"] == "branch_approved"]
-            if approvals:
-                receipt = approvals[-1]
-                check(receipt["sha"] == final["sha"] and receipt["patchSha256"] == final["patchSha256"],
-                      "approval binding changed")
-                from implementation_source import EvidenceStore
-                EvidenceStore(repo, child(root, "review")).verify_descriptor(receipt["manifest"])
-                result.update(deliveryStatus="approved", approval=receipt)
+            result["deliveryStatus"] = "ready"
+            result["reviewHandoff"] = dict(repo=str(repo), source=final["sha"], target=settings["initial"])
     result["realGit"] = True
     return result
 
@@ -427,8 +419,6 @@ def final_check(root, repo, db, settings, project):
         verify_tree(repo, directory, sha)
         check(not project.cancel.is_set() and git(repo, "rev-parse", REF) == sha, "final snapshot changed or cancelled")
         if project.mode == "source":
-            from implementation_source import review_request
-            evidence["branchReview"] = review_request(root, repo, settings["initial"], sha)
             evidence["acceptance"] = project.report["owners"]
             evidence["changedFiles"] = sorted(project.writes)
             evidence["patchSha256"] = project.export(root, repo, settings["initial"], sha)

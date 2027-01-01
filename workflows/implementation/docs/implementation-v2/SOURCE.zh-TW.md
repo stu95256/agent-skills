@@ -31,9 +31,6 @@ source-check 只檢查設計、Plan、路徑、授權與檢查器。source 另�
   "scope": ["src/orders/query.ts", "src/orders/empty.js"],
   "reads": ["src/orders/query.ts", "src/orders/empty.js", "src/orders/client.ts"],
   "checks": ["AC1", "client", "empty"],
-  "branchScopes": [
-    {"skill": "code-review-and-quality", "paths": ["src/orders/query.ts", "src/orders/empty.js"], "context": ["src/orders/client.ts"]}
-  ],
   "runners": {
     "AC1": {"kind": "syntax", "path": "src/orders/query.ts"},
     "client": {"kind": "contains", "path": "src/orders/query.ts", "text": "get('/orders')"},
@@ -49,7 +46,7 @@ source-check 只檢查設計、Plan、路徑、授權與檢查器。source 另�
 
 ## 執行
 
-`doctor --repo REPO` 從提交盤點根目錄的套件管理器、鎖檔、測試和建置腳本、可能的 API 入口。source-check 只分析明列檔案，額外提供呼叫名稱。這些提示不能推定已遵循 API 契約。套件管理器可從明確的 packageManager 或唯一鎖檔推導。宣告與鎖檔衝突時 package 檢查會停止。請在 tasks.reads 和 policy.reads 中明列必要的鎖檔與 package.json。模型 ID 可省略，預設直接讀取 policy.models。三個角色均須使用本機 BYOK 清單中的完整 provider/id。可用 `runtime --pick` 取得候選設定。policy.efforts 可逐角色設定，缺少時使用 default。分支審查沿用 reviewer 與 verifier 的模型和強度，復原時須維持原始 policy。
+`doctor --repo REPO` 從提交盤點根目錄的套件管理器、鎖檔、測試和建置腳本、可能的 API 入口。source-check 只分析明列檔案，額外提供呼叫名稱。這些提示不能推定已遵循 API 契約。套件管理器可從明確的 packageManager 或唯一鎖檔推導。宣告與鎖檔衝突時 package 檢查會停止。請在 tasks.reads 和 policy.reads 中明列必要的鎖檔與 package.json。模型 ID 可省略，預設直接讀取 policy.models。三個角色均須使用本機 BYOK 清單中的完整 provider/id。可用 `runtime --pick` 取得候選設定。policy.efforts 可逐角色設定，缺少時使用 default。復原時須維持原始 policy。
 
 ```powershell
 $inputs = @('./plan.json', '--repo', 'D:/projects/shop', '--design', './design.json', '--policy', 'D:/control/shop-policy.json')
@@ -79,16 +76,21 @@ uv run scripts/implementation.py source-resume @inputs --cli "$cli" --root "$($r
 
 Ctrl+C 會要求程序停止，可能需等當前檢查返回。復原沿用原槽數、修復上限與失敗次數，核對原始提交、Plan、policy、提供者及候選版本。已記錄推進意圖時比對整合分支，避免重建已推進的提交。中斷的未完成 Task 使用新工作樹，可能產生額外模型費用。若 active-* 記號仍在，程序結束狀態未確認，保留隔離目錄停止執行。已失敗的終態不自動重開。
 
-### 最終分支審查
+### 補丁交付與獨立審查
 
-source 的 completed 表示已產出本機補丁，交付狀態仍為 awaiting_branch_review。控制器會對隔離倉庫的 settings.initial 和 integrationHead 擷取完整分支差異。只審查投影到該倉庫的程式碼，務必把必要的呼叫者與契約列入 reads。若要授權自動 Deep 審查，請在首次執行前明列 branchScopes。code-review-and-quality 必須覆蓋所有變更，並依風險加入對應前端 Skill。每個範圍需要兩個獨立審查席次，另有覆蓋和候選問題驗證，使用 reviewer 和 verifier 模型，可能額外計費。
+`status=completed` 且 `deliveryStatus=ready` 表示實作檢查通過並已匯出補丁。交付前仍須對目標工作目錄做唯讀檢查。若檢查失敗，請回報衝突並保留補丁。
 
 ```powershell
-uv run scripts/implementation.py source-review --root "$($run.root)" --policy D:/control/shop-policy.json --cli "$cli"
-uv run scripts/implementation.py git-status --root "$($run.root)"
+$state = uv run scripts/implementation.py git-status --root "$($run.root)" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $state.deliveryStatus -ne 'ready') { throw '補丁尚未就緒' }
+git -C D:/projects/shop apply --check "$($state.patch)"
+if ($LASTEXITCODE -ne 0) { throw '補丁無法套用' }
+$state.reviewHandoff
 ```
 
-已有獨立審查時，可使用 `source-accept --root ROOT --review-plan FILE`。FILE 是同一份 branchReview.snapshot 與 branchReview.store 對應的 review-finalize-v1 計畫。控制器重新驗證原始證據、兩個 SHA、共同基準、覆蓋及結果，只接受完整 Deep Approve。回報 Comment、Request changes、Incomplete 或缺證據都不能交付。確認 deliveryStatus 為 approved，再對原工作目錄執行唯讀的 git apply --check。補丁與證據只保留在本機。
+如需獨立 Branch Review，將 `reviewHandoff.repo` 當作審查倉庫，比對 `target`（隔離基準）到 `source`（integrationHead）。這兩個 SHA 屬於隔離倉庫，只有授權投影的檔案可供查閱。審查前保留本機 root。Review 自行擷取快照並選擇派工設定，`ready` 不代表審查核准。
+
+舊版 `source-review`、`source-accept` 已移除。新政策省略 `branchScopes`。恢復舊工作時須保留原政策以符合雜湊，該欄位不會觸發派工。
 
 --slots 可用 1 到 3，--repairs 可用 0 到 3 且不得超過 policy.maxRepairs。--verifier-model 可另選驗收模型。角色 ID 必須同時符合授權和實際模型清單。認證方式見 [CLI 指南](CLI.zh-TW.md)。不會靜默切換到模擬。source 的 executionEnabled=true 只涵蓋隔離副本。
 

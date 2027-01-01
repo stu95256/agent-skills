@@ -240,21 +240,12 @@ def check_inputs(plan, digest, repo, design_path, policy_path):
     return design, policy
 
 
-@logged("implementation", {"source-accept", "source-review", "runtime", "copilot-lab", "orders-lab",
+@logged("implementation", {"runtime", "copilot-lab", "orders-lab",
                            "source", "source-check", "source-resume", "git-lab", "git-resume",
                            "git-status", "cleanup", "run", "resume", "status", "cancel", "doctor", "plan", "validate"})
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    accept = commands.add_parser("source-accept")
-    accept.add_argument("--root", type=Path, required=True)
-    accept.add_argument("--review-plan", type=Path, required=True)
-    review = commands.add_parser("source-review")
-    review.add_argument("--root", type=Path, required=True)
-    review.add_argument("--policy", type=Path, required=True)
-    dispatch_settings.add_options(review)
-    review.add_argument("--cli")
-    review.add_argument("--timeout", type=int, default=600)
     for name in ("runtime", "copilot-lab", "orders-lab", "source", "source-check", "source-resume"):
         p = commands.add_parser(name)
         p.add_argument("--cli")
@@ -324,23 +315,7 @@ def main():
     args = parser.parse_args()
     output = dict(command=args.command, executionEnabled=False)
     try:
-        if args.command == "source-review":
-            from implementation_source import branch_review
-            import implementation_workers as adapter
-            root = args.root.absolute()
-            policy, _ = load(args.policy)
-            settings = lab.identify(root)[2]
-            require(settings.get("worker") == "source" and settings["policyHash"] ==
-                    hashlib.sha256(json.dumps(policy, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
-                    "review policy mismatch")
-            workers = adapter.Workers(adapter.executable(args.cli), policy["models"], args.timeout, efforts=policy.get("efforts", {}),
-                                      max_concurrency=args.max_concurrency, launch_interval=args.launch_interval)
-            require(workers.providers == settings["providers"], "provider changed")
-            output.update(branch_review(root, policy, workers.command, args.timeout, scheduling=workers.scheduling))
-        elif args.command == "source-accept":
-            from implementation_source import accept
-            output.update(accept(args.root.absolute(), load(args.review_plan)[0]))
-        elif args.command in ("source", "source-check", "source-resume"):
+        if args.command in ("source", "source-check", "source-resume"):
             import implementation_workers as adapter
             from implementation_source import Source
             repo = args.repo.resolve(strict=True)

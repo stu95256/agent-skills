@@ -112,7 +112,8 @@ class VSCodeConversionTests(unittest.TestCase):
             self.assertIs(True, impl_profile["disable-model-invocation"])
             self.assertNotRegex(implementation, r"(?m)^(target|agents|model):|runSubagent")
             self.assertIn("implementation.py", implementation)
-            self.assertIn("source-review", implementation)
+            self.assertIn("reviewHandoff", implementation)
+            self.assertNotIn("source-review", implementation)
             reviewer = (agent_dir / "frontend-reviewer.agent.md").read_text(encoding="utf-8")
             self.assertIn("tools: [read, search]", reviewer)
             for template in ("task-reviewer-prompt.md", "re-review-prompt.md"):
