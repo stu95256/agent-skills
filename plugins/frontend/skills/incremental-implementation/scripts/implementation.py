@@ -294,7 +294,7 @@ def source_command(args, output):
     project = prepare(selection)
     if not resume and (args.preferences or args.interactive):
         runtime = adapter.probe(adapter.executable(args.cli), True)
-        menu = prefs.menu(policy, selection, runtime, load)
+        menu = prefs.menu(policy, selection, runtime)
         if check_only:
             output.update(status="needs_confirmation", **menu, **preview(plan, menu["proposal"]["slots"]))
             # The proposed settings have not been confirmed for execution.

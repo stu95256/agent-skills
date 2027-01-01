@@ -2,9 +2,12 @@
 import argparse
 import json
 import math
-import os
 from pathlib import Path
-import tempfile
+import sys
+
+if not __package__:  # Also support direct execution of runtime/copilot/settings.py.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from copilot import preferences
 
 
 DEFAULTS = dict(max_concurrency=6, launch_interval=10.0)
@@ -31,10 +34,7 @@ def add_options(parser):
 
 def resolve(max_concurrency=None, launch_interval=None):
     path = config_path()
-    try:
-        saved = json.loads(path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        saved = {}
+    saved = preferences.read(path) or {}
     if not isinstance(saved, dict) or saved.keys() - DEFAULTS.keys():
         raise ValueError(f"invalid dispatch settings in {path}")
     settings = {**DEFAULTS, **saved}
@@ -63,14 +63,7 @@ def main(argv=None):
             path.unlink(missing_ok=True)
         settings = resolve(args.max_concurrency, args.launch_interval)
         if update:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-                tmp = Path(f.name)
-            try:
-                tmp.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
-                os.replace(tmp, path)
-            finally:
-                tmp.unlink(missing_ok=True)
+            preferences.write(path, settings)
         print(json.dumps(dict(path=str(path), **settings)))
     except (ValueError, OSError) as exc:
         parser.error(str(exc))

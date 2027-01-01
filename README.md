@@ -29,6 +29,8 @@ Keep workflow-specific code, contracts and guides next to the manifest. Put doma
 
 Design, implementation and review use [one BYOK runtime](shared/runtime/copilot/) for Copilot CLI discovery, model and effort selection, isolated workers, retries and usage. The builder includes one copy at `runtime/copilot/` in each plugin. Transfer the entire plugin directory. Configure Copilot CLI and BYOK providers on the destination machine.
 
+[Shared preferences](shared/runtime/copilot/preferences.py) handle JSON storage, role validation and terminal choices. Scheduling defaults live in `dispatch.json`. Review and Implementation keep their own choices in `review.json` and `implementation.json` under `~/.config/agent-skills/`. Each workflow checks model availability and its own authorization rules before dispatch.
+
 ### Worker scheduling
 
 Each review stage or implementation run defaults to 6 simultaneous workers and 10 seconds between starts. Interactive reviews confirm separate settings in `~/.config/agent-skills/review.json` before capture. From either plugin root, run the following commands to inspect, change or reset the shared preferences in `~/.config/agent-skills/dispatch.json`.

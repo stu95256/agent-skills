@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared/runtime"))
-from copilot import scheduler, settings
+from copilot import preferences, scheduler, settings
 
 
 class DispatchSettingsTests(unittest.TestCase):
@@ -25,6 +25,40 @@ class DispatchSettingsTests(unittest.TestCase):
         path = patch.object(settings, "config_path", return_value=self.root / "prefs/dispatch.json")
         path.start()
         self.addCleanup(path.stop)
+
+    def test_preferences_missing_invalid_and_bom(self):
+        path = self.root / "review.json"
+        self.assertIsNone(preferences.read(path))
+        path.write_text('{"profile":"quick"}', encoding="utf-8-sig")
+        self.assertEqual(preferences.read(path), {"profile": "quick"})
+        for text in ('[]', '{"slots":2,"slots":3}', '{"launch_interval":NaN}', '{'):
+            path.write_text(text, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                preferences.read(path)
+            self.assertEqual(path.read_text(encoding="utf-8"), text)
+
+    def test_replace_failure_preserves_other_workflows_and_cleans_temp(self):
+        path = self.root / "review.json"
+        other = self.root / "implementation.json"
+        preferences.write(path, {"profile": "quick"})
+        preferences.write(other, {"slots": 2})
+        with patch.object(preferences.os, "replace", side_effect=PermissionError), self.assertRaises(PermissionError):
+            preferences.write(path, {"profile": "deep"})
+        self.assertEqual(preferences.read(path), {"profile": "quick"})
+        self.assertEqual(preferences.read(other), {"slots": 2})
+        self.assertEqual(set(self.root.iterdir()), {path, other})
+
+    def test_role_choices_only_reprompt_invalid_values(self):
+        catalog = {"local/one": ["low", "high"]}
+        with patch("sys.stdin", StringIO("bad\nhigh\n")), patch("sys.stderr", StringIO()):
+            self.assertEqual(preferences.choose_role("role", catalog, current=("local/one", "low")),
+                             ("local/one", "low"))
+            self.assertEqual(preferences.choose_role("role", catalog, current=("local/one", "stale")),
+                             ("local/one", "high"))
+            with self.assertRaises(preferences.Cancelled):
+                preferences.choose_role("role", catalog)
+            with self.assertRaisesRegex(ValueError, "no choices"):
+                preferences.choose_role("role", {})
 
     def test_saved_values_and_temporary_override(self):
         with redirect_stdout(StringIO()):

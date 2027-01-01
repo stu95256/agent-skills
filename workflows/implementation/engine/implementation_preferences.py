@@ -1,12 +1,10 @@
 """Per-user source preferences. Only the project's external policy grants access."""
-import json
 import math
-import os
 import sys
-import tempfile
-from pathlib import Path
 
 from implementation_workers import ROLES, check_effort, require, role_efforts, settings, valid_model_id
+from copilot import preferences
+from copilot.preferences import Cancelled, ask
 
 LABELS = dict(implementer="實作", verifier="驗收", reviewer="實作審查",
               slots="平行 Task 數", repairs="每個 Task 修復上限",
@@ -21,10 +19,7 @@ def path():
 def shape(value):
     require(isinstance(value, dict) and set(value) == {"models", "efforts", *FIELDS},
             "expected only implementation settings")
-    for key in ("models", "efforts"):
-        require(isinstance(value[key], dict) and value[key].keys() == ROLES.keys(), "invalid " + key)
-    require(all(isinstance(m, str) and valid_model_id(m) for m in value["models"].values()), "invalid models")
-    role_efforts(value["efforts"])
+    preferences.validate_roles(value, ROLES)
     require(type(value["slots"]) is int and 1 <= value["slots"] <= 3, "invalid slots")
     require(type(value["repairs"]) is int and 0 <= value["repairs"] <= 3, "invalid repairs")
     count = value["max_concurrency"]
@@ -97,8 +92,8 @@ def validate(value, policy):
             value["launch_interval"] >= delay, "dispatch exceeds policy limits")
 
 
-def menu(policy, default, runtime, load):
-    previous = load(path())[0] if path().exists() else None
+def menu(policy, default, runtime):
+    previous = preferences.read(path())
     if previous is not None:
         shape(previous)
     proposal = dict(default, models={}, efforts={})
@@ -148,36 +143,12 @@ def save(value, repo):
     shape(value)
     target = path()
     require(not target.resolve().is_relative_to(repo), "preferences must be outside the target repository")
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
-        tmp = Path(stream.name)
-    try:
-        tmp.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, target)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
-class Cancelled(Exception):
-    pass
-
-
-def ask(label, choices):
-    values = list(choices)
-    print(label, " / ".join(f"{i}. {v}" for i, v in enumerate(values, 1)), file=sys.stderr)
-    while True:
-        print("請選擇編號，Enter 取消 > ", end="", file=sys.stderr, flush=True)
-        answer = sys.stdin.readline().strip()
-        if not answer:
-            raise Cancelled
-        if answer in map(str, range(1, len(values) + 1)):
-            return values[int(answer) - 1]
+    preferences.write(target, value)
 
 
 def display(title, value):
     print(title, file=sys.stderr)
-    for role in ROLES:
-        print(LABELS[role], value["models"][role], value["efforts"][role], file=sys.stderr)
+    preferences.display_roles(value, {k: LABELS[k] for k in ROLES})
     for key in FIELDS:
         print(LABELS[key], value[key], file=sys.stderr)
 
@@ -190,9 +161,8 @@ def interactive(previous, proposal, options, conflicts):
     display("本次建議", proposal)
     if ask("是否修改實作設定？", ["否", "是"]) == "是":
         for role in ROLES:
-            mid = ask(LABELS[role] + "模型", options[role])
-            proposal["models"][role] = mid
-            proposal["efforts"][role] = ask(LABELS[role] + "推理強度", options[role][mid])
+            mid, effort = preferences.choose_role(LABELS[role], options[role], numbered_efforts=True)
+            proposal["models"][role], proposal["efforts"][role] = mid, effort
         for key in FIELDS:
             proposal[key] = ask(LABELS[key], options[key])
     display("本次設定", proposal)

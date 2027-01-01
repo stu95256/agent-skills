@@ -257,7 +257,7 @@ class SourceTests(unittest.TestCase):
         default = dict(models=self.options["models"], efforts=dict.fromkeys(self.options["models"], "default"),
                        slots=2, repairs=1, max_concurrency=6, launch_interval=0)
         menu = prefs.menu(self.options, default, dict(supportsEffort=True,
-                          efforts={"local/fixture": [], "local/second": ["high"]}), engine.load)
+                          efforts={"local/fixture": [], "local/second": ["high"]}))
         inputs = "2 1 1 1 1 2 1 3 1 2 2 1".replace(" ", "\n")
         with patch.object(sys, "stdin", StringIO(inputs)), patch.object(sys, "stderr", StringIO()):
             value = prefs.interactive(**menu)
