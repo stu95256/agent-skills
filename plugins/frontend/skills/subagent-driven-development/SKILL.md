@@ -6,7 +6,7 @@ license: MIT
 
 # Subagent-Driven Development
 
-For approved frontend implementation plans on Ubuntu or standalone Copilot CLI, use **Frontend Implementation** and the packaged [V2 CLI controller](../incremental-implementation/references/implementation-v2.md) instead of host subagents.
+For approved frontend implementation plans on Ubuntu or standalone Copilot CLI, use **Frontend Implementation** and the packaged [CLI controller](../incremental-implementation/references/implementation.md) instead of host subagents.
 
 This skill applies only when an approved plan is executed manually in a host session that exposes custom subagents and a durable, plan-scoped ledger. Every subagent invocation is stateless; only files and the complete task packet carry state forward.
 

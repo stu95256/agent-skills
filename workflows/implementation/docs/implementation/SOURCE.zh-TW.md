@@ -4,7 +4,7 @@
 
 ## 交付範圍
 
-在獨立部署環境啟動 `copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation`，或在本原始碼倉庫選擇 [frontend-implementation-v2](../../../../.github/agents/frontend-implementation-v2.agent.md)（`copilot --agent=frontend-implementation-v2`）。兩端共用同一套 V2 控制器，舊版 V1 VS Code Local 子代理直接改檔模式已移除。
+在獨立部署環境啟動 `copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation`，或在本原始碼倉庫選擇 [frontend-implementation](../../../../.github/agents/frontend-implementation.agent.md)（`copilot --agent=frontend-implementation`）。兩端共用同一套控制器。
 
 source-check 只檢查設計、Plan、路徑、授權與檢查器。source 另啟動獨立 Copilot CLI。每次嘗試最多使用三個 session，最終再使用一個 reviewer session。模型服務可能計費。不要把憑證、機密或未授權外傳的內容放入設計、Plan 或選定的檔案。控制器會將設計決策、排除項、API 契約、需求、相關原始碼與前次修復內容交給指定模型。最終 reviewer 會收到全部核准的原始碼快照與變更。檔名檢查無法辨識所有敏感資料。
 
@@ -46,7 +46,7 @@ source-check 只檢查設計、Plan、路徑、授權與檢查器。source 另�
 
 ## 執行
 
-參閱[互動設定、可選 Policy 欄位及 nextAction](../../skills/incremental-implementation/references/implementation-v2.md#互動設定與無人值守)。Chat 先使用 `source-check --preferences`，確認後將選擇物件單獨存至外部 JSON，執行 `source-check --settings FILE` 及 `source --settings FILE --remember`。自動化可使用 `--unattended`，不會讀寫互動偏好。以下示範人員操作的終端機。
+參閱[互動設定、可選 Policy 欄位及 nextAction](../../skills/incremental-implementation/references/implementation.md#互動設定與無人值守)。Chat 先使用 `source-check --preferences`，確認後將選擇物件單獨存至外部 JSON，執行 `source-check --settings FILE` 及 `source --settings FILE --remember`。自動化可使用 `--unattended`，不會讀寫互動偏好。以下示範人員操作的終端機。
 
 `doctor --repo REPO` 從提交盤點根目錄的套件管理器、鎖檔、測試和建置腳本、可能的 API 入口。source-check 只分析明列檔案，額外提供呼叫名稱。這些提示不能推定已遵循 API 契約。套件管理器可從明確的 packageManager 或唯一鎖檔推導。宣告與鎖檔衝突時 package 檢查會停止。請在 tasks.reads 和 policy.reads 中明列必要的鎖檔與 package.json。模型 ID 可省略，預設直接讀取 policy.models。三個角色均須使用本機 BYOK 清單中的完整 provider/id。可用 `runtime --pick` 取得候選設定。policy.efforts 可逐角色設定，缺少時使用 default。復原時須維持原始 policy。
 
@@ -89,7 +89,7 @@ $state.reviewHandoff
 
 如需獨立 Branch Review，將 `reviewHandoff.repo` 當作審查倉庫，比對 `target`（隔離基準）到 `source`（integrationHead）。這兩個 SHA 屬於隔離倉庫，只有授權投影的檔案可供查閱。審查前保留本機 root。Review 自行擷取快照並選擇派工設定，`ready` 不代表審查核准。
 
-舊版 `source-review`、`source-accept` 已移除。新政策省略 `branchScopes`。恢復舊工作時須保留原政策以符合雜湊，該欄位不會觸發派工。
+新政策省略 `branchScopes`。恢復舊工作時須保留原政策以符合雜湊，該欄位不會觸發派工。
 
 --slots 可用 1 到 3，--repairs 可用 0 到 3 且不得超過 policy.maxRepairs。--verifier-model 可另選驗收模型。角色 ID 必須同時符合授權和實際模型清單。認證方式見 [CLI 指南](CLI.zh-TW.md)。不會靜默切換到模擬。source 的 executionEnabled=true 只涵蓋隔離副本。
 
@@ -97,7 +97,7 @@ $state.reviewHandoff
 
 ## 驗收分級與 TDD
 
-[設定方式及完整範例](../../skills/incremental-implementation/references/implementation-v2.md#驗收證據與回歸測試)。`source-check` 的 `acceptanceChecks` 僅宣告預計使用的證據種類。舊版 `syntax` 與 `contains` 對應 static，`package` 對應 package。兩類都不會直接標記為已驗證行為。TDD 需要 Red 及三階段 Green。另可依[每個 Task 的測試策略](../../skills/incremental-implementation/references/implementation-v2.md#每個-task-的測試策略)選用 browser、visual 或 property，三階段實測均符合預期後才列入 `behaviorVerified`。上方 AC1 範例只做語法檢查，不能證明查詢頁碼正確。
+[設定方式及完整範例](../../skills/incremental-implementation/references/implementation.md#驗收證據與回歸測試)。`source-check` 的 `acceptanceChecks` 僅宣告預計使用的證據種類。舊版 `syntax` 與 `contains` 對應 static，`package` 對應 package。兩類都不會直接標記為已驗證行為。TDD 需要 Red 及三階段 Green。另可依[每個 Task 的測試策略](../../skills/incremental-implementation/references/implementation.md#每個-task-的測試策略)選用 browser、visual 或 property，三階段實測均符合預期後才列入 `behaviorVerified`。上方 AC1 範例只做語法檢查，不能證明查詢頁碼正確。
 
 ## 專案套件測試
 

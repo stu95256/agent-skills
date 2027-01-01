@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["jsonschema==4.26.0"]
 # ///
-"""V2 contract checks, including a temporary Git repository. No workers."""
+"""contract checks, including a temporary Git repository. No workers."""
 import hashlib
 import json
 import unittest
@@ -15,7 +15,7 @@ try:
 except ModuleNotFoundError:
     Draft202012Validator = None
 
-ROOT = Path(__file__).resolve().parents[1] / "workflows/implementation/docs/implementation-v2"
+ROOT = Path(__file__).resolve().parents[1] / "workflows/implementation/docs/implementation"
 
 
 if Draft202012Validator:
@@ -24,7 +24,7 @@ if Draft202012Validator:
     from implementation import graph
 
 
-@unittest.skipUnless(Draft202012Validator, "Use uv run tests/test_implementation_v2.py")
+@unittest.skipUnless(Draft202012Validator, "Use uv run tests/test_implementation_contract.py")
 class Protocol(unittest.TestCase):
     def setUp(self):
         schema = json.loads((ROOT / "protocol.schema.json").read_text(encoding="utf8"))

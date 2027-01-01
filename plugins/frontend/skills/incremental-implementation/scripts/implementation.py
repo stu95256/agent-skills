@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["jsonschema==4.26.0"]
 # ///
-"""V2 planning, simulations and isolated source implementation."""
+"""planning, simulations and isolated source implementation."""
 import argparse
 import hashlib
 import json

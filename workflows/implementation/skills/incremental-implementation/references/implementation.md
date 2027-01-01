@@ -1,4 +1,4 @@
-# Implementation V2 獨立部署
+# Implementation 獨立部署
 
 保留完整的 `plugins/frontend/`。控制器使用同一個 Plugin 內的設計交接規格、派工執行環境與角色。部署目錄應位於受審專案外。從含有 `plugins/` 的目錄啟動，或以 `copilot --plugin-dir "$PWD/plugins/frontend" --agent frontend-implementation` 啟動 CLI 協調器。下列範例使用 Ubuntu Bash。
 

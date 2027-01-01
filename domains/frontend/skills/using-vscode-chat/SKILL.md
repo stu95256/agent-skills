@@ -16,7 +16,7 @@ Deep is the default. Only use Light or Quick on explicit request. Deep and Light
 
 ## Isolated implementation
 
-**Frontend Implementation** runs through standalone Copilot CLI on Ubuntu (`copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation`), driving the packaged V2 controller (`skills/incremental-implementation/scripts/implementation.py`) with external BYOK policy, isolated Git worktrees, patch output and an optional handoff to independent Review. Do not invoke `agent/runSubagent` or edit a target checkout directly for implementation runs.
+**Frontend Implementation** runs through standalone Copilot CLI on Ubuntu (`copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation`), driving the packaged controller (`skills/incremental-implementation/scripts/implementation.py`) with external BYOK policy, isolated Git worktrees, patch output and an optional handoff to independent Review. Do not invoke `agent/runSubagent` or edit a target checkout directly for implementation runs.
 
 ## Local skill authoring
 

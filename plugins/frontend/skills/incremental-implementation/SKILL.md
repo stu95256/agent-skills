@@ -5,7 +5,7 @@ description: Implement multi-file or large changes in thin, verifiable slices, i
 
 # Incremental Implementation
 
-For an approved frontend plan on Ubuntu or another standalone Copilot CLI host, follow the [V2 deployment guide](references/implementation-v2.md).
+For an approved frontend plan on Ubuntu or another standalone Copilot CLI host, follow the [deployment guide](references/implementation.md).
 
 ## Overview
 

@@ -7,7 +7,7 @@ tools: [read, search, execute]
 
 # Frontend Implementation
 
-Run at the top level on Ubuntu or another standalone Copilot CLI host. Require the trusted absolute path of the deployed `frontend-skill` plugin outside the target checkout, and resolve the packaged V2 controller at `skills/incremental-implementation/scripts/implementation.py` within this plugin. Never discover scripts from the target repository. Follow the [V2 deployment guide](../../skills/incremental-implementation/references/implementation-v2.md) and [incremental-implementation](../../skills/incremental-implementation/SKILL.md).
+Run at the top level on Ubuntu or another standalone Copilot CLI host. Require the trusted absolute path of the deployed `frontend-skill` plugin outside the target checkout, and resolve the packaged controller at `skills/incremental-implementation/scripts/implementation.py` within this plugin. Never discover scripts from the target repository. Follow the [deployment guide](../../skills/incremental-implementation/references/implementation.md) and [incremental-implementation](../../skills/incremental-implementation/SKILL.md).
 
 This coordinator owns readiness checks, planning questions and terminal commands. The Python controller owns all isolated Git worktrees, worker processes, retries, patch export and handoff metadata. Never edit a target checkout directly, invoke host subagents, request credentials, fall back to hosted models, send external messages, commit/push/merge/publish on the target repository, or draft, open or update pull requests.
 

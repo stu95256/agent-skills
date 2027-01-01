@@ -3,7 +3,7 @@ description: Run the isolated frontend Copilot worker lab from this checkout
 agent: agent
 ---
 
-Use the terminal at the agent-skills repository root. Follow the [M4 instructions](../../workflows/implementation/docs/implementation-v2/CLI.zh-TW.md). Never edit the checkout or start a production implementation.
+Use the terminal at the agent-skills repository root. Follow the [M4 instructions](../../workflows/implementation/docs/implementation/CLI.zh-TW.md). Never edit the checkout or start a production implementation.
 
 For a parallel orders exercise, run `uv run scripts/implementation.py orders-lab --offline` unless the user explicitly selected live Copilot workers. Offline mode needs no model inventory. Report simulation status, plan path, dependency batches, queue, projectChecks and the final SHA, then stop. For live orders, use the steps below with `orders-lab` in place of `copilot-lab`. Explain that four tasks and final review require 13 sessions on success, with additional calls for repairs. Use `--repairs 0` if the user wants no retries. Report projectChecks as well as role evidence. Never silently switch modes.
 

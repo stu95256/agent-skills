@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "workflows/implementation/engine"))
 import implementation_ledger as ledger
 
 CLI = ROOT / "scripts/implementation.py"
-PLAN = ROOT / "workflows/implementation/docs/implementation-v2/plan.example.json"
+PLAN = ROOT / "workflows/implementation/docs/implementation/plan.example.json"
 REPORT = dict(dependencies={"A": [], "B": [], "C": ["A"]}, exclusions=[])
 
 

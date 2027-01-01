@@ -11,7 +11,7 @@ Staged、Branch Review 與 Frontend Implementation 共用獨立 Copilot CLI（Ub
 | Agent | 適用情境 | 最重要的輸入 |
 |---|---|---|
 | [Frontend Design](../../../workflows/design/docs/FRONTEND_DESIGN.zh-TW.md) | VS Code Chat 或 CLI 討論設計、釐清缺口 | 畫面目標、Figma 節點、可查詢的 MCP 與範圍 |
-| Frontend Implementation | 在 Ubuntu／Copilot CLI 依核准計畫產生隔離補丁與分支審查 | 結構化 V2 `plan.json`、同版核准 `design.json`、外部 `policy.json` |
+| Frontend Implementation | 在 Ubuntu／Copilot CLI 依核准計畫產生隔離補丁與分支審查 | 結構化 `plan.json`、同版核准 `design.json`、外部 `policy.json` |
 | Frontend Review | staged 或 branch review | 明確 review mode 與 Git scope |
 | VS Code Skill Creator | 建立或改善 Agent Skill | Skill 目標、正負觸發例、目的位置 |
 
@@ -77,9 +77,9 @@ docs/tasks/TASK-123.md
 
 ## Frontend Implementation
 
-實作流程已移除舊版 V1（VS Code Local 子代理直接改檔模式），統一在 Ubuntu 與獨立 Copilot CLI 下執行 V2 隔離控制器。詳細命令與欄位請參考 [V2 獨立部署指南](../../../workflows/implementation/skills/incremental-implementation/references/implementation-v2.md) 與 [source 操作指南](../../../workflows/implementation/docs/implementation-v2/SOURCE.zh-TW.md)。此入口只從目標 Git 提交投影授權檔案到暫存隔離倉庫，保留原倉庫的分支與未提交變更。
+實作流程統一在 Ubuntu 與獨立 Copilot CLI 下執行隔離控制器。詳細命令與欄位請參考 [獨立部署指南](../../../workflows/implementation/skills/incremental-implementation/references/implementation.md) 與 [source 操作指南](../../../workflows/implementation/docs/implementation/SOURCE.zh-TW.md)。此入口只從目標 Git 提交投影授權檔案到暫存隔離倉庫，保留原倉庫的分支與未提交變更。
 
-要在原始碼倉庫測試獨立 Copilot CLI 的三角色派工，請使用 [M4 隔離實驗](../../../workflows/implementation/docs/implementation-v2/CLI.zh-TW.md)，可在暫存倉庫執行單一按鈕或四任務訂單頁。
+要在原始碼倉庫測試獨立 Copilot CLI 的三角色派工，請使用 [M4 隔離實驗](../../../workflows/implementation/docs/implementation/CLI.zh-TW.md)，可在暫存倉庫執行單一按鈕或四任務訂單頁。
 
 實作止於本機隔離補丁（`changes.patch`）與實作驗證紀錄。可另用 `reviewHandoff` 啟動獨立審查。PR 標題、描述、建立與更新由另外的流程負責，不列入實作驗收，也不自動觸發。
 
@@ -103,12 +103,12 @@ copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation
 
 - 目標 Git 儲存庫根目錄（`--repo`，須指向已提交的 `baseSha`）
 - 已核准的 [Design Handoff JSON](../../../workflows/design/skills/frontend-design-workflow/references/handoff.md)（`--design`，`status` 為 `approved`）
-- 通過獨立審查且符合 [V2 Schema](../../../workflows/implementation/docs/implementation-v2/protocol.schema.json) 的結構化計畫（`plan.json`）
+- 通過獨立審查且符合 [Schema](../../../workflows/implementation/docs/implementation/protocol.schema.json) 的結構化計畫（`plan.json`）
 - 存放於目標倉庫外的授權檔（`--policy`），綁定 `planHash`、`designDigest`、`reads`、`scope`、`checks`、`runners`、各角色 BYOK `models`／`efforts`
 
 ### 標準操作流程
 
-以下示範手動終端機。Chat 會先展示上次設定並詢問是否修改。自動化可用 `--unattended` 或指定外部 `--settings FILE`。詳見[派工設定](../../../workflows/implementation/skills/incremental-implementation/references/implementation-v2.md)。
+以下示範手動終端機。Chat 會先展示上次設定並詢問是否修改。自動化可用 `--unattended` 或指定外部 `--settings FILE`。詳見[派工設定](../../../workflows/implementation/skills/incremental-implementation/references/implementation.md)。
 
 ```bash
 inputs=("$plan" --repo "$repo" --design "$design" --policy "$policy")

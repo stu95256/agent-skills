@@ -1,6 +1,6 @@
-# Frontend Implementation Workflow V2 規格
+# Frontend Implementation Workflow 規格
 
-版本 2.0 草案，2026-12-30。下文的「必須」定義 V2 目標行為（舊版 V1 VS Code Local 子代理模式已移除，`Frontend Implementation` 統一透過獨立 Copilot CLI 執行 V2）。M1 至 M3 已提供[唯讀命令、本機模擬與隔離 Git 實驗](CLI.zh-TW.md)。M4 可從原始碼倉庫或獨立部署的 `plugins/frontend` 使用獨立 CLI 與指定模型，Git 寫入限於暫存倉庫。
+下文的「必須」定義目標行為，`Frontend Implementation` 統一透過獨立 Copilot CLI 執行。M1 至 M3 已提供[唯讀命令、本機模擬與隔離 Git 實驗](CLI.zh-TW.md)。M4 可從原始碼倉庫或獨立部署的 `plugins/frontend` 使用獨立 CLI 與指定模型，Git 寫入限於暫存倉庫。
 
 **交付邊界**　一份已核准的 Plan 對應一條本機整合分支。完成時交付可追溯版本、驗收證據和剩餘風險。PR 標題、描述、建立、更新及自動轉交均排除在實作和驗收之外。不得自行合併到目標主分支、推送或發布。
 
@@ -8,13 +8,13 @@
 
 | 入口 | 責任 |
 |---|---|
-| VS Code Chat | 主持人取得需求與決策，透過終端呼叫相同 Python 控制器。不要再讓 Local 子代理同時修改同一 Task |
+| VS Code Chat | 主持人取得需求與決策，透過終端呼叫相同 Python 控制器 |
 | Copilot CLI | 互動式主持人或命令列控制器。執行程序需要可識別的獨立 CLI、授權與可用模型。只有 VS Code shim 時不得宣稱已具備此能力 |
 | Multica（未來） | Adapter 提供外部識別、查進度及回傳指定版本的答案。外部留言不能自動核准或授予 Git 權限 |
 
-V2 的控制器以 Python 3.10+ 為基準。doctor、plan、validate 已可使用。run、status、resume、cancel 服務 M2 模擬帳本。git-lab、git-status、git-resume、cleanup 使用另一種識別碼的 M3 帳本。doctor 目前盤點 Git、Repo、工具路徑類型、鎖檔、根目錄腳本與磁碟。CLI 版本能力、可用模型、權限及程序回收尚未實測，明列為 unverified。
+的控制器以 Python 3.10+ 為基準。doctor、plan、validate 已可使用。run、status、resume、cancel 服務 M2 模擬帳本。git-lab、git-status、git-resume、cleanup 使用另一種識別碼的 M3 帳本。doctor 目前盤點 Git、Repo、工具路徑類型、鎖檔、根目錄腳本與磁碟。CLI 版本能力、可用模型、權限及程序回收尚未實測，明列為 unverified。
 
-先核對 [Design Handoff v1](../../../design/skills/frontend-design-workflow/references/handoff.md) 的來源與同版核准。V2 要求建立可追溯的設計基準，不從聊天自動推定核准。計畫核准與執行授權分開保存。run 必須取得對應 repo、planHash、允許路徑、本機分支建立、Task commit、整合和清理的適用授權。沿用已給定的授權，缺少必要操作權限時停在可驗證的階段。
+先核對 [Design Handoff v1](../../../design/skills/frontend-design-workflow/references/handoff.md) 的來源與同版核准。要求建立可追溯的設計基準，不從聊天自動推定核准。計畫核准與執行授權分開保存。run 必須取得對應 repo、planHash、允許路徑、本機分支建立、Task commit、整合和清理的適用授權。沿用已給定的授權，缺少必要操作權限時停在可驗證的階段。
 
 ## 2. 角色與模型
 
@@ -49,10 +49,10 @@ identity 的 baseSha 是該次工作樹分岔點，可以晚於 Plan 基準。in
 1. 以原始設計建立穩定的 AC 清單，逐項指定來源、可觀察結果、反例和已登錄的檢查 ID。對照同模組呼叫及後端支援。新接點優先打通最小可用路徑。
 2. 每項 AC 由一個 Task 透過 owns 承擔最終驗收責任。其他參與項目列 contributesTo。純前置工作須能指向下游驗收，並有自己的測試。檢查 ID 只能解析成可信專案配置的操作。
 3. baseline 提供已有契約。用 provides 建立唯一產生者索引，按 requires 版本導出依賴，再聯集 after。拒絕重複 ID、未知引用、多重產生者、自我依賴和循環。
-4. 讀寫路徑以倉庫根目錄為基準，V2 初版不接受 glob、絕對路徑、上層跳脫或透過連結逃逸。檢查大小寫別名及目錄影響。共享邏輯資源另列 resources。兩項任務並行需要不存在寫寫、影響語意的讀寫或排他資源衝突。讀取新成果時要建立真正依賴，互斥仍不足以保證版本。
+4. 讀寫路徑以倉庫根目錄為基準，不接受 glob、絕對路徑、上層跳脫或透過連結逃逸。檢查大小寫別名及目錄影響。共享邏輯資源另列 resources。兩項任務並行需要不存在寫寫、影響語意的讀寫或排他資源衝突。讀取新成果時要建立真正依賴，互斥仍不足以保證版本。
 5. Python 校驗後由 Plan Validator 獨立查核，從原始需求重建覆蓋表，找出測試全部通過仍可能違反需求的案例。結果為 changes_needed、needs_evidence、needs_decision 或 ready_for_approval，綁定 planHash 和 repo 基準。只有最後一種可以送核准。
 
-[拆解研究與反例](../PLAN_TO_TASK.zh-TW.md) 說明如何處理契約和重新規劃。舊版 task-brief 使用 Task 加數字標題，若轉出 Markdown 要保留穩定 ID 對照，不能以顯示順序識別工作。
+[拆解研究與反例](../PLAN_TO_TASK.zh-TW.md) 說明如何處理契約和重新規劃。若轉出 Markdown 要保留穩定 ID 對照，不能以顯示順序識別工作。
 
 ## 5. 執行與狀態
 
@@ -90,7 +90,7 @@ identity 的 baseSha 是該次工作樹分岔點，可以晚於 Plan 基準。in
 
 | 里程碑 | 交付及退出條件 |
 |---|---|
-| M0 | 四種交換格式、虛構四任務範例、離線契約測試。執行 `uv run tests/test_implementation_v2.py` |
+| M0 | 四種交換格式、虛構四任務範例、離線契約測試。執行 `uv run tests/test_implementation_contract.py` |
 | M1 | doctor、plan、validate、只讀預覽。驗證來源、授權、真實路徑、圖和資源。無效輸入不建立工作樹 |
 | M2 | 帳本、動態調度與假 Worker。測試並行容量、過期回報、重啟、重派與取消 |
 | M3 | 暫存 Git 倉庫的候選整合、失敗復原、清理。注入更新前後中斷、衝突與未知檔案 |
@@ -102,7 +102,7 @@ M0 的測試用固定觀察值示範最小語意判定。它不取代正式的�
 
 [隔離實驗](CLI.zh-TW.md) 的三個角色使用獨立 Copilot CLI session。控制器綁定任務、嘗試、工作樹、基準、回報 nonce，驗收及審查另綁定 taskHead。模型只提供 HTML 片段或判定，控制器負責寫檔、檢查、提交與推進。CLI 內部實驗訊息使用 implementation-lab-v2，不作為正式 Plan 的 packet 或 result。
 
-orders-lab 以實際 Git 基準產生 V2 Plan，使用 orders-lab-v2 內部訊息。四個設定任務共用正式圖驗證與本機調度，實作者可平行，驗收、審查與整合依序進行。每個 Task 與候選的 Node 檢查都綁定 SHA。最後針對完整頁面設定執行整合測試與一次獨立設定審查。此審查只涵蓋內建專案，不取代正式 Frontend Branch Review。
+orders-lab 以實際 Git 基準產生 Plan，使用 orders-lab-v2 內部訊息。四個設定任務共用正式圖驗證與本機調度，實作者可平行，驗收、審查與整合依序進行。每個 Task 與候選的 Node 檢查都綁定 SHA。最後針對完整頁面設定執行整合測試與一次獨立設定審查。此審查只涵蓋內建專案，不取代正式 Frontend Branch Review。
 
 [source](SOURCE.zh-TW.md) 以獨立授權的檔案清單建立隔離副本，使用 implementation-source-v2 訊息。Worker 回傳限定路徑的完整檔案映射。控制器驗證差異、檢查與最終審查後輸出補丁。Plan 審查聲明由可信控制端負責，沒有自動套用或變更原專案。
 
@@ -112,7 +112,7 @@ Windows 的獨立 CLI 與本機固定回應端點可驗證調度、事件與 Git
 
 ### 依 Task 選擇測試
 
-`testStrategies` 提供建議與已授權檢查。進階檢查由 Policy 選用，沿用既有 Task、候選合併及最終驗收階段。恢復執行時核對檢查規則及腳本摘要。詳見[執行條件和範例](../../skills/incremental-implementation/references/implementation-v2.md#每個-task-的測試策略)。
+`testStrategies` 提供建議與已授權檢查。進階檢查由 Policy 選用，沿用既有 Task、候選合併及最終驗收階段。恢復執行時核對檢查規則及腳本摘要。詳見[執行條件和範例](../../skills/incremental-implementation/references/implementation.md#每個-task-的測試策略)。
 
 ### 選用 TDD 的執行契約
 

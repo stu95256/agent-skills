@@ -5,7 +5,7 @@ ENGINE = Path(__file__).resolve().parent
 if ENGINE.name == "engine":
     workflows = ENGINE.parents[1]
     RUNTIME = workflows.parent / "shared/runtime"
-    SPEC = ENGINE.parent / "docs/implementation-v2"
+    SPEC = ENGINE.parent / "docs/implementation"
     DESIGN = workflows / "design/skills/frontend-design-workflow/references/handoff.schema.json"
 else:
     # A deployed skill must never search outside its own plugin for missing files.

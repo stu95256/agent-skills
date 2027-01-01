@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import argparse
 import json
@@ -167,7 +167,7 @@ def implementation_files():
     for name in ("check.mjs", "data.json", "index.html", "orders.mjs"):
         yield root / "engine/fixtures/orders" / name, f"scripts/fixtures/orders/{name}"
     for name in ("protocol.schema.json", "plan.example.json"):
-        yield root / "docs/implementation-v2" / name, f"references/{name}"
+        yield root / "docs/implementation" / name, f"references/{name}"
 
 
 def build_plugin(plugin: str, output: Path | None = None) -> Path:

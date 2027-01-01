@@ -39,7 +39,7 @@ uv run --isolated --with-requirements requirements-dev.txt python tests/run_m4.p
 
 ## 互動與真實模型
 
-在 VS Code Chat 和 Copilot CLI 分別選擇 frontend-implementation-v2。先試「執行離線訂單頁實驗，顯示每個 Task 的檢查與最終 SHA」。確認使用正確入口、simulation 為 true 且原專案未改動。另以授權的測試倉庫，依 [原始碼流程](SOURCE.zh-TW.md) 完成預檢、實作、交接資料及補丁核對。記錄實際工作階段識別，不保存憑證或非必要原始碼。不要把 CLI 非互動載入測試當成兩端互動驗收。
+在 VS Code Chat 和 Copilot CLI 分別選擇 frontend-implementation。先試「執行離線訂單頁實驗，顯示每個 Task 的檢查與最終 SHA」。確認使用正確入口、simulation 為 true 且原專案未改動。另以授權的測試倉庫，依 [原始碼流程](SOURCE.zh-TW.md) 完成預檢、實作、交接資料及補丁核對。記錄實際工作階段識別，不保存憑證或非必要原始碼。不要把 CLI 非互動載入測試當成兩端互動驗收。
 
 真實模型驗收需使用已允許傳送的測試資料及獨立認證。先執行 runtime --models，確認可用的 Sonnet、Opus 識別，核對 policy.models 和每個 session 的模型、用量及耗時。若缺少權限，將該項記為未驗證。不要自行替換模型。
 

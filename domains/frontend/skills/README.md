@@ -11,7 +11,7 @@ python scripts/validate.py --plugin frontend
 
 產物位於 `plugins/frontend/`，每個技能保留 `skills/<skill-name>/SKILL.md`。請修改來源後重新建置。不要將建置產物手動複製到個人技能目錄，以免同名角色或技能遮蔽。
 
-從 VS Code Chat、Ubuntu 或 Multica 執行 Staged 與 Branch Review 時，請使用 **Frontend Review** 與完整套件中的 Python 派工流程。初審和驗證透過獨立 Copilot CLI 程序執行。實作與技能建立流程另沿用 VS Code Local。詳見[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md)、[角色分工](../docs/AGENTS.md)與[使用範例](../docs/AGENT_USAGE_GUIDE.zh-TW.md)。
+從 VS Code Chat、Ubuntu 或 Multica 執行 Staged 與 Branch Review 時，請使用 **Frontend Review** 與完整套件中的 Python 派工流程。初審和驗證透過獨立 Copilot CLI 程序執行。實作同樣使用獨立 Copilot CLI，技能建立流程另沿用 VS Code Local。詳見[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md)、[角色分工](../docs/AGENTS.md)與[使用範例](../docs/AGENT_USAGE_GUIDE.zh-TW.md)。
 
 ## 索引與驗證
 

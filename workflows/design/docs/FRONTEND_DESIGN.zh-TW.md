@@ -82,7 +82,7 @@ python3 "$dispatcher" validate --packet handoff.json --evidence excerpts.json \
 
 [交接規則](../skills/frontend-design-workflow/references/handoff.md)與 [JSON Schema](../skills/frontend-design-workflow/references/handoff.schema.json) 定義兩個擴充點。
 
-- **實作**　先由後續規劃流程把已確認的決策與驗收條件轉成結構化 V2 計畫，補上允許修改的檔案、外部 policy 與檢查方式，再交由 Ubuntu／獨立 Copilot CLI 的 `Frontend Implementation` 控制器產生隔離補丁。
+- **實作**　先由後續規劃流程把已確認的決策與驗收條件轉成結構化計畫，補上允許修改的檔案、外部 policy 與檢查方式，再交由 Ubuntu／獨立 Copilot CLI 的 `Frontend Implementation` 控制器產生隔離補丁。
 - **Multica**　預留 externalRef 對應外部工作項目。未來接收答案時要核對 designId、revision 和題號。這版沒有建立、更新或派送任何 issue，也沒有註冊自動化。
 
 ## 比較與取捨

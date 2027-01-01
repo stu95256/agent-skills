@@ -30,7 +30,7 @@
 
 具體例子：訂單畫面顯示空清單。先查 API client、全域錯誤處理和需求。若成功回傳空陣列與請求逾時的畫面仍無法確定，只問「逾時後要保留上次結果並提示重試，還是改顯示錯誤頁？」。若專案已明確處理，直接引用依據。例子不得自行變成產品要求。
 
-沿用 [Design](../../../workflows/design/skills/frontend-design-workflow/SKILL.md) 與 [API 分析](../../../workflows/design/skills/frontend-api-analysis/SKILL.md)。[Plan 範例](../../../workflows/implementation/docs/implementation-v2/plan.example.json) 已有 `source / expected / counterexample / check`，Plan 可以承接核准例子，不需要第二份驗收清單。
+沿用 [Design](../../../workflows/design/skills/frontend-design-workflow/SKILL.md) 與 [API 分析](../../../workflows/design/skills/frontend-api-analysis/SKILL.md)。[Plan 範例](../../../workflows/implementation/docs/implementation/plan.example.json) 已有 `source / expected / counterexample / check`，Plan 可以承接核准例子，不需要第二份驗收清單。
 
 ## Implementation：先確認測試能偵測反例
 
@@ -43,7 +43,7 @@
 
 ### 本機反例實驗
 
-用暫存 `query.mjs` 和現有 [Source.test](../../../workflows/implementation/engine/implementation_source.py#L255) 重現 [Source 文件](../../../workflows/implementation/docs/implementation-v2/SOURCE.zh-TW.md) 中 syntax 與 contains 的檢查形式。檔案內容為 `export const first = get => get('/orders')({page:1});`，第二次只將頁碼改為 2。使用 Node 的獨立斷言觀察呼叫端送出的路徑與頁碼。
+用暫存 `query.mjs` 和現有 [Source.test](../../../workflows/implementation/engine/implementation_source.py#L255) 重現 [Source 文件](../../../workflows/implementation/docs/implementation/SOURCE.zh-TW.md) 中 syntax 與 contains 的檢查形式。檔案內容為 `export const first = get => get('/orders')({page:1});`，第二次只將頁碼改為 2。使用 Node 的獨立斷言觀察呼叫端送出的路徑與頁碼。
 
 | 受測版本 | 語法 | 含有指定查詢字串 | 斷言收到 /orders 與第一頁 |
 |---|---|---|---|

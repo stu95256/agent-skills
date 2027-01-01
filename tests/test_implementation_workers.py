@@ -141,7 +141,7 @@ class WorkerLab(unittest.TestCase):
                 agents = repo / ".github/agents"
                 agents.mkdir(parents=True)
                 lab.git(repo, "init", "--template=", "-b", "main")
-                name = "frontend-implementation-v2"
+                name = "frontend-implementation"
                 src = Path(__file__).resolve().parents[1] / ".github/agents" / (name + ".agent.md")
                 shutil.copyfile(src, agents / src.name)
                 from copilot.provider import _base_environment
