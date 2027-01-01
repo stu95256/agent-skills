@@ -115,6 +115,49 @@ class ModelTests(unittest.TestCase):
                 with patch("sys.stdin", io.StringIO("\n")), self.assertRaisesRegex(ValueError, "cancelled"):
                     dispatch.pick_models(options)
 
+    def choose(self, answers):
+        prefs = dispatch.preferences
+        with patch("sys.stdin", io.StringIO(answers)), patch("sys.stderr", io.StringIO()):
+            return prefs.interactive(**prefs.last(dispatch.MODEL_VARS, dispatch.EFFORT_VARS))
+
+    def test_count_menu(self):
+        for count, profile in (("1", "light"), ("2", "deep"), ("4", "4"), ("8", "8")):
+            selected = self.choose(f"y\n{count}\n1\n2\n3\n10\n")
+            self.assertEqual(profile, selected["profile"])
+            self.assertEqual(selected, self.choose("n\n"))
+
+    def test_confirm_and_edit_review(self):
+        set_efforts(self.config, one=["low", "future"], two=["max"])
+        with patch.dict(os.environ, REVIEW_MODEL="local/removed"):
+            selected = self.choose("y\n1\n1\nmax\nfuture\n2\nmax\n4\n0\n5\n120\n")
+            self.assertEqual(selected, dict(profile="light", models=dict(primary="local/one", validator="local/two"),
+                                            efforts=dict(primary="future", validator="max"),
+                                            max_concurrency=0, launch_interval=120))
+            self.assertEqual(self.choose("n\n"), selected)
+            self.assertEqual(dispatch.settings.resolve(), dict(max_concurrency=6, launch_interval=0))
+            set_efforts(self.config, one=["medium"], two=["max"])
+            self.assertEqual(self.choose("n\nmedium\n")["efforts"], dict(primary="medium", validator="max"))
+
+    def test_quick_preserves_workers_and_cancel_is_atomic(self):
+        selected = self.choose("y\n2\n1\n2\n9\n0\n")
+        with patch.object(dispatch.preferences, "byok_choices", side_effect=AssertionError):
+            quick = self.choose("y\nq\n")
+            self.assertEqual(dict(selected, profile="quick"), quick)
+            self.assertEqual(self.choose("n\n"), quick)
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            self.choose("y\n1\n2\n1\n6\n\n")
+        self.assertEqual(self.choose("n\n"), quick)
+
+    def test_save_rejects_unknown_selections(self):
+        selected = self.choose("n\n1\n2\n")
+        prefs = dispatch.preferences
+        for key, invalid in (("max_concurrency", 1), ("launch_interval", 15), ("profile", "other"),
+                             ("models", dict(primary="local/removed", validator="local/two")),
+                             ("efforts", dict(primary="high", validator="default"))):
+            with self.assertRaises(ValueError):
+                prefs.save({**selected, key: invalid}, selected, {"local/one": [], "local/two": []})
+        self.assertEqual(json.loads(prefs.path().read_bytes()), selected)
+
     def test_no_terminal_does_not_wait_or_pollute_output(self):
         proc = subprocess.run([sys.executable, dispatch.__file__, "models", "--pick"],
                               input=b"", capture_output=True, timeout=10)

@@ -27,7 +27,7 @@ REVIEW_TOOLS = {
     "Security Reviewer": [],
     "Review Validator": [],
 }
-REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "packets")
+REVIEW_SCRIPTS = ("snapshot", "evidence", "preflight", "finalize", "dispatch", "copilot", "packets", "preferences")
 COPILOT_RUNTIME = SHARED / "runtime/copilot"
 COPILOT_MODULES = ("__init__", "acp", "codec", "diagnostics", "models", "picker", "provider", "runtime",
                    "scheduler", "settings", "usage", "worker")

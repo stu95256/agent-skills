@@ -20,14 +20,21 @@ This check does not contact a model. Missing capabilities mean `Incomplete`. Nev
 
 ## Choose worker models
 
-Use the saved scheduling preferences without asking on each run. `models` reports `scheduling`. Omit scheduling flags unless the user requests an override for this run. Pass the same overrides to every stage. `--max-concurrency` accepts a positive integer or `unlimited`. `--launch-interval` is the minimum number of seconds between worker starts within a stage, including retries. Defaults are 6 workers and 10 seconds. Only persist a change when explicitly requested, using `python3 runtime/copilot/settings.py` from the plugin root with the same options.
+Before snapshot capture or doctor, confirm settings once per interactive review, including Quick. Use the trusted installed review_dispatch.py as `$dispatch`. Only the coordinator asks questions. Use `ask_user` or a numbered list in the user's language. Wait for each answer before presenting the next question. Stop on cancellation without saving. In a human-operated terminal, `models --interactive` performs this sequence and returns JSON. Never invoke terminal pickers from a tool.
 
-Once per nonempty Deep or Light run, execute `python3 "$dispatch" models`. Skip for Quick. The command queries `copilot --acp --stdio` without sending a prompt. It returns BYOK models, their supported reasoning levels (`efforts` keyed by full model ID), and optional presets for each role. Catalog membership does not prove access.
+1. Run `python3 "$dispatch" models --last`. Show `previous` in full, translating internal profile IDs to counts (light → 1 次, deep → 2 次, 4 → 4 次, 8 → 8 次, quick → 單人快看). Never display internal names. Show settings (label first-run defaults when `saved=false`). Show both roles' models and efforts, even if unset, concurrency (0 means unlimited) and interval in seconds. Ask **是否修改審查設定？** with 否 (reuse) and 是 (edit). Always ask even with presets. Honor a profile explicitly requested for this run and show any difference from the previous one.
+2. On 否 reuse the displayed settings. On 是 ask 每個範圍初審幾次？ first (1 次 / 2 次 / 4 次 / 8 次, plus separate 單人快看 without workers). Quick skips worker questions, ACP and doctor. Keep prior worker preferences.
+3. For any numeric count run `python3 "$dispatch" models --catalog` for the current Copilot ACP BYOK map. It sends no inference prompt. On reuse check both roles against it. If missing or obsolete, explain and ask for replacements only where needed. On edit ask **one at a time** in this order, including preset fields. Offer only full IDs from the map and only the chosen model's returned effort levels. An empty list uses `default` without asking (omit the CLI flag). Never infer a model or silently substitute one.
+   - 初審 model
+   - 初審 effort
+   - 驗證 model
+   - 驗證 effort
+   - 同時執行數 (0 不限制 / 3 / 6 / 9)
+   - 啟動間隔 (0 無間隔 / 10s / 30s / 60s / 120s)
+4. Write the confirmed object to a private external file in the same shape as `previous`. Use profile `light`, `deep`, `"4"`, `"8"` or `quick`, integer `max_concurrency` and `launch_interval` in seconds. For Quick only `{"profile":"quick"}` is needed. Run `python3 "$dispatch" models --save "$store/settings.json"` with that file. This validates the selection and remembers it in `~/.config/agent-skills/review.json`. Use the returned values throughout this run, even if another review changes preferences. On failure stop and report the error.
+5. Copy `profile`, `models` and `efforts` into routes.json. For **every** primary, validation and repair run-stage pass `--max-concurrency "$count" --launch-interval "$seconds"`. Set count to `unlimited` for 0, otherwise the chosen number. The interval applies between worker starts within each stage including retries. Keep these values across tool calls without relying on shell state. Never interpolate free-form replies into commands.
 
-1. Keep `configured` IDs from `REVIEW_MODEL` and `REVIEW_VALIDATOR_MODEL`. For `missing` roles, present `choices` using the host's question picker (`ask_user` when available) or a numbered list in the user's language. Allow one shared selection or separate selections in primary, validator order. Wait for explicit choices.
-2. Even when both models are preset, check `configuredEfforts` from `REVIEW_EFFORT` and `REVIEW_VALIDATOR_EFFORT`. For each unset role with supported levels, ask for reasoning effort using only `default` and the chosen model's `efforts` list. Offer independent choices even for a shared model. A shared effort must be supported by all remaining roles with effort options. In the terminal picker, enter `all high` when available or `all default` to apply model defaults. Presets are preserved. Explain that `default` omits the CLI flag. For an empty list use `default` without asking. Reject incompatible presets.
-3. Record exact IDs and levels in the top-level `models` and `efforts` fields of routes.json. The packet builder pins them for both stages. Keep choices local to this run. Never infer from the chat model, pass user text to a shell or rely on shell variables persisting across calls.
-4. Stop on cancellation. If unattended, report `Incomplete` for missing model IDs and use `default` for unset efforts. On lookup failure check CLI support for ACP model switching, the private BYOK configuration and both provider/id values. Never call terminal-only `--pick` from a tool.
+Unattended runs skip interactive preferences and never overwrite them. Use the requested profile (default Deep). For any numeric count use `models` with REVIEW_MODEL, REVIEW_VALIDATOR_MODEL, optional REVIEW_EFFORT and REVIEW_VALIDATOR_EFFORT (default `default`), and returned scheduling. Report `Incomplete` for missing IDs or unavailable ACP. Catalog membership does not prove access.
 
 ## Plan and primary stage
 
@@ -55,10 +62,10 @@ python3 "$packets" plan --plugin-dir "$plugin" --repo "$repo" --store "$store" \
   --snapshot "$snapshot" --routes "$store/routes.json"
 ```
 
-Set `draft` to returned `draft.path` and `plan` to `stage.path`. Keep these references. Confirm cells, role names, both Deep angles, expected risk and actual evidence. Submit the stage **once**, wait for the barrier, then set `manifest` to returned `manifest.id` including sha256 prefix.
+Set `draft` to returned `draft.path` and `plan` to `stage.path`. Keep these references. Confirm cells, role names, all selected angles, expected risk and actual evidence. Submit the stage **once**, wait for the barrier, then set `manifest` to returned `manifest.id` including sha256 prefix.
 
 ```bash
-python3 "$dispatch" run-stage --plugin-dir "$plugin" --plan "$plan" \
+python3 "$dispatch" run-stage --plugin-dir "$plugin" --plan "$plan" --max-concurrency "$count" --launch-interval "$seconds" \
   --timeout 600 --max-retries 2
 python3 "$packets" collect --repo "$repo" --store "$store" --draft "$draft" --manifest "$manifest"
 ```
@@ -78,7 +85,7 @@ python3 "$packets" validate --plugin-dir "$plugin" --repo "$repo" --store "$stor
 This calls the same `review_finalize.py prepare` function and assembles only required batches. Inspect `mechanically_complete` and all gaps. For non-null `stage`, set `plan` to the new `stage.path` and dispatch once with the same scheduling options. Set `manifest` to the **validation** manifest.id. Inspect negative decisions and preserve unresolved gaps. To review outcomes first, use collect and continue with its new draft without passing that manifest again.
 
 ```bash
-python3 "$dispatch" run-stage --plugin-dir "$plugin" --plan "$plan"
+python3 "$dispatch" run-stage --plugin-dir "$plugin" --plan "$plan" --max-concurrency "$count" --launch-interval "$seconds"
 python3 "$packets" finish --repo "$repo" --store "$store" --draft "$draft" --manifest "$manifest"
 ```
 

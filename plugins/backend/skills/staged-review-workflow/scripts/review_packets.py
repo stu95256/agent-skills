@@ -21,7 +21,13 @@ from review_snapshot import capture_snapshot, verify_snapshot, view
 
 BASELINE = "code-review-and-quality"
 ANGLES = ("Trace callers, valid inputs and contract compatibility.",
-          "Trace boundary cases, interleavings, failure and recovery paths.")
+          "Trace boundary cases, interleavings, failure and recovery paths.",
+          "Trace state transitions and invariants across repeated operations.",
+          "Check data flow, trust boundaries and authorization.",
+          "Inspect lifecycle, resource ownership and cancellation.",
+          "Check persisted data, migrations and version compatibility.",
+          "Trace ordering, caching and stale reads under realistic workloads.",
+          "Challenge assumptions using concrete counterexamples and regression scenarios.")
 
 
 def freeze(store, value):
@@ -124,8 +130,8 @@ def build_plan(store, plugin, snapshot_ref, routes):
     snapshot = verify_snapshot(store, snapshot_ref)
     changed = {row["path"] for row in snapshot["files"]}
     profile = routes.get("profile", "deep")
-    if profile not in ("deep", "light", "輕量"):
-        raise EvidenceError("choose deep or light, Quick uses direct inspection")
+    if profile not in (*SEATS, "輕量"):
+        raise EvidenceError("choose 1, 2, 4 or 8 reviews, Quick uses direct inspection")
     profile = profile_name(profile)
     if not changed:
         raise EvidenceError("no changed paths, inspect snapshot state before dispatch")
@@ -204,6 +210,8 @@ def build_plan(store, plugin, snapshot_ref, routes):
                             scope_id=scope_id, skill_used=skill, skill_path=criteria_path)
             if profile == "light":
                 expected.update(review_profile="light", risk=risk)
+            elif profile != "deep":
+                expected.update(review_profile=profile)
             assigned = [c["cell_id"] for c in cells]
             angle = ANGLES[index]
             pp["assignments"].append(dict(**expected, seat_id=jid, criteria_id=ref["id"], assigned_cells=assigned,

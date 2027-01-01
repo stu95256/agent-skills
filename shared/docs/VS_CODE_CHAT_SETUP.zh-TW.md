@@ -25,7 +25,7 @@ dispatcher="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts/review_disp
 python3 "$dispatcher" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 ```
 
-預設 `doctor` 僅檢查本機版本、必要旗標、角色與資源。日常互動審查可直接啟動下方 Coordinator。Deep 和輕量審查會列出尚未設定角色的候選模型，支援選單的介面會提供選項，其他聊天介面用編號回覆。選一個供初審與驗證共用，也能分開選。模型支援推理強度時，初審與驗證可以分開選 effort。選 `default` 會使用預設值。選擇只在本輪生效。Quick 不詢問。
+預設 `doctor` 僅檢查本機版本、必要旗標、角色與資源。每次互動審查會先顯示上次設定，詢問是否修改。選「否」沿用，模型或等級已失效時會要求重選。選「是」先選每個範圍的獨立初審次數（1、2、4、8 次）。另可選單人快看，不派工，保留原有派工設定。其餘模式依序選初審模型、初審 effort、驗證模型、驗證 effort、並行數（0 不限制、3、6、9）及啟動間隔（0 無間隔、10、30、60、120 秒）。模型和等級來自當下 Copilot ACP 回應，沒有等級時使用模型預設。
 
 想先做實機探測時，可在互動 Bash 先選好兩個角色，供這個 Shell 後續重複使用。
 

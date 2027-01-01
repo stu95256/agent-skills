@@ -65,6 +65,22 @@ class PacketTests(unittest.TestCase):
         routes.setdefault("scopes", [dict(skill=packets.BASELINE, paths=[self.file.name])])
         return packets.build_plan(self.store, self.plugin, self.ref, routes)
 
+    def check_count(self, count):
+        draft, ref = self.fixture(profile=str(count))
+        jobs = read_record(self.store, ref)["jobs"]
+        self.assertEqual(count, len(jobs))
+        self.assertEqual(count, len({job["angle"] for job in jobs}))
+        self.stage(draft, ref)
+        check = packets.validation_plan(self.store, self.plugin, draft)
+        self.stage(draft, check["stage"])
+        self.assertEqual("Approve", packets.finish(self.store, draft)["verdict"])
+
+    def test_four_reviews(self):
+        self.check_count(4)
+
+    def test_eight_reviews(self):
+        self.check_count(8)
+
     def test_models_pinned_across_stages_without_shell_settings(self):
         set_efforts(self.config, **{"chosen-a": ["low"], "chosen-b": ["high"]})
         models = {"primary": "local/chosen-a", "validator": "local/chosen-b"}

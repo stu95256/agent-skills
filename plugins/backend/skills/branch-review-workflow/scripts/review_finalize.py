@@ -10,7 +10,7 @@ import sys
 from typing import Any
 
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
-from review_preflight import load_object, normalize, preflight, profile_name, string_ids
+from review_preflight import SEATS, load_object, normalize, preflight, profile_name, string_ids
 from review_snapshot import recheck, verify_snapshot
 
 
@@ -298,8 +298,9 @@ def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     cells = {cell["cell_id"]: cell for cell in pp["required_cells"]}
     for cell in cells.values():
         seats = [a for a in pp["assignments"] if cell["cell_id"] in a["assigned_cells"] and "retired" not in a]
-        if report["profile"] == "deep" and any("angle" in a for a in seats) and len(seats) >= 2:
-            if len({a.get("angle") for a in seats if a.get("angle")}) < 2:
+        needed = report["required_seats"]
+        if needed > 1 and any("angle" in a for a in seats) and len(seats) >= needed:
+            if len({a.get("angle") for a in seats if a.get("angle")}) < needed:
                 raise EvidenceError("deep seats require distinct review angles")
     for cell in cells.values():
         refs = string_ids(cell.get("evidence_ids"), "cell evidence_ids")
@@ -606,7 +607,7 @@ def _finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
 def render_report(manifest: dict[str, Any]) -> str:
     mode = "暫存區" if manifest["mode"] == "staged" else "分支"
     profile = profile_name(manifest.get("profile", "deep"))
-    label = "Deep" if profile == "deep" else "輕量（Light）"
+    label = f"每個範圍初審 {SEATS[profile]} 次"
     lines = [f"# {mode}審查報告 · {label}", "", f"審查快照：`{manifest['snapshot_id']}`", "",
              f"結果：**{manifest['verdict']}**", ""]
     if profile == "light":

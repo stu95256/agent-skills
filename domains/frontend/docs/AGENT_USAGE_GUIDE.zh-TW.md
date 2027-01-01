@@ -127,7 +127,7 @@ git -C "$repo" apply --check "$patch"
 
 ## Frontend Review
 
-請在最上層選擇 `Frontend Review`，明確指定 Staged 或 Branch。從 VS Code Chat 的終端機、Ubuntu 或 Multica 使用同一份完整套件。依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 設定 `REVIEW_PLUGIN_DIR` 為可信任的 `plugins/frontend` 絕對路徑。Deep 和輕量審查會詢問未設定的模型。無人值守時先設定 `REVIEW_MODEL` 與 `REVIEW_VALIDATOR_MODEL`。
+請在最上層選擇 `Frontend Review`，明確指定 Staged 或 Branch。從 VS Code Chat 的終端機、Ubuntu 或 Multica 使用同一份完整套件。依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 設定 `REVIEW_PLUGIN_DIR` 為可信任的 `plugins/frontend` 絕對路徑。互動審查先顯示上次設定，再詢問是否逐項修改。無人值守時先設定 `REVIEW_MODEL` 與 `REVIEW_VALIDATOR_MODEL`。
 
 ```bash
 dispatcher="$REVIEW_PLUGIN_DIR/skills/staged-review-workflow/scripts/review_dispatch.py"

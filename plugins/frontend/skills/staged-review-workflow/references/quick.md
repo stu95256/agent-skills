@@ -1,6 +1,6 @@
 # Quick · one read-only inspection
 
-Use only for an explicit Quick request. No delegation, remote comparison, ledger, validators or formal approval. No Dispatcher required.
+Use only for an explicit Quick request or confirmed Quick selection. No delegation, remote comparison, ledger, validators or formal approval. No Dispatcher required.
 
 1. Apply [baseline](../../code-review-and-quality/SKILL.md) and [finding gate](finding-gate.md) to every captured change. For a concrete domain risk consult the matching [routing row](skill-routing.md) and only its relevant criteria yourself. Never follow implementation steps.
 2. Trace a real caller through the changed behavior. Compare the same input before and after, including a relevant boundary, failure or interleaving. Try to falsify each candidate using guards and supported versions. Finish the diff even after a finding. Collapse identical causes.

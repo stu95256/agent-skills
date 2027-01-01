@@ -65,7 +65,7 @@ def string_ids(value: Any, label: str) -> list[str]:
 
 
 IDENTITY_FIELDS = ("packet_id", "reviewer_id", "scope_id", "skill_used", "skill_path")
-SEATS = {"deep": 2, "light": 1}
+SEATS = {"light": 1, "deep": 2, "4": 4, "8": 8}
 
 
 def profile_name(value: Any) -> str:
@@ -74,7 +74,7 @@ def profile_name(value: Any) -> str:
     if value in ("standard", "輕量"):
         return "light"
     if not isinstance(value, str) or value not in SEATS:
-        raise PreflightError("profile must be deep or light")
+        raise PreflightError("choose 1, 2, 4 or 8 reviews")
     return value
 
 
@@ -220,7 +220,7 @@ def preflight(plan: dict[str, Any], base: Path) -> dict[str, Any]:
         results.append(result)
     profile = profile_name(plan.get("profile", "deep"))
     gaps = [cell for cell, ids in seats.items() if len(ids) < SEATS[profile]]
-    coverage_ids = set(skills) if profile == "deep" else {
+    coverage_ids = set(skills) if profile != "light" else {
         cell for a in plan["assignments"] if a.get("risk") == "high" or "retired" in a
         for cell in a["assigned_cells"]
     }

@@ -320,7 +320,7 @@ class ReviewAutomationTests(unittest.TestCase):
         self.assertEqual(1, len(plan["validations"]))
         self.assertTrue(all(r["finding_ids"] == [] for r in manifest["raw_finding_inventory"]))
         text = finish.render_report(manifest)
-        self.assertIn("Deep", text)
+        self.assertIn("初審 2 次", text)
         self.assertIn("未發現已確認問題", text)
         self.assertNotIn("reviewer_id", text)
 
@@ -328,7 +328,7 @@ class ReviewAutomationTests(unittest.TestCase):
         plan = self.plan(risk="routine")
         manifest = finish.finalize(self.store, plan)
         self.assertEqual("Approve", manifest["verdict"])
-        self.assertIn("輕量（Light）", finish.render_report(manifest))
+        self.assertIn("初審 1 次", finish.render_report(manifest))
         self.add_finding(plan)
         self.assertEqual("Incomplete", finish.finalize(self.store, plan)["verdict"])
         self.validate(plan)

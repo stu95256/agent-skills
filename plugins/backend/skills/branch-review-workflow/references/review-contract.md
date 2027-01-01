@@ -1,4 +1,4 @@
-# Deep and Light review contract
+# Independent review contract
 
 Use the [runtime](runtime-and-evidence.md) once at the top level. Workers receive only assigned criteria, scope and evidence. Preserve the chosen profile for the entire snapshot. Explicit Quick uses its own [procedure](quick.md) and cannot produce a formal verdict.
 
@@ -10,7 +10,7 @@ Record each required (skill, path/hunk) cell before dispatch. Include missing as
 
 | Profile | Independent primary reviewers per cell | Semantic coverage |
 |---|---|---|
-| Deep (default) | Two with distinct angles | Every cell |
+| 2 (default), 4 or 8 | Selected count with distinct angles | Every cell |
 | 輕量 (explicit `light` or `輕量`) | One | High-risk and split/replaced scope |
 
 Use high risk for changed authorization or tenant boundaries, sensitive data, irreversible writes, migrations, duplicate side effects, shared API compatibility and material concurrency risks. Include uncertain material scope. Group routine work separately. Every security worker is high risk. Keep seats blind. Shards, retries, validators and consensus never add independent seats. Only full inspection counts. Unsupported material binaries remain gaps. Irrelevant assets may have justified metadata-only coverage.

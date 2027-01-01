@@ -88,12 +88,9 @@ python3 "$dispatch" doctor --plugin-dir "$REVIEW_PLUGIN_DIR"
 
 ### 互動選模與背景設定
 
-日常使用可直接跳到第 4 節啟動 Coordinator。執行 Staged 或 Branch 的 Deep、輕量審查時，若有變更且缺少模型設定，Coordinator 會先列出候選 ID。支援 `ask_user` 的介面可用選單，其他互動介面以編號作答。
+每次互動審查會先顯示上次設定，詢問是否修改。選「否」沿用，模型或等級已失效時會要求重選。選「是」先選每個範圍的獨立初審次數（1、2、4、8 次）。另可選單人快看，不派工，保留原有派工設定。其餘模式依序選初審模型、初審 effort、驗證模型、驗證 effort、並行數（0 不限制、3、6、9）及啟動間隔（0 無間隔、10、30、60、120 秒）。模型和等級來自當下 Copilot ACP 回應，沒有等級時使用模型預設。
 
-- 兩者皆未設時，選一個模型供初審與驗證共用，或分開指定兩個。若清單以文字顯示，回覆 `2` 代表共用第 2 項，`2 1` 代表初審選第 2 項、驗證選第 1 項。
-- 已設 `REVIEW_MODEL` 或 `REVIEW_VALIDATOR_MODEL` 時，僅詢問缺少的角色。兩者齊全時略過選模，仍可分別選推理強度（effort）。Quick 不派工，一律略過。
-- `efforts` 列出 ACP 切換到各模型後回傳的 `reasoning_effort` 選項。即使用同一個模型，也能為初審與驗證選不同等級。選 `default` 或模型未宣告等級時不傳旗標。可用 `REVIEW_EFFORT` 和 `REVIEW_VALIDATOR_EFFORT` 預設，無人值守時未指定則使用 `default`。不支援的等級會在派工前報錯。
-- 在 Skill 內選擇只適用本輪，結果隨 `routes.json` 的 `models.primary`、`models.validator`、`efforts.primary` 與 `efforts.validator` 傳入初審和驗證封包。下一輪想重新選，請在啟動 Coordinator 前執行 `unset REVIEW_MODEL REVIEW_VALIDATOR_MODEL REVIEW_EFFORT REVIEW_VALIDATOR_EFFORT`。無人值守時請預設兩者，缺值時回報 `Incomplete`，不等待輸入。
+前後端、Staged 和 Branch 共用 `~/.config/agent-skills/review.json`。首次使用預設 2 次，從環境變數及共用派工偏好帶入設定。可在互動終端機執行 `python3 "$dispatch" models --interactive`。取消不會覆寫。無人值守沿用環境變數與共用派工偏好，請先指定 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`，可另設 `REVIEW_EFFORT`、`REVIEW_VALIDATOR_EFFORT`。
 
 也可先手動查清單。程式以 `copilot --acp --stdio` 建立暫存會話，使用 `session/new` 與 `session/set_config_option` 查詢，不傳送推論提示或專案資料。CLI 不支援 ACP 或切換失敗時停止，不改用 GitHub 登入。找不到設定檔或指定的模型時會停止，請確認執行帳號的設定檔路徑、權限與完整的 `provider/id`。
 
@@ -176,7 +173,7 @@ python3 "$dispatch" run-stage --plugin-dir "$REVIEW_PLUGIN_DIR" --plan "$plan" \
   --timeout 600 --max-retries 2
 ```
 
-每個階段預設同時最多 6 個 Worker，啟動間隔 10 秒。平常不必重選。查看偏好可執行 `python3 "$REVIEW_PLUGIN_DIR/runtime/copilot/settings.py"`。加上 `--max-concurrency 3 --launch-interval 0.5` 就會將偏好儲存到 `~/.config/agent-skills/dispatch.json`，同一使用者的 Frontend 和 Backend 共用。加上 `--reset` 可恢復預設。搬到新電腦時可重新設定。
+每個階段預設同時最多 6 個 Worker，啟動間隔 10 秒。互動審查以本輪確認值為準。查看共用偏好可執行 `python3 "$REVIEW_PLUGIN_DIR/runtime/copilot/settings.py"`。加上 `--max-concurrency 3 --launch-interval 0.5` 就會將偏好儲存到 `~/.config/agent-skills/dispatch.json`，同一使用者的 Frontend 和 Backend 共用。加上 `--reset` 可恢復預設。搬到新電腦時可重新設定。
 
 只想調整這次派工時，把相同參數加到上面的 `run-stage` 指令。`--max-concurrency unlimited` 允許整個階段中所有就緒工作並行，請留意記憶體與供應商配額。間隔從前一個 Worker 啟動時計算，重試也適用。各階段及獨立啟動的流程分開計算。
 

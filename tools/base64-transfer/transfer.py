@@ -46,7 +46,7 @@ def payload(root: Path) -> dict[str, bytes]:
                     "skills/staged-review-workflow/SKILL.md"]
         required.extend(f"skills/staged-review-workflow/scripts/review_{script}.py"
                         for script in ("snapshot", "evidence", "preflight", "finalize",
-                                       "copilot", "dispatch", "packets"))
+                                       "copilot", "dispatch", "packets", "preferences"))
         required.extend(f"com.github.copilot/agents/{domain}-{role}.agent.md"
                         for role in ("review", "reviewer", "security-reviewer", "review-validator"))
         for relpath in required:

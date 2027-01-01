@@ -16,6 +16,7 @@ import time
 import uuid
 
 from review_copilot import byok_choices, provider_identity, worker_directory
+import review_preferences as preferences
 from copilot.models import valid_model_id
 from copilot.picker import pick_roles
 from copilot.provider import check_effort
@@ -26,7 +27,7 @@ from copilot.diagnostics import event, logged
 from copilot.worker import mount_worker
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
 from review_finalize import auxiliary_findings, check_primary_policy, content_id, read_record
-from review_preflight import IDENTITY_FIELDS, load_object, normalize, string_ids
+from review_preflight import SEATS, IDENTITY_FIELDS, load_object, normalize, string_ids
 from review_snapshot import verify_snapshot
 
 ROLES = ("Review", "Reviewer", "Security Reviewer", "Review Validator")
@@ -219,6 +220,7 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
     string_ids([safe_id(j["id"]).lower() for j in plan["jobs"]], "jobs")
     packets, reviewers, batches, frozen = [], [], [], []
     angles = {}
+    required_seats = {}
     catalog = None
     for job in plan["jobs"]:
         kind, name, expected = job["resultKind"], job["agentName"], job["expected"]
@@ -240,14 +242,15 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
             reviewers.append(expected["reviewer_id"])
             check_primary_policy(job, job)
             profile = expected.get("review_profile", "deep")
-            if profile not in ("deep", "light", "輕量") or (
-                    profile != "deep" and expected.get("risk") not in ("routine", "high")):
+            if profile not in (*SEATS, "輕量") or (
+                    profile in ("light", "輕量") and expected.get("risk") not in ("routine", "high")):
                 raise EvidenceError("invalid profile or risk")
             if not string_ids(job.get("assignedCells"), "assignedCells"):
                 raise EvidenceError("empty primary scope")
             angle = required(job.get("angle"))
-            if profile == "deep":
+            if profile in SEATS and SEATS[profile] > 1:
                 for cell in job["assignedCells"]:
+                    required_seats[cell] = max(required_seats.get(cell, 0), SEATS[profile])
                     group = angles.setdefault(cell, set())
                     if angle in group:
                         raise EvidenceError("Deep requires distinct angles per cell")
@@ -289,7 +292,7 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
         provider = provider_identity(selected, store.boundaries, effort=level, catalog=catalog)
         frozen.append({**job, "providerSha256": provider, "agentId": agent_id, "agentSha256": digest(content.encode()),
                        "model": selected, "effort": level, "promptPath": store.publish(data)["path"]})
-    if plan["kind"] == "primary" and any(len(group) < 2 for group in angles.values()):
+    if plan["kind"] == "primary" and any(len(group) < required_seats[cell] for cell, group in angles.items()):
         raise EvidenceError("missing required Deep reviewer")
     for ids, label in ((packets, "packets"), (reviewers, "reviewers"), (batches, "batches")):
         string_ids(ids, label)
@@ -482,7 +485,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     models = commands.add_parser("models", help="list choices for missing review model settings")
-    models.add_argument("--pick", action="store_true", help="print primary and validator IDs followed by their efforts")
+    mode = models.add_mutually_exclusive_group()
+    mode.add_argument("--last", action="store_true", help="show previous review settings without ACP")
+    mode.add_argument("--catalog", action="store_true", help="current ACP models and efforts ignoring presets")
+    mode.add_argument("--save", type=Path, help="validate and remember a review settings JSON file")
+    mode.add_argument("--interactive", action="store_true", help="confirm or change review settings in a terminal")
+    mode.add_argument("--pick", action="store_true", help="print primary and validator IDs followed by their efforts")
     check = commands.add_parser("doctor")
     check.add_argument("--live", action="store_true", help="spend quota on four isolated synthetic probes")
     run = commands.add_parser("run-stage")
@@ -500,6 +508,20 @@ def main(argv=None):
         if action == "models":
             if args["pick"] and not sys.stdin.isatty():
                 raise EvidenceError("--pick requires an interactive terminal. Use models for JSON")
+            if args["catalog"]:
+                sys.stdout.buffer.write(canonical_json(byok_choices()))
+                return 0
+            if args["last"] or args["save"] or args["interactive"]:
+                result = preferences.last(MODEL_VARS, EFFORT_VARS)
+                if args["interactive"]:
+                    if not sys.stdin.isatty():
+                        raise EvidenceError("--interactive requires a terminal")
+                    result = preferences.interactive(**result)
+                elif args["save"]:
+                    value = load_object(args["save"].read_text(encoding="utf-8-sig"))
+                    result = preferences.save(value, result["previous"])
+                sys.stdout.buffer.write(canonical_json(result))
+                return 0
             options = model_options()
             options["scheduling"] = settings.resolve()
             if args["pick"]:

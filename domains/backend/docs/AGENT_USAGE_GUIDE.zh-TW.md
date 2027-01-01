@@ -4,7 +4,7 @@
 
 ## 啟動
 
-依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 在 Ubuntu 或 VS Code 終端機設定 CLI 登入與模型。下例請改成已校驗套件的絕對路徑。Deep 和輕量審查會詢問未設定的模型。無人值守時先設定 `REVIEW_MODEL` 與 `REVIEW_VALIDATOR_MODEL`。
+依[安裝指南](../../../shared/docs/VS_CODE_CHAT_SETUP.zh-TW.md) 在 Ubuntu 或 VS Code 終端機設定 CLI 登入與模型。下例請改成已校驗套件的絕對路徑。互動審查先顯示上次設定，再詢問是否逐項修改。無人值守時先設定 `REVIEW_MODEL` 與 `REVIEW_VALIDATOR_MODEL`。
 
 ```bash
 export REVIEW_PLUGIN_DIR="/opt/agent-skills/plugins/backend"

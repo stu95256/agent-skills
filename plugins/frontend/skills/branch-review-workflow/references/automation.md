@@ -43,7 +43,7 @@ Save UTF-8 JSON. Replace placeholders with actual descriptors and identities. Fr
 }
 ```
 
-- **Deep:** set `preflight.profile=deep` (also used when absent). Two independent seats per cell with distinct angles and full semantic coverage. Never use Quick as a plan profile.
+- **Deep:** set `preflight.profile=deep` (also used when absent). Two independent seats per cell with distinct angles and full semantic coverage. For 4 or 8 use profile string `"4"` or `"8"` and require that many independent seats with distinct angles per cell and full semantic coverage. Never use Quick as a plan profile.
 - **Light (輕量):** only for explicit `light` or `輕量` requests, set `preflight.profile=light`. Each assignment's `risk` follows the [contract](review-contract.md#selection-and-coverage). Bind `review_profile=light` and matching `risk` in the [job's expected identities](batch-dispatch.md) and raw result. Require a concrete `inspections` trace per reviewed cell.
 - Each file requires baseline coverage of every hunk. Include every affected skill's cells even if unassigned. Each cell's evidence includes the patch, all available before/after content IDs and relevant context. Record missing unidentifiable work as `{"path":"<changed path>","reason":"<specific blocker>"}` in `required_gaps`. Use `limits` for informational strings only.
 - Each assignment binds one exact Skill or injected criteria and a frozen `criteria_id`. Use job ID as `seat_id`. Retain failures even without raw paths. Use the latest attempt of each job and all submitted stage manifests. Raw and normalized paths are absolute inside the store. Never edit, truncate or reconstruct a response. Inspect original source and raw bytes.

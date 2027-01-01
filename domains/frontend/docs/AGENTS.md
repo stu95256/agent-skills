@@ -16,7 +16,7 @@
 
 使用 `REVIEW_PLUGIN_DIR` 指向完整前端套件。啟動時檢查使用者、專案和其他 Plugin 有無相同 ID 或套用同一選擇名稱的角色。[CLI 會優先取用先載入的比對項目](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agent-locations)，檔案存在本身無法證明 CLI 已正確選用。
 
-Deep 與輕量模式遵循[批次派工協定](../../../workflows/review/skills/staged-review-workflow/references/batch-dispatch.md)。初審與驗證可分別指定 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`，缺少設定時由 Coordinator 列出模型供使用者選擇。Python 依計畫啟動全新的 CLI 程序，僅掛載本次指定的 Worker 並停用其工具。程序取得當次凍結的證據及準則，不能派生其他角色。Quick 由目前 Agent 直接檢查、重驗快照並揭露沒有獨立驗證，不能給予正式核准。
+Deep 與輕量模式遵循[批次派工協定](../../../workflows/review/skills/staged-review-workflow/references/batch-dispatch.md)。初審與驗證可分別指定 `REVIEW_MODEL`、`REVIEW_VALIDATOR_MODEL`，互動時由 Coordinator 顯示上次設定並詢問是否逐項修改。Python 依計畫啟動全新的 CLI 程序，僅掛載本次指定的 Worker 並停用其工具。程序取得當次凍結的證據及準則，不能派生其他角色。Quick 由目前 Agent 直接檢查、重驗快照並揭露沒有獨立驗證，不能給予正式核准。
 
 保留 checkout 外的[證據紀錄](../../../workflows/review/skills/staged-review-workflow/references/runtime-and-evidence.md)，依 manifest 讀取必要的結果、失敗與待補資料。不得把返回碼、模型自評或檔案數量當成完整性判定。Azure DevOps 比對只在已連線且獲授權時讀取資料。缺少適用的 MCP 工具就註明略過。
 
