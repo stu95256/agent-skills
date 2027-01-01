@@ -75,6 +75,36 @@ class PacketTests(unittest.TestCase):
         self.stage(draft, check["stage"])
         self.assertEqual("Approve", packets.finish(self.store, draft)["verdict"])
 
+    def test_automated_review_pins_settings_and_finishes(self):
+        self.fixture()
+        selection = dict(profile="4", max_concurrency=0, launch_interval=0,
+                         models=dict(primary="local/chosen-a", validator="local/chosen-b"),
+                         efforts=dict(primary="default", validator="default"))
+        routes = dict(scopes=[dict(skill=packets.BASELINE, paths=[self.file.name])])
+        result = packets.run_review(self.store, self.plugin, self.ref, routes, selection, command=FAKE)
+        self.assertEqual("Approve", result["verdict"], result)
+        draft = read_record(self.store, result["draft"])
+        self.assertEqual("4", draft["preflight"]["profile"])
+        stages = [read_record(self.store, ref) for ref in draft["stage_manifests"]]
+        self.assertEqual(["primary", "validation"], [x["kind"] for x in stages])
+        for stage in stages:
+            self.assertEqual("unlimited", stage["execution"]["maxConcurrency"])
+            self.assertEqual(0, stage["execution"]["launchInterval"])
+
+        duplicate = packets.run_review(self.store, self.plugin, self.ref, routes, selection, command=FAKE)
+        self.assertEqual("blocked", duplicate["state"])
+        self.assertIn("already reserved", duplicate["error"])
+
+    def test_inspection_pause_and_resume_without_extra_workers(self):
+        self.fixture()
+        routes = dict(profile="light", scopes=[dict(skill=packets.BASELINE, paths=[self.file.name], risk="routine")])
+        result = packets.run_review(self.store, self.plugin, self.ref, routes, None, command=FAKE)
+        self.assertEqual("inspect", result["state"])
+        draft = read_record(self.store, result["draft"])
+        with patch.object(packets, "run_stage", side_effect=AssertionError):
+            result = packets.complete_review(self.store, self.plugin, draft, command=FAKE)
+        self.assertEqual("Approve", result["verdict"], result)
+
     def test_four_reviews(self):
         self.check_count(4)
 

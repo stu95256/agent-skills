@@ -13,9 +13,8 @@ VS Code Terminal / Ubuntu Terminal / Multica
       └─ branch-review-workflow → merge base 至固定 source
           ↓ 共用 review_snapshot.py 與 review_evidence.py
       Quick → 直接審查 → recheck → 未獨立驗證的中文意見
-      Deep / Light → review_dispatch.py models → review_packets.py plan → review_dispatch.py run-stage
-          ├─ Reviewer A
-          ├─ Reviewer B（Deep）
+      1 / 2 / 4 / 8 次 → review_dispatch.py models → review_packets.py run → 需要判讀時 resume
+          ├─ 每個範圍依設定啟動獨立初審者
           └─ Security Reviewer（依領域路由占必要席位）
       collect → 根因與處置 → review_finalize.prepare
           └─ review_dispatch.py → Coverage / Claim Validators

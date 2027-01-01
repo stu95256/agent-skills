@@ -513,6 +513,10 @@ def main(argv=None):
                 return 0
             if args["last"] or args["save"] or args["interactive"]:
                 result = preferences.last(MODEL_VARS, EFFORT_VARS)
+                if args["last"]:
+                    result["options"] = dict(profiles={**SEATS, "quick": "單人快看"},
+                                             max_concurrency=preferences.COUNTS,
+                                             launch_interval=preferences.INTERVALS)
                 if args["interactive"]:
                     if not sys.stdin.isatty():
                         raise EvidenceError("--interactive requires a terminal")

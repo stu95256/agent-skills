@@ -4,7 +4,7 @@ Coordinator only: read after freezing the changed paths/hunks. Workers receive o
 
 Apply the [contract's selection rules](review-contract.md#selection-and-coverage): baseline once, specialists only for a specific changed-hunk risk and no generic substitute for missing criteria. An extension or installed dependency alone is insufficient. All selected checklists remain subordinate to [the finding gate](finding-gate.md).
 
-Use `{{Domain}} Reviewer` for baseline and non-security specialist seats. Use `{{Domain}} Security Reviewer` for the security specialist seats below, with high risk. In Deep give the two seats distinct angles. In Quick inspect selected criteria directly without dispatch. Use `{{Domain}} Review Validator` only for semantic validation.
+Python assigns the installed roles `{{Domain}} Reviewer`, `{{Domain}} Security Reviewer` and `{{Domain}} Review Validator`.
 
 | Diff evidence / question | Skill | Review emphasis |
 |---|---|---|
@@ -15,7 +15,7 @@ Use `{{Domain}} Reviewer` for baseline and non-security specialist seats. Use `{
 | React/Next.js rendering, request waterfalls or bundle changes | `vercel-react-best-practices` | Request waterfalls, bundle size, rendering and re-renders using bundled rules |
 | Changed result-cache key factories (including local `Map` caches), TanStack Query hooks, options, mutations or QueryClient operations | [query-cache-review](query-cache-review.md) | Trace query identity, invalidation, mutation ordering and rollback across callers. |
 | Distinct non-React algorithmic cost or I/O bottleneck beyond the preceding React rules | `performance-optimization` | Evidence of a performance regression |
-| Auth, permissions, untrusted data/HTML, secrets, storage, analytics | `secpriv-code-review` | Exploit/privacy path; dispatch {{Domain}} Security Reviewer |
+| Auth, permissions, untrusted data/HTML, secrets, storage, analytics | `secpriv-code-review` | Trace exploit and privacy risks. Mark high risk. |
 | Surface hierarchy, dashboard density, new layout or explicit design critique | `frontend-design` | Choose Persuade/Operate/Read/Experience; preserve approved tokens, content and identity |
 | Changed UI affordance, copy, responsive or interaction behavior | `web-design-guidelines` | Concrete behavior against applicable project conventions |
 | Tailwind tokens, variants or theme scales | `design-system-patterns` | Load only its Tailwind v4 reference for token and utility composition |

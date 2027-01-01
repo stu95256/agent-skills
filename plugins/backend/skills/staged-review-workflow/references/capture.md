@@ -2,7 +2,7 @@
 
 Use Python 3.10+ and Git. Verify the interpreter runs. If `python` is just a Windows launcher alias, use an installed interpreter such as the path returned by `uv python find --no-python-downloads`. Resolve the installed script under the trusted absolute REVIEW_PLUGIN_DIR. Resolve the repository with Git from the explicit task path. Never infer it from the task working directory. In Multica supply source explicitly for Branch. For Staged require the expected absolute checkout root from the task, same machine and in_place for the developer's index. Pass --expected-checkout <expected-root> on capture before accepting even an empty result. Missing or mismatched checkout means Incomplete. Another worktree may review only its own index.
 
-Create one private temporary store (mktemp -d on Linux) outside the checkout and Git/common directories. Run the installed staged workflow's [snapshot helper](../scripts/review_snapshot.py). Use the same `--repo <root> --store <store>` on every command.
+Reuse the settings store or create one private temporary store (mktemp -d on Linux) outside the checkout and Git/common directories. Run the installed staged workflow's [snapshot helper](../scripts/review_snapshot.py). Use the same `--repo <root> --store <store>` on every command.
 
 ```text
 python <helper> staged --repo <root> --store <store>

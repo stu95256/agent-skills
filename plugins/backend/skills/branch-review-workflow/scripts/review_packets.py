@@ -11,7 +11,9 @@ import sys
 import tempfile
 import uuid
 
-from review_copilot import provider_identity
+from review_copilot import byok_choices, provider_identity
+from copilot import settings
+import review_preferences
 from review_dispatch import (MODEL_VARS, cancellation, plugin_roles, requested_effort, requested_model,
                              required, run_stage, safe_id)
 from review_evidence import EvidenceError, EvidenceStore, canonical_json
@@ -345,6 +347,69 @@ def finish(store, draft):
                 verdict=result["verdict"], metrics=result.get("metrics"))
 
 
+def execute_stage(store, plugin, draft, stage_ref, command, cancel):
+    result = run_stage(plugin, Path(stage_ref["path"]), command=command, cancel=cancel,
+                       **draft["scheduling"])
+    outcomes = collect(store, draft, result["manifest"])
+    return dict(draft=freeze(store, draft), outcomes=outcomes, manifest=result["manifest"],
+                interrupted=result["state"] != "settled", failed=result.get("verdict") == "Incomplete")
+
+
+def complete_review(store, plugin, draft, *, command=None, cancel=None, automatic=False):
+    """Resume after primary inspection without re-running primary workers."""
+    if (not draft["stage_manifests"] or draft["validations"]
+            or read_record(store, draft["stage_manifests"][-1])["state"] != "settled"):
+        raise EvidenceError("expected a collected primary draft")
+    first = read_record(store, draft["stage_manifests"][0])["execution"]
+    draft["scheduling"] = dict(max_concurrency=first["maxConcurrency"], launch_interval=first["launchInterval"])
+    result = dict(draft=freeze(store, draft))
+    try:
+        check = validation_plan(store, plugin, draft)
+        if automatic and not check["mechanically_complete"]:
+            return dict(result, state="inspect", candidates=draft["candidates"],
+                        reason="incomplete primary coverage")
+        if check["stage"]:
+            result = execute_stage(store, plugin, draft, check["stage"], command, cancel)
+            if result["interrupted"]:
+                return dict(result, state="interrupted", verdict="Incomplete")
+        report = finish(store, draft)
+        return dict(result, state="finished", **report)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, subprocess.SubprocessError) as exc:
+        return dict(result, state="blocked", verdict="Incomplete", error=str(exc))
+
+
+def run_review(store, plugin, snapshot, routes, selection, *, command=None, cancel=None):
+    """Pin settings once and stop only for semantic decisions or broken evidence."""
+    # A store belongs to one review. Repeating run must hit the existing stage lock.
+    routes = dict(routes, runId="review-" + snapshot["sha256"])
+    if selection is None:
+        limits = settings.resolve()
+        routes.update(models={role: requested_model(role) for role in MODEL_VARS},
+                      efforts={role: requested_effort(role) for role in MODEL_VARS})
+    else:
+        if selection["profile"] == "quick":
+            raise EvidenceError("direct inspection cannot launch workers")
+        review_preferences.validate(selection, byok_choices(command, store))
+        routes.update({key: selection[key] for key in ("profile", "models", "efforts")})
+        limits = dict(max_concurrency=selection["max_concurrency"] or "unlimited",
+                      launch_interval=selection["launch_interval"])
+    draft, primary = build_plan(store, plugin, snapshot, routes)
+    draft["scheduling"] = limits
+    checkpoint = freeze(store, draft)
+    try:
+        result = execute_stage(store, plugin, draft, primary, command, cancel)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, subprocess.SubprocessError) as exc:
+        return dict(state="blocked", verdict="Incomplete", draft=checkpoint, stage=primary, error=str(exc))
+    if result["interrupted"]:
+        return dict(result, state="interrupted", verdict="Incomplete")
+    if (result["failed"] or draft["candidates"] or draft["required_gaps"]
+            or draft["preflight"]["profile"] == "light"
+            or any(row["status"] != "completed" or row.get("missing_evidence") or row.get("unreviewed_scope")
+                   for row in result["outcomes"])):
+        return dict(result, state="inspect", candidates=draft["candidates"])
+    return complete_review(store, plugin, draft, command=command, cancel=cancel, automatic=True)
+
+
 def smoke(plugin, command=None, cancel=None):
     """Opt-in live smoke in a disposable unborn repository. Never review the caller's cwd."""
     base = Path(tempfile.mkdtemp(prefix="review-smoke-")).resolve()
@@ -371,16 +436,20 @@ def smoke(plugin, command=None, cancel=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ("plan", "collect", "validate", "finish", "smoke"):
+    for action in ("run", "resume", "plan", "collect", "validate", "finish", "smoke"):
         sub = commands.add_parser(action)
-        if action in ("plan", "validate", "smoke"):
+        if action in ("run", "resume", "plan", "validate", "smoke"):
             sub.add_argument("--plugin-dir", type=Path, required=True)
         if action == "smoke":
             sub.add_argument("--live", action="store_true", required=True, help="consume model quota")
             continue
         sub.add_argument("--repo", type=Path, required=True)
         sub.add_argument("--store", type=Path, required=True)
-        if action == "plan":
+        if action == "run":
+            source = sub.add_mutually_exclusive_group(required=True)
+            source.add_argument("--settings", type=Path, help="confirmed per-run settings JSON inside store")
+            source.add_argument("--unattended", action="store_true", help="use environment and shared scheduling")
+        if action in ("plan", "run"):
             sub.add_argument("--snapshot", required=True, help="snapshot descriptor ID")
             sub.add_argument("--routes", type=Path, required=True)
         else:
@@ -395,15 +464,25 @@ def main(argv=None):
             result = smoke(args.plugin_dir, cancel=cancellation())
         else:
             store = EvidenceStore(args.repo, args.store)
-            if args.action == "plan":
+            if args.action in ("plan", "run"):
                 store.check_path(args.routes)
                 routes = load_object(args.routes.read_text(encoding="utf-8-sig"))
-                draft, plan = build_plan(store, args.plugin_dir, store.descriptor(store.get(args.snapshot)), routes)
-                result = dict(draft=freeze(store, draft), stage=plan)
+                snapshot = store.descriptor(store.get(args.snapshot))
+                if args.action == "run":
+                    selection = None
+                    if args.settings:
+                        store.check_path(args.settings)
+                        selection = load_object(args.settings.read_text(encoding="utf-8-sig"))
+                    result = run_review(store, args.plugin_dir, snapshot, routes, selection, cancel=cancellation())
+                else:
+                    draft, plan = build_plan(store, args.plugin_dir, snapshot, routes)
+                    result = dict(draft=freeze(store, draft), stage=plan)
             else:
                 store.check_path(args.draft)
                 draft = load_object(args.draft.read_text(encoding="utf-8-sig"))
-                if args.action == "validate":
+                if args.action == "resume":
+                    result = complete_review(store, args.plugin_dir, draft, cancel=cancellation())
+                elif args.action == "validate":
                     result = validation_plan(store, args.plugin_dir, draft, args.stage_id)
                 else:
                     summary = collect(store, draft, store.descriptor(store.get(args.manifest))) if args.manifest else []

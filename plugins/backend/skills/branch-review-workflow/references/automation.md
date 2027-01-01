@@ -1,4 +1,4 @@
-# Mechanical review automation · Deep and Light
+# Advanced review recovery and manual plans
 
 Use [capture](capture.md). Run the following scripts with Python 3.10+ from the installed staged workflow. Keep original artifacts in the external store. The helpers verify the records, not the truth of a finding.
 
@@ -74,3 +74,15 @@ Between commands inspect `mechanically_complete` and the immutable `validation_i
 ```
 
 Copy exact submitted `expected` fields. Claims use `kind=claims`, candidate IDs and no coverage `input_id`. Every decision must match its bundle. Reconcile dispositions and revalidate changed inputs within the repair budget. Missing jobs, evidence, unresolved decisions, dropped confirmed claims, stale snapshots and incomplete coverage block approval. Finalization publishes immutable manifest and report descriptors. Exit 0 means the gate completed, 1 means incomplete and 2 means invalid input or capture failure. Retain confirmed findings and report required gaps.
+
+## Manual stages
+
+For exceptional auxiliary work or repairs use `review_packets.py plan`, `review_dispatch.py run-stage`, `review_packets.py collect`, `validate` and `finish` as needed. Check each command's `--help`. Carry the confirmed scheduling from the draft to each manual stage. Never repeat a submitted stage. Use the latest collected draft and a new stage ID for corrections.
+
+## Stage plan and recovery
+
+`review-stage-v1` carries absolute repoPath/storePath, runId, stageId, snapshotId, snapshot descriptor, kind (primary, validation or repair) and nonempty jobs. IDs for run/stage/job are 1–96 ASCII letters, digits, underscores or hyphens, starting with an alphanumeric character. Each job carries id, agentName, description, promptPath, promptSha256, resultKind and expected. Primary also binds criteriaId, angle, assignedCells and cellInventory (content ID of the ordered cells). Keep the last prompt line as compact JSON from the packet builder with the exact identities and scope. Validator binds batchKind and requiredIds. Optional auxiliary uses the Reviewer and the separate comparison schema. All expected fields are exact nonempty string echoes. Use generated jobs as examples. CLI `--model` and `--effort` override job values, then plan values. Without a new selection, repairs preserve the previous model and effort. New jobs use the matching environment settings. Changing effort prevents result reuse.
+
+Keep the same store and runId throughout. Follow [bounded recovery](recovery.md). Never reuse a stageId. Read existing receipts in `dispatch/<runId>/stages/<stageId>/manifest.json`. A corrected packet keeps the job ID, new bytes/hash and new stageId. Use kind repair and include the matching updated assignments in a new draft. Re-collect its manifest. Use `validate --stage-id validation-2` for corrected claims. Only identical prior successes can be reused. A job's attempt budget is shared across stages, including corrections. Replacements keep the original semantic limits and retirement history. Each call has its own concurrency limit. Prepare and finish require every registered manifest in dispatch order. A live or uncertain run retains the active lock, including after a host crash. Inspect process and attempt records before any manual recovery. Never delete a lock merely to retry.
+
+`review-stage-result-v1` retains the frozen stage, outcomes, raw/normalized receipts, timing, requested effort, session and model observations, CLI events and diagnostics. Inspect the actual failure before repair. Automatic retries are reserved for transient failures. Unknown, cancelled and failed required work remains incomplete. An optional comparison failure is a disclosed skip.

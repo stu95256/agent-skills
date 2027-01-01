@@ -14,9 +14,8 @@ Before capture, run `review_dispatch.py models --last` for interactive reviews a
 
 Use [snapshot capture](references/capture.md) with `staged`. Read the cached patch, relevant before/after blobs and pinned callers. Exclude worktree and untracked content. An empty index diff has nothing to review.
 
-- Offer **1、2、4、8 次** per skill and scope. Show counts only. Map them internally to `light`, `deep` (default), `4`, `8` respectively. Each review uses an independent reviewer with a distinct angle. For 1 validate high-risk and reassigned coverage. For 2, 4 or 8 validate every cell.
-- **單人快看** (separate Quick shortcut without workers): follow [single-reviewer procedure](references/quick.md) and stop.
+For 單人快看 follow the [single-reviewer procedure](references/quick.md) and stop.
 
-For all four review counts, run **Backend Review** at the top level. Independently validate every candidate. Follow the [contract](references/review-contract.md), [routing](references/skill-routing.md) and [runtime](references/runtime-and-evidence.md). Use the [CLI stage procedure](references/batch-dispatch.md) for packets and all independent work. Missing required workers or CLI capabilities means `Incomplete`. Never silently switch profiles.
+Otherwise follow the [contract](references/review-contract.md), [routing](references/skill-routing.md) and [evidence rules](references/runtime-and-evidence.md). Use the [automated review](references/batch-dispatch.md#run-review) once. Missing required evidence or capabilities means `Incomplete`.
 
 Recheck HEAD and index before reporting. If either moved, keep confirmed findings tied to the original snapshot and report `Incomplete`. Worktree-only changes do not invalidate it.

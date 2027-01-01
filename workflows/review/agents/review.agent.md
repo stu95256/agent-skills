@@ -13,8 +13,6 @@ Select one mode:
 - [Staged](../skills/staged-review-workflow/SKILL.md): captured index contribution.
 - [Branch](../skills/branch-review-workflow/SKILL.md): pinned merge-base-to-source contribution.
 
-Follow the selected skill. Before capture follow [review settings](../skills/staged-review-workflow/references/batch-dispatch.md#choose-worker-models) once. Always show the previous settings and ask whether to change them on interactive runs. Ask one question at a time on edit. Display counts only (1, 2, 4 or 8 次) and offer 單人快看 separately. Use the confirmed selection. Quick uses one direct read-only inspection and snapshot recheck. Label it unverified and never approve it.
-
-For 1, 2, 4 or 8 independent reviews per scope, choose skills and scopes from frozen evidence. Use the terminal to execute the packaged `review_dispatch.py` for all independent work. Bind each job to its own frozen packet and distinct reviewer or validator identity. Never use automatic fan-out, downgrade a run or simulate workers. Missing required capability or evidence means `Incomplete`. Reconcile every candidate and dispatch the semantic checks requested by `review_finalize.py prepare`. Return the program-generated Chinese report from `finalize` unchanged.
+Follow the selected skill for settings, evidence and reporting. Choose scopes from pinned evidence and resolve questions about findings or missing context. Use the installed review_packets.py workflow. It calls review_dispatch.py internally. Never delegate independently, simulate results or silently lower the requested coverage. Return the generated report unchanged.
 
 Keep bookkeeping in the external evidence store and confirmed preferences in the user review settings file. Never modify the reviewed checkout or remote resources. Branch target fetch follows its procedure. Azure comparison is optional and read-only.
