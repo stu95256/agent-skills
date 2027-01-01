@@ -14,6 +14,7 @@ from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows/implementation/engine"))
 import implementation as engine
+import implementation_preferences as prefs
 import implementation_git as lab
 from implementation_source import Source, Repair
 from test_implementation_workers import make_writable, LocalModel
@@ -70,6 +71,7 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(result["projectChecks"]), 3)
         self.assertEqual(result["projectChecks"][-1]["sha"], result["integrationHead"])
         self.assertEqual(result["deliveryStatus"], "ready")
+        self.assertEqual(engine.source_action(result), "check_patch")
         handoff = result["reviewHandoff"]
         repo = Path(handoff["repo"])
         self.assertFalse((repo.parent / "review").exists())
@@ -114,6 +116,7 @@ class SourceTests(unittest.TestCase):
             lab.drive(root, project.digest, project.report, interrupt, workers=project, project=project)
         interrupted = lab.status(root)
         self.assertEqual(interrupted["deliveryStatus"], "not_ready")
+        self.assertEqual(engine.source_action(dict(interrupted, status="paused", unsettled=1)), "quarantine")
         self.assertNotIn("reviewHandoff", interrupted)
         moved = interrupted["integrationHead"]
         project = self.project()
@@ -167,7 +170,7 @@ class SourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scope"):
             p.normalize("T1", {**CODE, "../other.js": "unexpected"})
         with self.assertRaisesRegex(ValueError, "models"):
-            p.authorize({})
+            prefs.allowed_roles(dict(self.options, models={}))
         with self.assertRaises(Repair):
             p.test(self.repo, ["client"])
         (self.repo / QUERY).write_text("export const list = (")
@@ -199,10 +202,101 @@ class SourceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "launch failed"):
                 project.package(self.repo, rule)
 
+    def invoke(self, command, *flags):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        out = StringIO()
+        with patch.object(sys, "argv", ["implementation.py", command, *self.args, *map(str, flags)]), redirect_stdout(out):
+            code = engine.main()
+        result = json.loads(out.getvalue())
+        self.assertEqual(code, int(result["status"] in ("blocked", "cancelled", "paused")), result)
+        return result
+
+    def test_preferences_and_policy(self):
+        from io import StringIO
+        configure_byok(self, "fixture", "other")
+        runtime = dict(supportsEffort=True, efforts={"local/fixture": [], "local/other": ["high"]})
+        self.options.update(maxSlots=1, maxConcurrency=2, minLaunchInterval=0.5,
+                            roleOptions={"reviewer": {"local/other": ["high", "low"]}})
+        self.policy.write_text(json.dumps(self.options))
+        previous = dict(models=dict(self.options["models"], verifier="local/old"),
+                        efforts=dict.fromkeys(self.options["models"], "default"),
+                        slots=3, repairs=2, max_concurrency="unlimited", launch_interval=0)
+        prefs.save(previous, self.repo)
+        with patch("implementation_workers.executable"), patch("implementation_workers.probe", return_value=runtime):
+            menu = self.invoke("source-check", "--preferences")
+            self.assertEqual(menu["nextAction"], "confirm_settings")
+            self.assertEqual(menu["previous"], previous)
+            self.assertEqual(set(menu["conflicts"]), {"verifier", *prefs.FIELDS})
+            self.assertEqual(menu["options"]["reviewer"]["local/other"], ["high"])
+            with patch.object(sys, "stdin", StringIO("\n")) as stream:
+                stream.isatty = lambda: True
+                self.assertEqual(self.invoke("source", "--interactive")["status"], "cancelled")
+        self.assertEqual(engine.load(prefs.path())[0], previous)
+        value = menu["proposal"]
+        value["models"]["reviewer"] = "local/other"
+        value["efforts"]["reviewer"] = "high"
+        path = self.home / "selection.json"
+        path.write_text(json.dumps(value))
+        self.assertEqual(self.invoke("source-check", "--settings", path)["selection"], value)
+        for invalid in (dict(slots=True), dict(repairs=2), dict(max_concurrency=3),
+                        dict(launch_interval=0), dict(reads=[]), dict(models=previous["models"]),
+                        dict(efforts=dict(value["efforts"], reviewer="default"))):
+            path.write_text(json.dumps({**value, **invalid}))
+            self.assertEqual(self.invoke("source-check", "--settings", path)["status"], "blocked")
+        prefs.path().write_text("broken")
+        auto = self.invoke("source-check", "--unattended")
+        self.assertEqual(auto["selection"]["models"], self.options["models"])
+        self.assertEqual(auto["mode"], "unattended")
+        self.assertEqual(prefs.path().read_text(), "broken")
+
+    def test_terminal_edits(self):
+        from io import StringIO
+        configure_byok(self, "fixture")
+        self.options["roleOptions"] = {"reviewer": {"local/second": ["high"]}}
+        default = dict(models=self.options["models"], efforts=dict.fromkeys(self.options["models"], "default"),
+                       slots=2, repairs=1, max_concurrency=6, launch_interval=0)
+        menu = prefs.menu(self.options, default, dict(supportsEffort=True,
+                          efforts={"local/fixture": [], "local/second": ["high"]}), engine.load)
+        inputs = "2 1 1 1 1 2 1 3 1 2 2 1".replace(" ", "\n")
+        with patch.object(sys, "stdin", StringIO(inputs)), patch.object(sys, "stderr", StringIO()):
+            value = prefs.interactive(**menu)
+        prefs.validate(value, self.options)
+        self.assertEqual(value["models"]["reviewer"], "local/second")
+        self.assertEqual(value["efforts"]["reviewer"], "high")
+        self.assertEqual([value[k] for k in prefs.FIELDS], [3, 0, 3, 10])
+
+    def test_saved_selection_pinned_on_resume(self):
+        import implementation_workers as adapter
+        set_efforts(configure_byok(self, "fixture", "other"), other=["high"])
+        self.options["roleOptions"] = {"implementer": {"local/other": ["high"]}}
+        self.policy.write_text(json.dumps(self.options))
+        value = dict(models=dict(self.options["models"], implementer="local/other"),
+                     efforts=dict(implementer="high", reviewer="default", verifier="default"),
+                     slots=1, repairs=0, max_concurrency=2, launch_interval=0)
+        path = self.home / "confirmed.json"
+        path.write_text(json.dumps(value))
+        command = [sys.executable, str(Path(__file__).with_name("fake_copilot.py").resolve())]
+        with patch.object(adapter, "executable", return_value=command), patch.object(adapter.Workers, "run"):
+            paused = self.invoke("source", "--settings", path, "--remember")
+            self.assertEqual(paused["nextAction"], "resume", paused)
+            root = Path(paused["root"])
+            self.addCleanup(shutil.rmtree, root, onerror=make_writable)
+            self.assertEqual(engine.load(prefs.path())[0], value)
+            prefs.path().write_text("broken")
+            self.assertEqual(self.invoke("source-resume", "--root", root, "--launch-interval", 5)["status"], "blocked")
+        with patch.object(adapter, "executable", return_value=command), patch.object(adapter.Workers, "ask", self.ask):
+            result = self.invoke("source-resume", "--root", root)
+        self.verify(result)
+        self.assertEqual(result["selection"], value)
+        self.assertEqual(result["settings"]["selection"], value)
+        self.assertEqual(prefs.path().read_text(), "broken")
+
     def test_preflight_command(self):
         proc = subprocess.run([sys.executable, engine.__file__, "source-check", *self.args], capture_output=True)
         result = json.loads(proc.stdout)
         self.assertEqual(result["status"], "source_preflight", result)
+        self.assertEqual(result["nextAction"], "run_source")
         self.assertFalse(result["executionEnabled"])
         self.assertNotIn("root", result)
 
@@ -224,7 +318,7 @@ class SourceTests(unittest.TestCase):
                        COPILOT_PROVIDERS_CONFIG=str(config), NO_PROXY="127.0.0.1")
             try:
                 proc = subprocess.run([sys.executable, engine.__file__, "source", *self.args,
-                                       "--model", "local/fixture", "--cli", os.environ["M4_TEST_SOURCE_CLI"]],
+                                       "--unattended", "--launch-interval", "0", "--model", "local/fixture", "--cli", os.environ["M4_TEST_SOURCE_CLI"]],
                                       capture_output=True, env=env, timeout=650)
                 result = json.loads(proc.stdout)
                 if result.get("root"):

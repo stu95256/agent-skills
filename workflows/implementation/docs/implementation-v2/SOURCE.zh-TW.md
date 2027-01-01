@@ -46,6 +46,8 @@ source-check 只檢查設計、Plan、路徑、授權與檢查器。source 另�
 
 ## 執行
 
+參閱[互動設定、可選 Policy 欄位及 nextAction](../../skills/incremental-implementation/references/implementation-v2.md#互動設定與無人值守)。Chat 先使用 `source-check --preferences`，確認後將選擇物件單獨存至外部 JSON，執行 `source-check --settings FILE` 及 `source --settings FILE --remember`。自動化可使用 `--unattended`，不會讀寫互動偏好。以下示範人員操作的終端機。
+
 `doctor --repo REPO` 從提交盤點根目錄的套件管理器、鎖檔、測試和建置腳本、可能的 API 入口。source-check 只分析明列檔案，額外提供呼叫名稱。這些提示不能推定已遵循 API 契約。套件管理器可從明確的 packageManager 或唯一鎖檔推導。宣告與鎖檔衝突時 package 檢查會停止。請在 tasks.reads 和 policy.reads 中明列必要的鎖檔與 package.json。模型 ID 可省略，預設直接讀取 policy.models。三個角色均須使用本機 BYOK 清單中的完整 provider/id。可用 `runtime --pick` 取得候選設定。policy.efforts 可逐角色設定，缺少時使用 default。復原時須維持原始 policy。
 
 ```powershell
@@ -53,10 +55,7 @@ $inputs = @('./plan.json', '--repo', 'D:/projects/shop', '--design', './design.j
 uv run scripts/implementation.py source-check @inputs
 # 確認 status 為 source_preflight，再依 runtime --models 回傳的 ID 選擇
 $cli = Read-Host '獨立 Copilot CLI 絕對路徑'
-uv run scripts/implementation.py runtime --cli "$cli" --models
-$primary = Read-Host '實作及驗收模型 ID'
-$review = Read-Host '審查模型 ID'
-$run = uv run scripts/implementation.py source @inputs --cli "$cli" --model "$primary" --reviewer-model "$review" --slots 2 --repairs 1 | ConvertFrom-Json
+$run = uv run scripts/implementation.py source @inputs --cli "$cli" --interactive | ConvertFrom-Json
 $run.queue | Format-Table task,attempt,phase,evidence
 $run.projectChecks | ConvertTo-Json -Depth 8
 if ($run.status -eq 'completed') {

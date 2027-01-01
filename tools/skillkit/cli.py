@@ -161,7 +161,7 @@ def implementation_files():
     """Only ship the controller, its offline exercise and its plan resources."""
     root = WORKFLOWS / "implementation"
     for name in ("implementation", "implementation_git", "implementation_ledger", "implementation_orders",
-                 "implementation_paths", "implementation_source", "implementation_workers"):
+                 "implementation_paths", "implementation_preferences", "implementation_source", "implementation_workers"):
         yield root / "engine" / f"{name}.py", f"scripts/{name}.py"
     for name in ("check.mjs", "data.json", "index.html", "orders.mjs"):
         yield root / "engine/fixtures/orders" / name, f"scripts/fixtures/orders/{name}"

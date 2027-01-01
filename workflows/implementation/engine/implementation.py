@@ -240,6 +240,104 @@ def check_inputs(plan, digest, repo, design_path, policy_path):
     return design, policy
 
 
+def source_command(args, output):
+    import implementation_workers as adapter
+    import implementation_preferences as prefs
+    from implementation_source import Source
+
+    repo = args.repo.resolve(strict=True)
+    plan, digest = load(args.plan)
+    resume = args.command == "source-resume"
+    check_only = args.command == "source-check"
+    require(not args.policy.resolve(strict=True).is_relative_to(repo), "store policy outside target repo")
+    validate_schema(plan, SPEC / "protocol.schema.json", "plan")
+    design, policy = check_inputs(plan, digest, repo, args.design, args.policy)
+    prefs.allowed_roles(policy)
+    overrides = any(getattr(args, k) is not None for k in
+                    ("model", "verifier_model", "reviewer_model", "max_concurrency", "launch_interval"))
+    if resume:
+        root = args.root.absolute()
+        output.update(root=str(root), unsettled=len(list(root.glob("active-*"))))
+        settings = lab.identify(root)[2]
+        require(settings.get("worker") == "source", "not a source run")
+        args.slots, args.repairs = settings["slots"], settings["repairs"]
+        if "selection" in settings:
+            require(not overrides, "resume uses the original dispatch settings")
+            selection = settings["selection"]
+            require((selection["slots"], selection["repairs"]) == (args.slots, args.repairs),
+                    "inconsistent resume settings")
+        else:
+            selection = prefs.defaults(policy, args)
+    else:
+        output["mode"] = ("unattended" if args.unattended else "interactive" if args.interactive or args.preferences
+                          else "settings" if args.settings else "defaults")
+        overrides |= args.slots is not None or args.repairs is not None
+        require(not overrides or not (args.settings or args.interactive or args.preferences),
+                "do not mix individual overrides with settings or preference selection")
+        require(not args.remember or args.settings, "--remember requires --settings")
+        require(not args.interactive or sys.stdin.isatty(), "--interactive requires a terminal")
+        if args.settings:
+            require(not args.settings.resolve(strict=True).is_relative_to(repo), "store settings outside target repo")
+            selection = load(args.settings)[0]
+        else:
+            selection = prefs.defaults(policy, args)
+    prefs.validate(selection, policy)
+
+    def prepare(value):
+        report = preview(plan, value["slots"])
+        project = Source(repo, plan, digest, report, design, policy, value["repairs"])
+        project.selection = value
+        output.update(status="source_preflight", planHash=digest, sourceBase=plan["baseSha"],
+                      policyHash=project.policy_hash, conventions=project.patterns, selection=value, **report)
+        return project
+
+    project = prepare(selection)
+    if not resume and (args.preferences or args.interactive):
+        runtime = adapter.probe(adapter.executable(args.cli), True)
+        menu = prefs.menu(policy, selection, runtime, load)
+        if check_only:
+            output.update(status="needs_confirmation", **menu, **preview(plan, menu["proposal"]["slots"]))
+            # The proposed settings have not been confirmed for execution.
+            output.pop("selection")
+            return
+        try:
+            selection = prefs.interactive(**menu)
+        except prefs.Cancelled:
+            output.update(status="cancelled")
+            return
+        prefs.validate(selection, policy)
+        project = prepare(selection)
+    if check_only:
+        return
+    if resume:
+        project.check_resume(root, settings)
+    workers = adapter.Workers(adapter.executable(args.cli), selection["models"], args.timeout,
+                              efforts=selection["efforts"], max_concurrency=selection["max_concurrency"],
+                              launch_interval=selection["launch_interval"])
+    project.workers, project.cancel = workers, workers.cancel
+    require(head(repo) == plan["baseSha"], "target HEAD moved")
+    if not resume:
+        if args.interactive or args.remember:
+            prefs.save(selection, repo)
+        root = lab.create(digest, project.report, selection["slots"], project=project)
+    output.update(root=str(root), roleModels=selection["models"], roleEfforts=workers.efforts,
+                  scheduling=workers.scheduling, sourceReadOnly=True, executionEnabled=True)
+    print(f"Source worktrees: {root}", file=sys.stderr, flush=True)
+    workers.run(lab, root, project)
+    output.update(lab.status(root))
+
+
+def source_action(output):
+    """Machine-readable next step, independent of the terminal language."""
+    if output.get("unsettled") and output["status"] not in ("running", "finalizing"):
+        return "quarantine"
+    return {"needs_confirmation": "confirm_settings", "source_preflight": "run_source",
+            "completed": "check_patch", "paused": "resume", "failed": "inspect",
+            "blocked": "inspect", "cancelled": "stop", "running": "monitor",
+            "finalizing": "monitor", "interrupted": "check_status" if output.get("root") else "stop"
+            }.get(output["status"], "inspect")
+
+
 @logged("implementation", {"runtime", "copilot-lab", "orders-lab",
                            "source", "source-check", "source-resume", "git-lab", "git-resume",
                            "git-status", "cleanup", "run", "resume", "status", "cancel", "doctor", "plan", "validate"})
@@ -256,10 +354,17 @@ def main():
             if name == "source-resume":
                 p.add_argument("--root", required=True, type=Path)
             else:
-                p.add_argument("--slots", type=int, choices=(1,2,3), default=2)
+                p.add_argument("--slots", type=int, choices=(1, 2, 3))
+                mode = p.add_mutually_exclusive_group()
+                mode.add_argument("--settings", type=Path, help="external JSON selection")
+                mode.add_argument("--unattended", action="store_true", help="ignore interactive preferences")
+                p.set_defaults(interactive=False, preferences=False, remember=False)
+                if name == "source-check":
+                    mode.add_argument("--preferences", action="store_true", help="show authorized choices for chat")
+                else:
+                    mode.add_argument("--interactive", action="store_true", help="confirm and save in terminal")
+                    p.add_argument("--remember", action="store_true", help="save the validated --settings selection")
                 p.add_argument("--repairs", type=int, choices=range(4))
-            if name == "source-check":
-                continue
         if name == "runtime":
             p.add_argument("--models", action="store_true")
             p.add_argument("--pick", action="store_true", help="select authorized BYOK model and effort candidates")
@@ -316,44 +421,7 @@ def main():
     output = dict(command=args.command, executionEnabled=False)
     try:
         if args.command in ("source", "source-check", "source-resume"):
-            import implementation_workers as adapter
-            from implementation_source import Source
-            repo = args.repo.resolve(strict=True)
-            plan, digest = load(args.plan)
-            resume = args.command == "source-resume"
-            if resume:
-                root = args.root.absolute()
-                settings = lab.identify(root)[2]
-                require(settings.get("worker") == "source", "not a source run")
-                args.slots, args.repairs = settings["slots"], settings["repairs"]
-            report = preview(plan, args.slots)
-            require(not args.policy.resolve(strict=True).is_relative_to(repo), "store policy outside target repo")
-            design, policy = check_inputs(plan, digest, repo, args.design, args.policy)
-            if args.repairs is None:
-                args.repairs = 0 if policy.get("maxRepairs") == 0 else 1
-            project = Source(repo, plan, digest, report, design, policy, args.repairs)
-            output.update(status="source_preflight", planHash=digest, sourceBase=plan["baseSha"],
-                          policyHash=project.policy_hash, conventions=project.patterns, **report)
-            if args.command != "source-check":
-                models = dict(policy["models"])
-                for role, selected in (("implementer", args.model), ("verifier", args.verifier_model),
-                                       ("reviewer", args.reviewer_model)):
-                    if selected:
-                        models[role] = selected
-                project.authorize(models)
-                if resume:
-                    project.check_resume(root, settings)
-                workers = adapter.Workers(adapter.executable(args.cli), models, args.timeout, efforts=policy.get("efforts", {}),
-                                      max_concurrency=args.max_concurrency, launch_interval=args.launch_interval)
-                project.workers, project.cancel = workers, workers.cancel
-                require(head(repo) == plan["baseSha"], "target HEAD moved")
-                if not resume:
-                    root = lab.create(digest, report, args.slots, project=project)
-                output.update(root=str(root), roleModels=models, roleEfforts=workers.efforts,
-                              scheduling=workers.scheduling, sourceReadOnly=True, executionEnabled=True)
-                print(f"Source worktrees: {root}", file=sys.stderr, flush=True)
-                workers.run(lab, root, project)
-                output.update(lab.status(root))
+            source_command(args, output)
         elif args.command in ("runtime", "copilot-lab", "orders-lab"):
             import implementation_workers as adapter
             offline = getattr(args, "offline", False)
@@ -444,9 +512,13 @@ def main():
     except KeyboardInterrupt:
         event("interrupted")
         output.update(status="interrupted")
-    except (ValueError, OSError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError, sqlite3.Error) as exc:
+    except (ValueError, OSError, RuntimeError, KeyError, TypeError, OverflowError, subprocess.SubprocessError, sqlite3.Error) as exc:
         event("blocked", error_type=type(exc).__name__)
         output.update(status="blocked", error=str(exc))
+    if args.command.startswith("source") and output.get("root") and output["status"] in ("blocked", "interrupted"):
+        output["unsettled"] = len(list(Path(output["root"]).glob("active-*")))
+    if args.command.startswith("source") or (args.command == "git-status" and "deliveryStatus" in output):
+        output["nextAction"] = source_action(output)
     event("result", status=output["status"])
     print(json.dumps(output, ensure_ascii=True, indent=2))
     return int(output["status"] in ("blocked", "interrupted") or

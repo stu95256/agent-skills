@@ -62,6 +62,8 @@ def create(digest, report, slots, conflict=False, reject=None, *, copilot=False,
         settings.update(worker=project.mode, repairs=project.repairs)
         if project.mode == "source":
             settings.update(sourceBase=project.plan["baseSha"], policyHash=project.policy_hash)
+            if hasattr(project, "selection"):
+                settings["selection"] = project.selection
             settings["providers"] = getattr(project.workers, "providers", {})
     ledger.initialize(root / "run.sqlite", digest, report["dependencies"], settings,
                       tag=TAG, extra_schema=EXTRA)

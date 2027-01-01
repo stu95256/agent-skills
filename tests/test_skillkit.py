@@ -35,15 +35,18 @@ sys.path.insert(0, sys.argv[1])
 import implementation as engine
 import implementation_orders as orders
 import implementation_source as source
-import review_dispatch as review
+import implementation_preferences as preferences
 plugin = Path(sys.argv[2])
+assert Path(preferences.__file__).resolve().parent == Path(sys.argv[1])
+sys.path.insert(0, str(plugin / 'skills/staged-review-workflow/scripts'))
+import review_dispatch as review
 sys.path.insert(0, str(plugin / 'skills/frontend-design-workflow/scripts'))
 import design_dispatch as design
 import implementation_workers as workers
 import copilot.picker
 assert Path(copilot.picker.__file__).resolve() == plugin / 'runtime/copilot/picker.py'
 assert design.pick_roles is workers.pick_roles is review.pick_roles is copilot.picker.pick_roles
-assert source.PLUGIN == plugin
+assert source.allowed_roles is preferences.allowed_roles
 assert Path(review.__file__).resolve().is_relative_to(plugin)
 assert review.plugin_roles(plugin)[0] == 'Frontend'
 assert engine.DESIGN.is_relative_to(plugin) and engine.DESIGN.is_file()

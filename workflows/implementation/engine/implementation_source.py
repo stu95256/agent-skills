@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 import uuid
 
-from implementation_workers import require, Repair, role_efforts, valid_model_id
+from implementation_workers import require, Repair
+from implementation_preferences import allowed_roles
 from implementation_git import git
 import implementation_git as lab
 
@@ -107,11 +108,7 @@ class Source:
         manifest = json.loads(self.seed_files.get("package.json", "{}"))
         self.patterns = conventions(self.seed_files, manifest, self.seed_files)
         require(isinstance(self.rules, dict), "missing check runners")
-        models = policy.get("models")
-        require(isinstance(models, dict) and set(models) == {"implementer", "verifier", "reviewer"}
-                and all(isinstance(m, str) and valid_model_id(m)
-                        for m in models.values()), "explicit BYOK provider/id role models required")
-        role_efforts(policy.get("efforts", {}))
+        allowed_roles(policy)
         self.container = None
         for task in plan["tasks"]:
             self.validate_rules(task["checks"], set(task["writes"]), set(task["reads"] + task["writes"]))
@@ -156,9 +153,6 @@ class Source:
                           "npipe:////./pipe/docker_engine" if os.name == "nt" else "unix:///var/run/docker.sock"]
         require(subprocess.run([*self.container, "image", "inspect", image], capture_output=True,
                                timeout=15).returncode == 0, "pinned Docker image unavailable locally")
-
-    def authorize(self, models):
-        require(self.policy.get("models") == models, "role models differ from authorized IDs")
 
     def seed(self, repo):
         for name, text in self.seed_files.items():

@@ -108,12 +108,14 @@ copilot --plugin-dir "$PLUGIN_DIR" --agent frontend-implementation
 
 ### 標準操作流程
 
+以下示範手動終端機。Chat 會先展示上次設定並詢問是否修改。自動化可用 `--unattended` 或指定外部 `--settings FILE`。詳見[派工設定](../../../workflows/implementation/skills/incremental-implementation/references/implementation-v2.md)。
+
 ```bash
 inputs=("$plan" --repo "$repo" --design "$design" --policy "$policy")
 uv run "$controller" doctor --repo "$repo"
 uv run "$controller" source-check "${inputs[@]}"
 # 確認 status 為 source_preflight 且授權無誤後再執行
-uv run "$controller" source "${inputs[@]}"
+uv run "$controller" source "${inputs[@]}" --interactive
 # 中斷時以原始輸入與輸出的 root 接續：uv run "$controller" source-resume "${inputs[@]}" --root "$root"
 
 uv run "$controller" git-status --root "$root"
