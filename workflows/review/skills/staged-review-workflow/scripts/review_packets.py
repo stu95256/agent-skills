@@ -96,13 +96,23 @@ def selected_criteria(plugin, scope, security):
     resources = scope.get("criteria", [path.name])
     if not resources or not isinstance(resources, list):
         raise EvidenceError("supply applicable criteria files")
+    manifest = workflow(plugin) / "references/review-resources.json"
+    rules = load_object(manifest.read_text(encoding="utf-8"))
+    if skill in rules:
+        entry = rules[skill]
+        if not isinstance(entry, dict) or not entry.get("required"):
+            raise EvidenceError(f"missing required criteria list for {skill} in {manifest}")
+        mandatory = string_ids(entry["required"], f"{skill} required criteria")
+        resources = [*mandatory, *resources]
     if security and skill == BASELINE:
         resources = [*resources, "references/security-checklist.md"]
     parts = []
     for rel in string_ids(list(dict.fromkeys(resources)), "criteria"):
-        source = (root / rel).resolve(strict=True)
-        if not source.is_relative_to(root) or source.suffix != ".md":
-            raise EvidenceError("criteria must belong to the selected Skill")
+        source = (root / rel).resolve()
+        if Path(rel).anchor or not source.is_relative_to(root) or source.suffix != ".md":
+            raise EvidenceError(f"criteria must belong to the selected Skill: {skill}/{rel}")
+        if not source.is_file():
+            raise EvidenceError(f"missing criteria: {skill}/{rel}")
         parts.append(rel + "\n" + required(source.read_bytes().decode()))
     return str(path), "\n\n".join(parts).encode()
 

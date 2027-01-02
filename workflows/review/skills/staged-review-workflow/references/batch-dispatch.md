@@ -48,6 +48,12 @@ After [routing](skill-routing.md), save a UTF-8 object as `$store/routes.json`. 
 
 The second scope illustrates frontend only. Use the actual domain table. Cover every changed path once with the baseline. One scope groups related files with one Skill, risk and question. For a large Skill set `criteria` to a nonempty list of relevant Markdown resources relative to its directory, including SKILL.md only if applicable. Omission injects SKILL.md, or the exact query criteria for query-cache-review. Use `context` for required full pinned caller/config/test paths and `evidence` for additional verified object descriptors. Confirm provenance before use. Include security criteria per routing. For backend set `security:true` on affected baseline scopes. Frontend uses secpriv-code-review. High risk is the safe default. Use `split:true` on split scopes. Missing material inputs need [recovery](recovery.md) or required gaps. Never select routine risk to reduce work.
 
+The packet builder prepends each selected Skill's required Markdown files from
+[review-resources.json](review-resources.json) to its criteria and freezes the combined text once.
+Explicit criteria cannot omit these files. Paths are relative to the Skill directory.
+Missing required files stop planning before dispatch. Domain overlays supply the manifest
+for both Staged and Branch review.
+
 Use the confirmed settings file from this run. Keep credentials out of all inputs.
 
 ```bash

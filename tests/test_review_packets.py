@@ -206,6 +206,37 @@ class PacketTests(unittest.TestCase):
             self.assertIn("Traditional Chinese (Taiwan, zh-TW)", template)
             self.assertIn("in the final reply only", template)
 
+    def test_web_guidelines_frozen_with_default_and_explicit_criteria(self):
+        self.plugin = ROOT / "plugins/frontend"
+        skill = "web-design-guidelines"
+        root = self.plugin / "skills" / skill
+        expected = b"\n\n".join(rel.encode() + b"\n" + (root / rel).read_bytes()
+                                for rel in ("SKILL.md", "offline/command.md"))
+        (self.repo / "page.tsx").write_bytes(b"export const Page = () => <button/>")
+        self.git("add", ".")
+        ref = packets.freeze(self.store, capture_snapshot(self.store, "staged"))
+        for options in ({}, {"criteria": ["SKILL.md"]}, {"criteria": ["offline/command.md", "SKILL.md"]}):
+            scopes = [dict(skill=packets.BASELINE, paths=["page.tsx"]),
+                      dict(skill=skill, paths=["page.tsx"], **options)]
+            _, primary = packets.build_plan(self.store, self.plugin, ref, {"scopes": scopes})
+            job = read_record(self.store, primary)["jobs"][-1]
+            packet = json.loads(Path(job["promptPath"]).read_bytes().splitlines()[-1])
+            self.assertEqual(packet["criteria"].encode(), expected)
+            self.assertEqual(self.store.get(job["criteriaId"]), expected)
+
+    def test_required_criteria_missing_or_outside_skill(self):
+        plugin = self.base / "plugin"
+        manifest = packets.workflow(plugin) / "references/review-resources.json"
+        manifest.parent.mkdir(parents=True)
+        root = plugin / "skills/example"
+        root.mkdir()
+        (root / "SKILL.md").write_bytes(b"rules")
+        (root.parent / "outside.md").write_bytes(b"other")
+        for rel in ("offline/command.md", "../outside.md"):
+            manifest.write_text(json.dumps({"example": {"required": [rel]}}), encoding="utf8")
+            with self.assertRaisesRegex(packets.EvidenceError, "example/"):
+                packets.selected_criteria(plugin, {"skill": "example"}, False)
+
     def test_frozen_focus_without_extra_seats(self):
         self.plugin = ROOT / "plugins/frontend"
         for path, text in {"api.ts": "export const load = () => fetch('/orders')",
