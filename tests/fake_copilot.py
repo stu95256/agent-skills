@@ -151,6 +151,7 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
     if mode == "inspect":
         inspected = {"argv": sys.argv, "prompt": prompt, "cwd": os.getcwd(),
                      "home": os.environ["HOME"], "copilot": os.environ["COPILOT_HOME"],
+                     "packageCache": os.environ.get("COPILOT_PKG_CACHE_HOME"),
                      "provider": os.environ.get("COPILOT_PROVIDERS_CONFIG"),
                      "offline": os.environ.get("COPILOT_OFFLINE"),
                      "inherited": [k for k in os.environ if k.startswith(("GIT_", "COPILOT_CUSTOM_", "TEST_SECRET"))]}

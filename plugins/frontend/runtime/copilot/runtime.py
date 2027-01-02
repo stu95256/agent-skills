@@ -37,6 +37,22 @@ def _binary(path):
     return [path]
 
 
+@contextmanager
+def _package_probe(cache):
+    # Serialize Linux stage preflights across dispatchers, never the workers.
+    # Closing the descriptor also releases the lock after a failed probe.
+    if cache is None:
+        yield
+        return
+    import fcntl
+    fd = os.open(cache, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def cli_info(command, cwd, *, require_effort=False):
     env = _base_environment(cwd)
     env["COPILOT_OFFLINE"] = "true"
@@ -45,7 +61,8 @@ def cli_info(command, cwd, *, require_effort=False):
         result = subprocess.run([*command, flag], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=30, check=True)
         return result.stdout.decode("utf-8").strip()
-    version = probe("--version")
+    with _package_probe(env.get("COPILOT_PKG_CACHE_HOME")):
+        version = probe("--version")
     flags = set(re.findall(r"--[a-z][a-z0-9-]+", probe("--help")))
     required_flags = set(REQUIRED_FLAGS)
     if require_effort:

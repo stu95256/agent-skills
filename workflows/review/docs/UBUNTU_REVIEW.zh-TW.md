@@ -181,7 +181,34 @@ python3 "$dispatch" run-stage --plugin-dir "$REVIEW_PLUGIN_DIR" --plan "$plan" \
 
 每次工作使用新的程序與 Session，明確設定 `--sync-session=off` 停用歷程同步，透過 stdin 送入 prompt。依 [GitHub 程式化介面](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) 設定 `--agent`、`--model`、`--plugin-dir`、`--no-ask-user` 與 `--output-format=json`，搭配 `--no-custom-instructions`、工具限制與關閉 MCP。Worker 設定 `tools: []`，另用 `--available-tools` 限制可見工具、`--deny-tool` 拒絕讀寫與執行權限。單獨使用 `--excluded-tools` 需列舉所有要移除的工具，升級後還可能漏掉新工具。驗收時核對事件和工具紀錄，不能有再次委派、讀取其他席位、執行 shell 或寫入受審程式碼。`/fleet` 與 Dynamic Workflows 不負責本流程的工作數或重試。不要將 Dynamic Workflows 的 `workflow.result` 當成一般 CLI Worker 回覆。
 
-請以專用帳號設定私人 `TMPDIR`，位於受審專案、Git 目錄與證據庫之外。程序正常結束會清除 `review-worker-*` 暫存目錄。若主機當機或強制終止，確認相關程序均已結束後，檢查並清理該次工作留下的暫存設定。BYOK 設定可能含金鑰，切勿封裝、同步或傳出。鎖與證據庫應另外保留，以供核對未結束的工作。
+請以專用帳號設定私人 `TMPDIR`，位於受審專案、Git 目錄與證據庫之外。程序正常結束會清除 `copilot-worker-*` 暫存目錄。若主機當機或強制終止，確認相關程序均已結束後，檢查並清理該次工作留下的暫存設定。BYOK 設定可能含金鑰，切勿封裝、同步或傳出。鎖與證據庫應另外保留，以供核對未結束的工作。
+
+### Ubuntu 套件快取
+
+Linux 上同一帳號的 Frontend、Backend 共用 `~/.cache/agent-skills/copilot`。Runtime 自動設定 `COPILOT_PKG_CACHE_HOME`，CLI 按平台和版本管理 `pkg/`。每個階段先以目錄鎖串行執行版本探測，再並行啟動 Worker。每次嘗試仍使用獨立的 HOME、COPILOT_HOME、BYOK 設定和 Session。共用目錄含可執行程式碼，請使用可信的專用帳號與持久家目錄。目錄必須由該帳號擁有，禁止符號連結和群組或其他使用者寫入，`copilot` 目錄權限設為 700。
+
+搬移 Plugin 後，可在 Ubuntu 使用派工帳號執行下列離線檢查。兩次啟動使用不同暫存目錄。支援此快取的封裝版 CLI 應重用同一個入口檔，且兩次都不會在暫存 HOME 解壓套件。
+
+```bash
+PYTHONPATH="$REVIEW_PLUGIN_DIR/runtime" python3 - <<'PY'
+from pathlib import Path
+from copilot.runtime import cli_command, cli_info, worker_directory
+
+cache = Path.home() / ".cache/agent-skills/copilot/pkg"
+for attempt in range(2):
+    with worker_directory() as work:
+        print(cli_info(cli_command(), work)["version"])
+        assert not (work / "home/.cache/copilot/pkg").exists(), "CLI used temporary HOME"
+        entries = {p: p.stat().st_mtime_ns for p in cache.glob("*/*/index.js")}
+        assert entries, "check CLI packaging and COPILOT_PKG_CACHE_HOME support"
+        if attempt:
+            assert entries == previous, "package changed on second launch"
+        previous = entries
+PY
+du -sh "$HOME/.cache/agent-skills/copilot/pkg"
+```
+
+首次使用或 CLI 升級可能重新解壓。若需釋放空間，等同帳號的所有派工和 CLI 程序結束後，再移除已確認停用的舊版本目錄。
 
 在證據庫查看 `dispatch/<runId>/stages/<stageId>/manifest.json`，按 `jobs[].result.path` 找到每次嘗試的模型、時間、回傳狀態和事件參照。原始回覆、診斷與快照可能含受審程式碼，保留在權限受限的本機目錄。對外只提供去識別化結果。
 

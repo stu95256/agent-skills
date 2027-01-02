@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import sys
 
 from .codec import canonical_json, digest, load_object
 
@@ -65,6 +66,20 @@ def provider_identity(model: str, boundaries=(), *, effort="default", catalog=No
     return digest(canonical_json(_provider(model, boundaries)))
 
 
+def _package_cache() -> Path:
+    # Copilot loads executable code here. Never inherit a caller-supplied
+    # package path or follow links into a checkout or another account.
+    path = Path.home().resolve(strict=True)
+    for name in (".cache", "agent-skills", "copilot", "pkg"):
+        path /= name
+        path.mkdir(mode=0o700, exist_ok=True)
+        info = path.stat()
+        forbidden = 0o077 if name == "copilot" else 0o022
+        if path.resolve(strict=True) != path or info.st_uid != os.getuid() or info.st_mode & forbidden:
+            raise ValueError(f"unsafe Copilot package cache directory: {path}")
+    return path.parent
+
+
 def _base_environment(root: Path) -> dict:
     # Do not inherit the coordinator's session, custom skills, prompts, Git
     # overrides, provider, startup scripts or unrelated credentials.
@@ -73,6 +88,10 @@ def _base_environment(root: Path) -> dict:
     env = {key: os.environ[key] for key in keep if key in os.environ}
     home = root / "home"
     home.mkdir()
+    # Only share CLI packages. Copilot owns pkg/<platform>/<version> and
+    # publishes completed extractions atomically. All session caches stay local.
+    if sys.platform.startswith("linux"):
+        env["COPILOT_PKG_CACHE_HOME"] = str(_package_cache())
     env.update(HOME=str(home), USERPROFILE=str(home), COPILOT_HOME=str(home / ".copilot"),
                TMPDIR=str(root), TEMP=str(root), TMP=str(root), COPILOT_AUTO_UPDATE="false")
     return env

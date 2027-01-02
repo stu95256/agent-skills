@@ -15,7 +15,7 @@ from unittest.mock import patch
 from review_byok_fixture import configure_byok, set_efforts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared/runtime"))
-from copilot import scheduler as cli, provider as providers, worker, usage as accounting
+from copilot import scheduler as cli, provider as providers, runtime, worker, usage as accounting
 
 
 class CopilotTests(unittest.TestCase):
@@ -56,6 +56,7 @@ class CopilotTests(unittest.TestCase):
         prompt = "你好 $(exit) %PATH% " * 5000 + '\n{"record":{}}'
         jobs = [dict(self.job, id=i, prompt=prompt, pluginDir=self.root / i) for i in ("a", "b")]
         with patch.dict(os.environ, {"COPILOT_CUSTOM_INSTRUCTIONS_DIRS": "/old",
+                                     "COPILOT_PKG_CACHE_HOME": "/old", "COPILOT_CACHE_HOME": "/old",
                                      "GIT_DIR": "/old", "TEST_SECRET": "secret"}):
             results = self.dispatch("inspect", jobs)
         seen = []
@@ -64,6 +65,14 @@ class CopilotTests(unittest.TestCase):
             payload = json.loads(result["attempts"][0]["raw"])
             self.assertEqual(prompt, payload["prompt"])
             self.assertEqual([], payload["inherited"])
+            if sys.platform.startswith("linux"):
+                cache = Path(payload["packageCache"])
+                self.assertEqual(cache, self.config.parents[1] / ".cache/agent-skills/copilot")
+                self.assertTrue((cache / "pkg").is_dir())
+                self.assertFalse(cache.is_relative_to(self.root))
+                self.assertEqual(cache.stat().st_mode & 0o077, 0)
+            else:
+                self.assertIsNone(payload["packageCache"])
             self.assertEqual([], [a for a in payload["argv"] if a.startswith(
                 ("-p", "--prompt", "--resume", "--continue", "--fleet", "--allow", "--yolo"))])
             self.assertIn("--agent=" + job["agentId"], payload["argv"])
@@ -77,6 +86,45 @@ class CopilotTests(unittest.TestCase):
                 self.assertFalse(Path(payload[name]).exists())
             seen.append(payload["cwd"])
         self.assertNotEqual(*seen)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux shared package cache")
+    def test_package_cache_survives_workers_without_sharing_session_files(self):
+        with tempfile.TemporaryDirectory() as first:
+            env = providers._environment(Path(first), self.job)
+            package = Path(env["COPILOT_PKG_CACHE_HOME"]) / "pkg" / "fixture"
+            package.write_bytes(b"cached")
+        with tempfile.TemporaryDirectory() as second:
+            probe = providers._base_environment(Path(second))
+            self.assertEqual(probe["COPILOT_PKG_CACHE_HOME"], str(package.parents[1]))
+            self.assertEqual(package.read_bytes(), b"cached")
+            self.assertNotIn("COPILOT_CACHE_HOME", probe)
+            self.assertFalse(Path(env["COPILOT_PROVIDERS_CONFIG"]).exists())
+            self.assertNotEqual(env["COPILOT_HOME"], probe["COPILOT_HOME"])
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_reject_untrusted_package_cache(self):
+        cache = self.config.parents[1] / ".cache"
+        cache.mkdir(exist_ok=True)
+        cache.chmod(0o777)
+        with self.assertRaisesRegex(ValueError, "unsafe Copilot"):
+            providers._package_cache()
+        cache.chmod(0o700)
+        (cache / "agent-skills").symlink_to(self.root, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "unsafe Copilot"):
+            providers._package_cache()
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux dispatcher lock")
+    def test_package_probe_releases_lock_on_failure(self):
+        import fcntl
+        cache = providers._package_cache()
+        fd = os.open(cache, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        with self.assertRaisesRegex(ValueError, "probe failed"):
+            with runtime._package_probe(cache):
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                raise ValueError("probe failed")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_strict_events_and_non_transient_failures_are_never_retried(self):
         for mode in ("empty", "malformed", "duplicate", "ambiguous", "truncated", "length",
