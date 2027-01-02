@@ -100,6 +100,10 @@ def acp():
             ids = ["auto", "hosted", *models]
             options = [dict(type="select", id="model", currentValue=mid, options=[dict(value=m) for m in ids])]
             levels = models.get(mid, {}).get("capabilities", {}).get("supports", {}).get("reasoning_effort", [])
+            if mode == "acp-limits" and method == "session/set_config_option":
+                options[0]["options"][ids.index(mid)]["_meta"] = {"limits": {"max_prompt_tokens": 12345}}
+                emit(dict(jsonrpc="2.0", method="session/update", params=dict(sessionId="fixture",
+                          update=dict(sessionUpdate="usage_update", modelId=mid, size=20000))))
             if mode == "acp-new":
                 levels = ["low", "future"] if mid.endswith("/one") else []
             if levels:
@@ -140,7 +144,7 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
             Path(first).touch(exist_ok=False)
         except FileExistsError:
             mode = "success"
-    errors = {"rate": "HTTP 429 Rate limit exceeded", "model": "Model unavailable",
+    errors = {"overflow": "maximum context length exceeded", "rate": "HTTP 429 Rate limit exceeded", "model": "Model unavailable",
               "auth": "Authentication failed, run copilot login", "busy": "503 Service Unavailable"}
     if mode in errors:
         print(errors[mode], file=sys.stderr)

@@ -17,7 +17,8 @@ import uuid
 
 from review_copilot import byok_choices, provider_identity, worker_directory
 import review_preferences as preferences
-from copilot.models import valid_model_id
+from copilot.models import valid_model_id, model_limits
+import review_context as context_policy
 from copilot.picker import pick_roles
 from copilot.provider import check_effort
 from copilot.runtime import check_cli, cli_command
@@ -110,7 +111,8 @@ def model_options():
             raise EvidenceError(f"{MODEL_VARS[kind]} is not a configured BYOK model")
         check_effort(presets.get(kind, "default"), efforts[model])
     return dict(configured=configured, missing=missing, choices=choices if missing else [], source="byok",
-                efforts=efforts, configuredEfforts=presets)
+                efforts=efforts, configuredEfforts=presets,
+                limits={mid: model_limits(mid, efforts) for mid in choices})
 
 
 def pick_models(options):
@@ -315,7 +317,13 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
         if catalog is None:
             catalog = byok_choices(command, store)
         provider = provider_identity(selected, store.boundaries, effort=level, catalog=catalog)
-        frozen.append({**job, "providerSha256": provider, "agentId": agent_id, "agentSha256": digest(content.encode()),
+        limits = model_limits(selected, catalog, store.boundaries)
+        budget = context_policy.budget(limits, job.get("tokenBudget"))
+        estimate = context_policy.estimate(data)
+        if estimate > budget:
+            raise EvidenceError(f"{job['id']} needs ~{estimate} tokens, budget {budget}. Split before dispatch.")
+        frozen.append({**job, "tokenBudget": budget, "estimatedTokens": estimate, "modelLimits": limits,
+                       "providerSha256": provider, "agentId": agent_id, "agentSha256": digest(content.encode()),
                        "model": selected, "effort": level, "promptPath": store.publish(data)["path"]})
     if plan["kind"] == "primary" and any(len(group) < required_seats[cell] for cell, group in angles.items()):
         raise EvidenceError("missing required Deep reviewer")
@@ -440,7 +448,9 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
                 bind(store, journal_path(job, n, "start"), entry)
 
             def finish(job, attempt):
-                attempt.update(**assignment(job), stageId=plan["stageId"])
+                attempt.update(**assignment(job), stageId=plan["stageId"],
+                               estimatedTokens=context_policy.estimate(job["prompt"].encode()),
+                               tokenBudget=job["tokenBudget"])
                 if "correctionPrompt" in job:
                     attempt["correctionPrompt"] = job["correctionPrompt"]
                 for key in ("stdout", "stderr", "sessionEvents"):
@@ -471,6 +481,8 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
                         attempt["normalized"] = store.publish(normalized)
                 # Only settled failures can be rescheduled. Preserve rate-limit backoff.
                 attempt["retryable"] = (attempt["status"] in ("error", "timeout")
+                                        and not attempt.get("contextOverflow")
+                                        and context_policy.estimate(job["prompt"].encode()) <= job["tokenBudget"]
                                         and attempt["number"] <= max_retries)
                 ref = store.publish(canonical_json(attempt))
                 bind(store, journal_path(job, attempt["number"], "result"), ref)

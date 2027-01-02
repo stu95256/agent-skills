@@ -12,6 +12,7 @@ from typing import Any
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
 from review_preflight import SEATS, load_object, normalize, preflight, profile_name, string_ids
 from review_snapshot import recheck, verify_snapshot
+import review_context as context_policy
 
 
 # Only trusted, fixed instructions may supplement a frozen packet.
@@ -272,9 +273,13 @@ def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     pp = plan["preflight"]
     if pp.get("snapshot_id") != snapshot["snapshot_id"] or pp.get("git_identities") != snapshot["git_identities"]:
         raise EvidenceError("preflight snapshot/Git identities differ")
-    evidence = {}
+    evidence, excerpts = {}, {}
     for ref in plan["evidence"]:
-        store.verify_descriptor(ref)
+        raw = store.verify_descriptor(ref)
+        if raw.startswith(b'{"end":'):
+            header = raw.partition(b"\n")[0]
+            if b'"kind":"review-excerpt-v1"' in header:
+                excerpts[ref["id"]] = load_object(header.decode())
         if ref["id"] in evidence:
             raise EvidenceError("duplicate evidence ID")
         evidence[ref["id"]] = ref
@@ -330,6 +335,10 @@ def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
         refs = string_ids(cell.get("evidence_ids"), "cell evidence_ids")
         if not refs or not set(refs) <= set(evidence):
             raise EvidenceError("each cell requires accessible source evidence")
+    parts = context_policy.sections(store, snapshot) if any(c.get("source_mode") for c in cells.values()) else {}
+    if parts:
+        context_policy.verify_ranges(parts, cells.values())
+        context_policy.verify_excerpts(store, snapshot, excerpts)
     assignments = {a["seat_id"]: a for a in pp["assignments"]}
     for jid, a in assignments.items():
         job = dispatched[jid]["job"]
@@ -339,12 +348,14 @@ def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
             raise EvidenceError("CLI review requires explicit angle and assigned cells")
         if job.get("cellInventory") != content_id([cells[cid] for cid in a["assigned_cells"]]):
             raise EvidenceError("cell paths or evidence differ from frozen assignment")
+        assigned = [cells[cid] for cid in a["assigned_cells"]]
+        if any(c.get("source_mode") == "scoped_diff" for c in assigned):
+            context_policy.verify_packet(store, snapshot, parts, assigned, job)
         if "retired" in a and job["agentName"].endswith(" Security Reviewer"):
             for replacement in a["retired"]["replacement_seat_ids"]:
                 if dispatched[replacement]["job"]["agentName"] != job["agentName"]:
                     raise EvidenceError("security reviewer replacement must retain the security role")
-    # File-level baseline cells cover all hunks in their file. Specialists may
-    # use finer cells, but cannot silently remove a changed file from baseline.
+    # Hunk partitions were checked above. Baseline must also include every path.
     baseline_paths = {c.get("path") for c in cells.values() if c["skill_used"] == "code-review-and-quality"}
     if baseline_paths != changed_paths:
         raise EvidenceError("baseline cells must cover exactly the changed paths")
@@ -355,7 +366,12 @@ def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
             raise EvidenceError("required cell path is outside captured changes")
         file = next(f for f in snapshot["files"] if f["path"] == cell["path"])
         required_source = {snapshot["patch"]["id"]}
-        required_source |= {file[side]["content"]["id"] for side in ("base", "new") if file[side] and "content" in file[side]}
+        if cell.get("source_mode") == "scoped_diff":
+            if any("agentId" not in dispatched[a["seat_id"]]["job"] for a in pp["assignments"]
+                   if cell["cell_id"] in a["assigned_cells"]):
+                raise EvidenceError("scoped evidence requires a frozen CLI packet")
+        else:
+            required_source |= {file[side]["content"]["id"] for side in ("base", "new") if file[side] and "content" in file[side]}
         if not required_source <= set(cell["evidence_ids"]):
             raise EvidenceError("cell lacks frozen patch/before/after source")
     inventory: dict[tuple[str, str], dict[str, Any]] = {}
@@ -482,7 +498,8 @@ def review_metrics(store, plan, dispatched, confirmed, rejected, duplicates):
         job = row["job"]
         by_worker[jid] = dict(agent=job["agentName"], reviewer=job["expected"].get("reviewer_id"),
                               skill=job["expected"].get("skill_used"), attempts=len(history),
-                              status=row["status"], **totals(history))
+                              status=row["status"], estimated_tokens=job.get("estimatedTokens"),
+                              token_budget=job.get("tokenBudget"), **totals(history))
         for attempt in history:
             skill = attempt.get("expected", {}).get("skill_used", job["resultKind"])
             by_skill.setdefault(skill, []).append(attempt)
@@ -490,7 +507,9 @@ def review_metrics(store, plan, dispatched, confirmed, rejected, duplicates):
     usage = totals(attempts)
     measured = usage["input_tokens"] is not None and usage["output_tokens"] is not None
     tokens = usage["input_tokens"] + usage["output_tokens"] if measured else None
-    return dict(worker_usage=usage, by_worker=by_worker, by_skill={k: totals(v) for k, v in by_skill.items()},
+    return dict(context_overflows=sum(bool(a.get("contextOverflow")) for a in attempts),
+                packet_splits=plan.get("split_count", 0) + plan.get("validation_splits", 0),
+                worker_usage=usage, by_worker=by_worker, by_skill={k: totals(v) for k, v in by_skill.items()},
                 dispatch_seconds=sum(durations) if None not in durations else None, retries=retries,
                 candidates=len(plan["candidates"]), confirmed=confirmed, rejected=rejected,
                 duplicates=duplicates, worker_tokens_per_confirmed=tokens / confirmed if confirmed and measured else None)

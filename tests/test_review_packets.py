@@ -70,6 +70,120 @@ class PacketTests(unittest.TestCase):
         routes.setdefault("scopes", [dict(skill=packets.BASELINE, paths=[self.file.name])])
         return packets.build_plan(self.store, self.plugin, self.ref, routes)
 
+    def test_adaptive_budget_and_acp(self):
+        from copilot.models import model_limits
+        from review_context import budget
+        data = json.loads(self.config.read_bytes())
+        data["models"][0]["capabilities"]["limits"] = dict(max_prompt_tokens=45000,
+                                                            max_context_window_tokens=50000)
+        self.config.write_text(json.dumps(data))
+        self.assertEqual(budget({}), 32000)
+        self.assertEqual(budget(model_limits("local/review-test")), 31500)
+        self.assertEqual(budget(dict(max_context_window_tokens=200000)), 120000)
+        catalog = packets.byok_choices(FAKE + ["--fake-mode", "acp-limits"], self.store)
+        limits = model_limits("local/review-test", catalog)
+        self.assertEqual(limits["max_context_window_tokens"], 20000)
+        self.assertEqual(limits["max_prompt_tokens_source"], "acp")
+        self.assertEqual(budget(limits), 8641)
+        self.assertEqual(budget(limits, 6000), 6000)
+
+    def test_one_line_change_and_frozen_repair(self):
+        path = self.repo / "large.py"
+        path.write_bytes(b"# pinned caller\n" + b"value = 1\n" * 2000 + b"def fn():\n    return 1\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        path.write_bytes(path.read_bytes()[:-2] + b"2\n")
+        self.git("add", ".")
+        path.write_bytes(b"dirty caller\n")
+        ref = packets.freeze(self.store, capture_snapshot(self.store, "staged"))
+        routes = dict(profile="light", scopes=[dict(skill=packets.BASELINE, paths=[path.name])])
+        draft, primary = packets.build_plan(self.store, self.plugin, ref, routes)
+        job, = read_record(self.store, primary)["jobs"]
+        prompt = Path(job["promptPath"]).read_bytes()
+        self.assertLess(prompt.count(b"value = 1"), 40)
+        self.assertNotIn(b"pinned caller", prompt)
+        self.assertIn(b"return 1", prompt)
+        self.assertIn(b"return 2", prompt)
+        self.stage(draft, primary)
+        repair = packets.repair_context(self.store, draft, {"scope-1": [
+            dict(path=path.name, side="base", start=1, end=1)]}, "more")
+        job, = read_record(self.store, repair)["jobs"]
+        prompt = Path(job["promptPath"]).read_bytes()
+        self.assertIn(b"pinned caller", prompt)
+        packet = json.loads(prompt.splitlines()[-1])
+        excerpts = {key: json.loads(value.splitlines()[0]) for key, value in packet["evidence"].items()
+                    if "review-excerpt-v1" in value}
+        self.assertEqual(len(excerpts), 2)
+        next(iter(excerpts.values()))["end"] += 1
+        with self.assertRaises(ValueError):
+            packets.context_policy.verify_excerpts(self.store, read_record(self.store, ref), excerpts)
+        self.assertNotIn(b"dirty caller", prompt)
+        self.stage(draft, repair)
+        self.assertTrue(packets.validation_plan(self.store, self.plugin, draft)["mechanically_complete"])
+
+    def test_validator_splits_by_bytes_and_finalizes(self):
+        paths = ["one.txt", "two.txt"]
+        for name in paths:
+            (self.repo / name).write_bytes((name.encode() + b"\n") * 900)
+        self.git("add", ".")
+        ref = packets.freeze(self.store, capture_snapshot(self.store, "staged"))
+        draft, primary = packets.build_plan(self.store, self.plugin, ref, {
+            "scopes": [dict(skill=packets.BASELINE, paths=paths)]})
+        self.stage(draft, primary)
+        initial = packets.validation_plan(self.store, self.plugin, draft)
+        combined, = read_record(self.store, initial["stage"])["jobs"]
+        draft["budgets"]["validator"]["tokens"] = combined["estimatedTokens"] - 1
+        validation = packets.validation_plan(self.store, self.plugin, draft)
+        jobs = read_record(self.store, validation["stage"])["jobs"]
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual([job["requiredIds"][0] for job in jobs], initial["coverage_ids"])
+        self.stage(draft, validation["stage"])
+        report = packets.finish(self.store, draft)
+        self.assertEqual(report["verdict"], "Approve")
+        self.assertEqual(report["metrics"]["packet_splits"], 1)
+
+    def test_split_hunk_coverage(self):
+        from review_context import verify_ranges, sections
+        path = self.repo / "large.txt"
+        lines = [b"x" * 1600 + b"\n" for i in range(80)]
+        path.write_bytes(b"".join(lines))
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        for i in (10, 30, 50, 70):
+            lines[i] = b"changed-%d\n" % i
+        path.write_bytes(b"".join(lines))
+        self.git("add", ".")
+        snap = capture_snapshot(self.store, "staged")
+        ref = packets.freeze(self.store, snap)
+        routes = dict(profile="light", worker_budget=13000,
+                      scopes=[dict(skill=packets.BASELINE, paths=[path.name])])
+        draft, primary = packets.build_plan(self.store, self.plugin, ref, routes)
+        cells = draft["preflight"]["required_cells"]
+        self.assertGreater(len(cells), 1)
+        parts = sections(self.store, snap)
+        verify_ranges(parts, cells)
+        with self.assertRaises(ValueError):
+            verify_ranges(parts, cells[1:])
+        jobs = read_record(self.store, primary)["jobs"]
+        self.assertTrue(all(job["estimatedTokens"] <= 13000 for job in jobs))
+        self.assertEqual(sum(Path(j["promptPath"]).read_bytes().count(b"+changed-") for j in jobs), 4)
+        with self.assertRaises(packets.Oversize):
+            packets.build_plan(self.store, self.plugin, ref, dict(routes, worker_budget=50))
+
+    def test_overflow_compacts_once(self):
+        self.fixture("branch")
+        selection = dict(profile="light", max_retries=1, max_concurrency=3, launch_interval=0,
+                         models=dict(primary="local/chosen-a", validator="local/chosen-b"),
+                         efforts=dict(primary="default", validator="default"))
+        routes = dict(scopes=[dict(skill=packets.BASELINE, paths=[self.file.name])])
+        result = packets.run_review(self.store, self.plugin, self.ref, routes, selection,
+                                    command=FAKE + ["--fake-mode", "overflow", "--fail-once", str(self.base/"once")])
+        self.assertEqual(result["state"], "inspect", result)
+        draft = read_record(self.store, result["draft"])
+        self.assertEqual(len(draft["stage_manifests"]), 2)
+        self.assertEqual(result["outcomes"][0]["status"], "completed")
+        self.assertTrue(packets.validation_plan(self.store, self.plugin, draft)["mechanically_complete"])
+
     def check_count(self, count):
         draft, ref = self.fixture(profile=str(count))
         jobs = read_record(self.store, ref)["jobs"]

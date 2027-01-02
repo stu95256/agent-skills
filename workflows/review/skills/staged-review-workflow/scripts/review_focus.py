@@ -23,7 +23,7 @@ def consumers(files, evidence, side, roots):
     for name, f in by_name.items():
         if not name.endswith(JS):
             continue
-        for rel in IMPORT.findall(evidence[f[side]["id"]]):
+        for rel in IMPORT.findall(evidence.get(f[side]["id"], "")):
             stem = posixpath.normpath(posixpath.join(posixpath.dirname(name), rel))
             options = {stem} if stem in by_name else {
                 base + ext for base in (stem, stem + "/index") for ext in JS}
@@ -47,7 +47,7 @@ def consumers(files, evidence, side, roots):
     return dict(edges=edges, truncated=False)
 
 
-def focus(source, paths):
+def focus(source, paths, store=None):
     patch = source["evidence"][source["patch_id"]]
     parts = re.split(r"(?m)(?=^diff --git )", patch)[1:]
     selected = set(source["patch_scope"])
@@ -70,7 +70,14 @@ def focus(source, paths):
     result = {key: dict(paths=names, prompt=PROMPTS[key]) for key, names in triggers.items()}
     if "impact" in result:
         roots = set(triggers["impact"])
+        evidence = dict(source["evidence"])
+        if store:
+            for file in source["files"]:
+                if file["path"].endswith(JS):
+                    for item in (file["base"], file["new"]):
+                        if item and item["id"] not in evidence:
+                            evidence[item["id"]] = store.get(item["id"]).decode()
         result["impact"]["pinnedImports"] = {
-            side: consumers(source["files"], source["evidence"], side, roots) for side in ("base", "new")
+            side: consumers(source["files"], evidence, side, roots) for side in ("base", "new")
         }
     return result

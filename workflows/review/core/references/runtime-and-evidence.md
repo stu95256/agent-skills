@@ -23,7 +23,7 @@ Use the returned artifact descriptors and capture receipts. Select additional co
 
 Before handoff, supply readable source/raw artifacts, receipts and provenance. A hash/ID/summary alone is insufficient. Reuse captured evidence and assess its relevance and completeness for the assigned review question.
 
-Packets bind protocol v3, packet/snapshot/scope, Git identities, seat/batch IDs, exact criteria, cells and source manifest. Each cell names its changed path and evidence IDs, including patch and available before/after blobs. Use file-level baseline cells covering all hunks; specialists may use finer cells. Freeze actual Skill criteria and bind each assignment's `criteria_id`. Newly discovered evidence requires coordinator reacquisition/provenance verification. The program generates coverage input and claim bundle IDs. Keep repair history in coordinator records.
+Packets bind protocol v3, packet/snapshot/scope, Git identities, seat/batch IDs, exact criteria, cells and source manifest. Each cell names its changed path and evidence IDs, including the patch and supplied pinned evidence. Retain both versions in the snapshot. Baseline cells must collectively cover every hunk, including when split across packets. Freeze actual Skill criteria and bind each assignment's `criteria_id`. Newly discovered evidence requires coordinator reacquisition/provenance verification. The program generates coverage input and claim bundle IDs. Keep repair history in coordinator records.
 
 ## Validate returned evidence
 
@@ -43,7 +43,7 @@ After the primary barrier, aggregate root causes into a candidate table retainin
 
 Run `review_finalize.py prepare` with [the automation plan](automation.md) to verify source/criteria, raw results, baseline paths and mappings, and generate immutable coverage/claim inputs. Use [packet assembly](../templates/validator-prompt.md):
 - **Coverage:** assess whether actual review content/source/criteria support claimed inspection and independent assignments. Do not recount IDs/quorum, compare normalization or inventory findings. Echo generated `coverage_input_id` as `input_id`.
-- **Claims:** test every candidate, including drops/disputes and root-cause merges, on exact generated bundle IDs. Return `deduplication_verified=true` only after checking all merged originals. Target about three claims per call, not a finding cap. No candidates means no claim calls.
+- **Claims:** test every candidate, including drops/disputes and root-cause merges, on exact generated bundle IDs. Return `deduplication_verified=true` only after checking all merged originals. Group claims by validator budget and keep each original bundle intact. No candidates means no claim calls.
 
 Coverage and claims share one validation stage; read outcomes after its barrier. There is no final-manifest agent stage.
 

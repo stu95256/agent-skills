@@ -6,6 +6,10 @@ import re
 from .codec import load_object
 
 
+OVERFLOW = re.compile(r"(?i)context_length_exceeded|context (?:window|length) exceeded|maximum context length|"
+                      r"prompt (?:is )?too long|too many input tokens|input exceeds.*token limit")
+
+
 METRICS = {"input_tokens": "inputTokens", "output_tokens": "outputTokens",
            "cached_tokens": "cacheReadTokens", "nano_aiu": "totalNanoAiu", "ai_credits": "aiCredits"}
 
@@ -85,7 +89,9 @@ def _parse(attempt: dict, home: Path, requested: str) -> None:
     if errors:
         _usage(attempt, events)
         code = _count(errors[-1].get("statusCode"))
-        if code in (429, 502, 503, 504) and not _messages(events):
+        if OVERFLOW.search(str(errors[-1].get("message", ""))) or errors[-1].get("code") == "context_length_exceeded":
+            attempt.update(contextOverflow=True, retryable=False)
+        elif code in (429, 502, 503, 504) and not _messages(events):
             attempt.update(rateLimited=code == 429, retryable=True)
         raise ValueError(f"Copilot session.error (status {code})")
     if not events or events[-1]["type"] != "result" or any(e["type"] == "result" for e in events[:-1]):

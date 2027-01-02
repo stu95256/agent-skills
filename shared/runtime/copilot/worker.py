@@ -9,7 +9,7 @@ import time
 
 from .codec import canonical_json
 from .provider import _environment
-from .usage import _parse
+from .usage import OVERFLOW, _parse
 
 
 # Keep the existing qualified agent IDs for recorded jobs and CLI compatibility.
@@ -138,7 +138,9 @@ def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch):
         attempt["error"] = f"invalid Copilot output: {exc}"
     if process.returncode and "raw" not in attempt:
         diagnostic = attempt["stderr"].decode("utf-8", "replace")
-        if re.search(r"(?i)rate[ _-]?limit|too many requests|\b429\b", diagnostic):
+        if attempt.get("contextOverflow") or OVERFLOW.search(diagnostic):
+            attempt.update(contextOverflow=True, retryable=False, error="Copilot context overflow")
+        elif re.search(r"(?i)rate[ _-]?limit|too many requests|\b429\b", diagnostic):
             attempt.update(rateLimited=True, retryable=True, error="Copilot rate limit")
         elif re.search(r"(?i)\b(502|503|504|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b", diagnostic):
             attempt.update(retryable=True, error="transient Copilot error")
