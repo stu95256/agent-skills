@@ -121,7 +121,7 @@ python3 "$dispatch" doctor --plugin-dir "$REVIEW_PLUGIN_DIR" --live
 python3 "$scripts/review_packets.py" smoke --plugin-dir "$REVIEW_PLUGIN_DIR" --live
 ```
 
-腳本在尚未建立第一個 commit 的暫存 repo 放入已 staged 的 `answer.py` 及一份相衝的未提交修改。保留輸出中的 `store`、`manifest.path`、`report.path` 與 `metrics`。檢閱報告時核對同一快照、兩個 Reviewer 身分、不同角度與獨立 Session、Coverage 驗證、候選問題對應的 Claim 驗證，以及中文報告的 `verdict`。只有 CLI 成功退出或回覆空清單都不能表示審查通過。缺必要證據、角色、席位或驗證要得到 `Incomplete`。
+腳本在尚未建立第一個 commit 的暫存 repo 放入已 staged 的 `answer.py` 及一份相衝的未提交修改。保留輸出中的 `store`、`manifest.path`、`report.path` 與 `metrics`。檢閱報告時核對同一快照、兩個 Reviewer 身分、不同角度與獨立 Session、Coverage 驗證、候選問題對應的 Claim 驗證，以及原始報告的 `verdict`。初審與驗證敘述應為英文，主模型回覆使用者時才翻成台灣繁體中文。只有 CLI 成功退出或回覆空清單都不能表示審查通過。缺必要證據、角色、席位或驗證要得到 `Incomplete`。
 
 ## 4. 審查實際 repo
 

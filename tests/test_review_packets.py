@@ -44,6 +44,11 @@ class PacketTests(unittest.TestCase):
                         *args], capture_output=True, check=True)
 
     def stage(self, draft, ref, *options):
+        for job in read_record(self.store, ref)["jobs"]:
+            role = "validator" if job["resultKind"] == "validator" else "reviewer"
+            rules = Path(job["promptPath"]).read_text(encoding="utf8").rsplit("\n", 1)[0]
+            self.assertIn(f"Write all {role} prose in English only", rules)
+            self.assertNotIn("write concise Chinese", rules)
         result = run_stage(self.plugin, Path(ref["path"]), command=FAKE + list(options))
         packets.collect(self.store, draft, result["manifest"])
         return read_record(self.store, result["manifest"])
@@ -74,6 +79,18 @@ class PacketTests(unittest.TestCase):
         check = packets.validation_plan(self.store, self.plugin, draft)
         self.stage(draft, check["stage"])
         self.assertEqual("Approve", packets.finish(self.store, draft)["verdict"])
+
+    def test_user_report_language_in_both_plugins(self):
+        for domain in ("backend", "frontend"):
+            skills = ROOT / "plugins" / domain / "skills"
+            for mode in ("branch", "staged"):
+                workflow = skills / f"{mode}-review-workflow"
+                dispatch = (workflow / "references/batch-dispatch.md").read_text(encoding="utf8")
+                self.assertIn("Traditional Chinese (Taiwan, zh-TW)", dispatch)
+                self.assertIn("../templates/final-report.md", dispatch)
+            template = (skills / "staged-review-workflow/templates/final-report.md").read_text(encoding="utf8")
+            self.assertIn("Traditional Chinese (Taiwan, zh-TW)", template)
+            self.assertIn("in the final reply only", template)
 
     def test_frozen_focus_without_extra_seats(self):
         self.plugin = ROOT / "plugins/frontend"
@@ -187,7 +204,7 @@ class PacketTests(unittest.TestCase):
         cell, = draft["preflight"]["required_cells"]
         finding = dict(path=self.file.name, line=1, line_side="new", severity="high", finding_kind="defect",
                        is_blocking=True, confidence="high", evidence_refs=cell["evidence_ids"],
-                       summary="合成缺陷", trigger="input", expected_behavior="contract", regression_evidence="delta",
+                       summary="Synthetic defect", trigger="input", expected_behavior="contract", regression_evidence="delta",
                        counterevidence_checked="guard", why_it_matters="breaks caller", recommended_fix="repair")
         record = dict(**job["expected"], status="completed", skill_criteria_injected=True,
                       reviewed_scope=[cell["cell_id"]], unreviewed_scope=[], evidence=[], missing_evidence=[],
@@ -209,7 +226,7 @@ class PacketTests(unittest.TestCase):
         self.assertEqual("Incomplete", result["verdict"])
         self.assertEqual(1, result["metrics"]["duplicates"])
         self.assertEqual(1, result["metrics"]["confirmed"])
-        self.assertIn("合成缺陷", self.store.verify_descriptor(result["report"]).decode())
+        self.assertIn("Synthetic defect", self.store.verify_descriptor(result["report"]).decode())
 
     def test_frontend_scope_filters_patch_and_unknown_totals(self):
         self.plugin = ROOT / "plugins/frontend"

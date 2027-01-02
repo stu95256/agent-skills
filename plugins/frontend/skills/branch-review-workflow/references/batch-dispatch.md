@@ -57,7 +57,7 @@ python3 "$packets" run --plugin-dir "$plugin" --repo "$repo" --store "$store" \
 
 ## Read the result
 
-- `finished` — inspect negative decisions or gaps, then return the generated Chinese `report.path` unchanged. The verdict controls approval.
+- `finished` — inspect negative decisions or gaps, then read `report.path` and present it in Traditional Chinese (Taiwan, zh-TW) following the [final report template](../templates/final-report.md). The verdict controls approval.
 - `inspect` — follow the [evidence rules](runtime-and-evidence.md) for findings, traces or gaps. Use `draft.path` as `draft`. For corrections write a new draft inside the store and use its path. Preserve scheduling, identities and original evidence. Continue once with the command below.
 - `blocked`, `interrupted` or error — preserve receipts and follow [bounded recovery](recovery.md). Never restart a submitted run or assume success from an exit code.
 

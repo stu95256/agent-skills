@@ -18,7 +18,7 @@ VS Code Terminal / Ubuntu Terminal / Multica
           └─ Security Reviewer（依領域路由占必要席位）
       collect → 根因與處置 → review_finalize.prepare
           └─ review_dispatch.py → Coverage / Claim Validators
-      review_finalize.finalize → 快照重驗、用量、中文報告
+      review_finalize.finalize → 快照重驗、用量、原始報告 → 主模型以繁體中文回覆
 ```
 
 [封包操作](../skills/staged-review-workflow/references/batch-dispatch.md)保留 stage-v1 與結果協定。原本的 scheduler 測試改驗證 Python 的並行、間隔、有限重試、取消和程序樹。store 和 protocol 測試涵蓋外部路徑、原始回覆、身分、模型、重用與中斷鎖。工具選單、VS Code 啟動及模型下拉測試隨舊介面移除。兩套 Plugin 都從相同的 shared 原始碼建置。
@@ -58,7 +58,7 @@ VS Code Terminal / Ubuntu Terminal / Multica
 2. **Python** 依計畫產生各自的工作包。每個必審範圍安排兩位 Reviewer，兩人看同一份凍結證據，各自收到不同審查角度。領域規則、caller 和前後版本按需提供。
 3. **Copilot CLI** 每個工作啟動一個全新程序與會話。兩位 Reviewer 互相看不到對方的結論。若一位檢查呼叫端相容性，另一位檢查錯誤路徑，兩位仍須各自覆蓋全部指定區塊。分拆工作、重試和 Validator 都不能補足第二席。
 4. **Coordinator** 檢查所有回覆及失敗紀錄，按根因合併候選問題，保留每筆原始發現與捨棄理由。執行 `review_finalize.py prepare`，僅派出它列出的 coverage 與 claims 驗證工作。
-5. **Python** 執行 `review_finalize.py finalize`，重驗快照、席位與驗證決策，產生中文報告。缺一席、身分不符、必要驗證未完成或證據失效都會得到 `Incomplete`，已確認問題仍須列出。
+5. **Python** 執行 `review_finalize.py finalize`，重驗快照、席位與驗證決策，產生保留英文初審欄位的原始報告。主模型只在回覆使用者時將敘述翻成台灣繁體中文，保留判定值、識別碼、程式碼與引文原文。缺一席、身分不符、必要驗證未完成或證據失效都會得到 `Incomplete`，已確認問題仍須列出。
 
 ### 沿用的審查規則
 

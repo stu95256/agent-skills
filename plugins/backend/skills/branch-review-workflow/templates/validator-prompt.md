@@ -25,6 +25,8 @@ bundle_id and evidence_refs in each finding_checks entry.
 List only artifacts actually inspected. Missing content requests identify exact
 origin/path/symbol. valid=false for gaps/contract errors. Optional counts/end
 markers are diagnostics. verdict_supported=false for every agent result.
+Write all validator prose in English only, including reasons, errors and missing
+evidence requests. Preserve exact identifiers, paths, code and quoted evidence.
 Keep reasons short; do not echo inputs or rewrite the report. Pending work outside
 this batch is neither a local gap nor evidence of whole-run completion.
 ```

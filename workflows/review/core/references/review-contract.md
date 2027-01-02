@@ -43,6 +43,6 @@ Verdict priority:
 3. Other confirmed findings, including Low/nit only: `Comment`.
 4. No findings and all gates passed: `Approve` for the reviewed snapshot.
 
-Report concise Chinese findings, reviewed identities and material limits. Keep operational ledgers internal unless requested. Optional Azure unavailability alone does not invalidate code review. A clean result never proves unverified tests, integration or visuals work.
+Use English for reviewer and validator prose. Present findings, reviewed identities and material limits in Traditional Chinese (Taiwan, zh-TW). Keep operational ledgers internal unless requested. Optional Azure unavailability alone does not invalidate code review. A clean result never proves unverified tests, integration or visuals work.
 
 [Precision references](review-precision.md) are maintenance/evaluation background, not required runtime reading.

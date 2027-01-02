@@ -346,7 +346,7 @@ def past_attempts(store, run, job):
 
 
 def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_concurrency=None,
-              timeout=600, max_retries=2, launch_interval=None, cancel=None):
+              timeout=3600, max_retries=2, launch_interval=None, cancel=None):
     limits = settings.resolve(max_concurrency, launch_interval)
     max_concurrency, launch_interval = limits["max_concurrency"], limits["launch_interval"]
     if (type(max_retries) is not int
@@ -496,7 +496,7 @@ def main(argv=None):
     run = commands.add_parser("run-stage")
     run.add_argument("--plan", type=Path, required=True)
     settings.add_options(run)
-    run.add_argument("--timeout", type=float, default=600)
+    run.add_argument("--timeout", type=float, default=3600)
     run.add_argument("--max-retries", type=int, default=2)
     for sub in (check, run):
         sub.add_argument("--plugin-dir", type=Path, required=True)
