@@ -4,6 +4,7 @@ Coordinator only; consult when returned results require semantic repair. Use the
 
 | Failure class | Allowed action per original seat/batch lineage |
 |---|---|
+| Primary status outside the enum, inconsistent scope or missing reason | Dispatch preserves raw evidence and retries once within the shared job budget. If still invalid, leave the seat incomplete. Never map aliases or retry again for formatting. |
 | Missing pinned context/criteria, incomplete inspected cells or inaccessible handoff | One evidence repair and at most one redispatch of affected work; retain unrelated successes |
 | Returned evidence cannot cover its assignment within context/output limits | One split/replan generation into complete bounded groups; preserve full quorum/required IDs |
 | Conflicting returned identities | Quarantine the result; never count its coverage/findings |

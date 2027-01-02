@@ -14,6 +14,15 @@ from review_preflight import SEATS, load_object, normalize, preflight, profile_n
 from review_snapshot import recheck, verify_snapshot
 
 
+# Only this fixed prefix may supplement a frozen packet during a status correction.
+STATUS_CORRECTION = (
+    "Correct the reviewer status error. Use exactly completed for full coverage without missing "
+    "evidence, degraded for limited inspection with reviewed cells, or blocked for no reviewed "
+    "cells. Partition all assigned cells and give a nonempty reason for degraded or blocked. "
+    "Return the complete review.\n"
+)
+
+
 def content_id(value: Any) -> str:
     return "sha256:" + digest(canonical_json(value))
 
@@ -80,6 +89,11 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
             attempt = outcome["attempts"][-1] if outcome["attempts"] else {}
             if "agentId" in job:
                 for prior in outcome["attempts"]:
+                    if "correctionPrompt" in prior:
+                        prompt = store.verify_descriptor(prior["correctionPrompt"])
+                        original = store.get("sha256:" + prior["promptSha256"])
+                        if prompt != STATUS_CORRECTION.encode() + original:
+                            raise EvidenceError("status correction changed the frozen assignment")
                     for field in ("stdout", "stderr", "sessionEvents", "raw", "normalized"):
                         if field in prior:
                             store.verify_descriptor(prior[field])
@@ -109,7 +123,11 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
             for prior in outcome["attempts"]:
                 if prior.get("resultKind") == "primary" and "expected" in prior:
                     check_primary_policy(prior, job)
-                if prior.get("status") != "returned" or prior.get("resultKind") not in {"primary", "auxiliary"}:
+                rejected_status = (prior.get("status") == "error" and prior.get("statusError") is True
+                                   and prior.get("resultKind") == "primary")
+                if not rejected_status and prior.get("status") != "returned":
+                    continue
+                if prior.get("resultKind") not in {"primary", "auxiliary"}:
                     continue
                 record = read_record(store, prior["raw"])
                 if (prior.get("jobId") != jid or prior["resultKind"] != job["resultKind"]
@@ -117,7 +135,8 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
                         or any(record.get(k) != v for k, v in prior["expected"].items())):
                     raise EvidenceError("historical review result identity differs")
                 # Partial inspections cannot earn coverage but may still expose real defects.
-                history[prior["raw"]["id"]] = record
+                if not rejected_status or record.get("findings"):
+                    history[prior["raw"]["id"]] = record
             if jid in jobs and jobs[jid]["job"]["resultKind"] != job["resultKind"]:
                 raise EvidenceError("repair changed job role")
             jobs[jid] = {"job": job, "status": outcome["status"], "attempt": attempt, "raw_history": history,

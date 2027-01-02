@@ -67,6 +67,74 @@ class DispatchTests(unittest.TestCase):
         stage_results(self.store, [response["manifest"]], self.snapshot)
         return [read_record(self.store, row["result"]) for row in manifest["jobs"]]
 
+    @staticmethod
+    def primary(job, **overrides):
+        record = dict(**job["expected"], status="completed", reviewed_scope=["cell"],
+                      unreviewed_scope=[], findings=[], evidence=[], missing_evidence=[])
+        return {**record, **overrides}
+
+    def test_primary_status_contract(self):
+        job = self.plan["jobs"][0]
+        gap = dict(reviewed_scope=[], unreviewed_scope=["cell"])
+        for fields in ({}, dict(status="blocked", reason="no patch", **gap),
+                       dict(status="degraded", reason="caller unavailable", missing_evidence=["caller"])):
+            record = self.primary(job, **fields)
+            self.assertEqual(record, dispatch.normalized_result(canonical_json(record), job)["record"])
+        for fields in (dict(status="partial"), dict(status="completed with missing evidence"),
+                       dict(status="completed with limitation"), dict(status="Completed"),
+                       dict(status=None), dict(missing_evidence=["caller"]), gap,
+                       dict(reviewed_scope=[]), dict(status="blocked", **gap),
+                       dict(status="degraded", reason=" "), dict(status="degraded", reason="none", **gap),
+                       dict(status="blocked", reason="some reviewed")):
+            with self.subTest(fields=fields), self.assertRaises(dispatch.ReviewerStatusError):
+                dispatch.normalized_result(canonical_json(self.primary(job, **fields)), job)
+
+    def test_status_correction_keeps_claims_and_stops_after_one_retry(self):
+        def invoke(job, attempt, *_):
+            record = self.primary(job)
+            if attempt["number"] == 1 or job["id"] == "two":
+                record.update(status="partial", findings=[{"finding_id": "original"}])
+            attempt.update(status="returned", raw=json.dumps(record),
+                           sessionId=job["id"] + str(attempt["number"]))
+
+        with patch("copilot.scheduler.LaunchGate.invoke", side_effect=invoke), patch("copilot.scheduler.RETRY_DELAY", 0):
+            reply = self.submit(launch_interval=0, max_retries=4)
+        self.assertEqual("Incomplete", reply["verdict"])
+        first, second = self.results(reply)
+        self.assertEqual(["returned", "failed"], [first["status"], second["status"]])
+        for row in (first, second):
+            bad, retry = row["attempts"]
+            self.assertIn("invalid reviewer status 'partial'", bad["error"])
+            self.assertNotIn("normalized", bad)
+            self.assertEqual(bad["promptSha256"], retry["promptSha256"])
+            prompt = self.store.verify_descriptor(retry["correctionPrompt"])
+            self.assertTrue(prompt.endswith(self.store.get("sha256:" + bad["promptSha256"])))
+        history = stage_results(self.store, [reply["manifest"]], self.snapshot)["one"]["raw_history"]
+        original = history[first["attempts"][0]["raw"]["id"]]
+        self.assertEqual("partial", original["status"])
+        self.assertEqual([{"finding_id": "original"}], original["findings"])
+
+        # A new stage may repair evidence but cannot replenish the format retry.
+        self.plan.update(kind="repair", stageId="fix")
+        with patch("copilot.scheduler.LaunchGate.invoke", side_effect=invoke):
+            fixed, failed = self.results(self.submit(launch_interval=0, max_retries=4))
+        self.assertTrue(fixed["reused"])
+        self.assertEqual(2, len(fixed["attempts"]))
+        self.assertEqual(3, len(failed["attempts"]))
+        self.assertFalse(failed["attempts"][-1]["retryable"])
+
+    def test_status_correction_respects_zero_retry_budget(self):
+        job = self.plan["jobs"][0]
+        packet = json.loads(Path(job["promptPath"]).read_bytes())
+        packet["record"] = self.primary(job, status="completed with limitation")
+        prompt = self.store.publish(canonical_json(packet))
+        job.update(promptPath=prompt["path"], promptSha256=prompt["sha256"])
+        reply = self.submit(max_retries=0, launch_interval=0)
+        first, sibling = self.results(reply)
+        self.assertEqual("Incomplete", reply["verdict"])
+        self.assertEqual(["failed", "returned"], [first["status"], sibling["status"]])
+        self.assertEqual([1, 1], [len(row["attempts"]) for row in (first, sibling)])
+
     def test_partial_failure_preserves_utf8_and_successful_sibling(self):
         job = self.plan["jobs"][1]
         packet = json.loads(Path(job["promptPath"]).read_bytes())

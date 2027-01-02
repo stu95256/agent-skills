@@ -23,7 +23,22 @@ Required coverage cells are `(skill, path/hunk)`:
 - Each seat explicitly partitions its assignment into `reviewed_scope` and `unreviewed_scope`. Only complete inspection counts. Unsupported binaries or inaccessible behavior remain gaps; irrelevant assets may have justified metadata-only coverage.
 - Seats have distinct IDs/angles and stay blind to other findings. Multiple results for the same seat retain assignment lineage and count once. Validators and consensus passes add no primary seats.
 
-Accept a seat only with matching packet/reviewer/snapshot/scope/Skill identity, actual read/injected criteria, explicit `completed` status, full assigned coverage and explicit supported findings (including `[]`). Require persisted raw output, faithful normalization and accessible evidence. `blocked`/`degraded`/partial/failed or simulated outputs never count. Optional schema echoes, counts and end markers are diagnostics; contradictory echoes still signal an integrity error.
+Accept a seat only with matching packet/reviewer/snapshot/scope/Skill identity, actual read/injected criteria, explicit `completed` status, full assigned coverage and explicit supported findings (including `[]`). Require persisted raw output, faithful normalization and accessible evidence. Incomplete, failed or simulated reviews never count. Optional schema echoes, counts and end markers are diagnostics; contradictory echoes still signal an integrity error.
+
+## Primary reviewer status
+
+Primary reviewer status must be exactly one of "completed", "degraded", "blocked".
+Choose in order:
+1. "blocked" if no assigned cell could be inspected. Put all cells in unreviewed_scope.
+2. "degraded" if some cells were inspected but required evidence is missing,
+   any cell remains unreviewed or a limitation prevents complete inspection.
+3. "completed" only after inspecting every assigned cell with all required
+   evidence. Both unreviewed_scope and missing_evidence must be [].
+
+For "blocked" and "degraded", give a nonempty string reason and identify exact
+gaps. Preserve supported findings. Neither status earns coverage. Put limitations
+in reason. Never extend or qualify status. Check spelling and consistency with
+the scope and evidence arrays before returning JSON.
 
 ## Findings and adjudication
 

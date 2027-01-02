@@ -144,6 +144,8 @@ def check_response(record: dict[str, Any], assignment: dict[str, Any], plan: dic
             errors.append(f"contradictory Git echo: {key}")
     if record.get("status") != "completed":
         errors.append("status is not completed")
+    if record.get("missing_evidence"):
+        errors.append("missing required evidence")
     if record.get("skill_read") is not True and record.get("skill_criteria_injected") is not True:
         errors.append("missing criteria provenance")
     reviewed = string_ids(record.get("reviewed_scope"), "reviewed_scope")

@@ -10,6 +10,21 @@ Identify missing scope in `required_gaps`, including paths where routing is unav
 
 Use high risk for changed authorization or tenant boundaries, sensitive data, irreversible writes, migrations, duplicate side effects, shared API compatibility and material concurrency risks. Include uncertain material scope. Group routine work separately. Every security worker is high risk. Keep seats blind. Shards, retries, validators and consensus never add independent seats. Only full inspection counts. Unsupported material binaries remain gaps. Irrelevant assets may have justified metadata-only coverage.
 
+## Primary reviewer status
+
+Primary reviewer status must be exactly one of "completed", "degraded", "blocked".
+Choose in order:
+1. "blocked" if no assigned cell could be inspected. Put all cells in unreviewed_scope.
+2. "degraded" if some cells were inspected but required evidence is missing,
+   any cell remains unreviewed or a limitation prevents complete inspection.
+3. "completed" only after inspecting every assigned cell with all required
+   evidence. Both unreviewed_scope and missing_evidence must be [].
+
+For "blocked" and "degraded", give a nonempty string reason and identify exact
+gaps. Preserve supported findings. Neither status earns coverage. Put limitations
+in reason. Never extend or qualify status. Check spelling and consistency with
+the scope and evidence arrays before returning JSON.
+
 ## Findings and verdict
 
 Apply the [finding gate](finding-gate.md). Trace the same concrete input before and after, then try to disprove each regression. Prioritize demonstrable impact. Preserve disagreement. Zero findings is valid after complete inspection. No test-count or coverage advice. Never claim unseen visuals, tests or integration passed.

@@ -25,9 +25,21 @@ Return all expected fields plus skill_read=false, skill_criteria_injected=true
 when inspected, status, reviewed_scope, unreviewed_scope, findings, evidence,
 missing_evidence. These five arrays are required. Include inspections mapping
 each reviewed cell to a concrete input/caller, checks and outcome, even if clean.
-Choose actual boolean/status values. Scope arrays partition assigned cells.
-Only full inspection may be completed; blocked/degraded needs a reason and never
-counts as approval. Explicit findings=[] is valid after a completed clean review.
+Use actual booleans. Scope arrays partition assigned cells.
+Explicit findings=[] is valid after a completed clean review.
+
+Primary reviewer status must be exactly one of "completed", "degraded", "blocked".
+Choose in order:
+1. "blocked" if no assigned cell could be inspected. Put all cells in unreviewed_scope.
+2. "degraded" if some cells were inspected but required evidence is missing,
+   any cell remains unreviewed or a limitation prevents complete inspection.
+3. "completed" only after inspecting every assigned cell with all required
+   evidence. Both unreviewed_scope and missing_evidence must be [].
+
+For "blocked" and "degraded", give a nonempty string reason and identify exact
+gaps. Preserve supported findings. Neither status earns coverage. Put limitations
+in reason. Never extend or qualify status. Check spelling and consistency with
+the scope and evidence arrays before returning JSON.
 
 Each finding: finding_id, path, snapshot-relative line/precise quoted location,
 line_side (new/base), severity, finding_kind (defect/convention), summary, trigger,

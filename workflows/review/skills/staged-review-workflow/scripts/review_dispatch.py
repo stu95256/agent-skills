@@ -26,14 +26,14 @@ from copilot import settings
 from copilot.diagnostics import event, logged
 from copilot.worker import mount_worker
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
-from review_finalize import auxiliary_findings, check_primary_policy, content_id, read_record
+from review_finalize import STATUS_CORRECTION, auxiliary_findings, check_primary_policy, content_id, read_record
 from review_preflight import SEATS, IDENTITY_FIELDS, load_object, normalize, string_ids
 from review_snapshot import verify_snapshot
 
 ROLES = ("Review", "Reviewer", "Security Reviewer", "Review Validator")
 KINDS = {"primary": {"primary", "auxiliary"}, "validation": {"validator"},
          "repair": {"primary", "auxiliary", "validator"}}
-ARTIFACTS = ("stdout", "stderr", "sessionEvents", "raw", "normalized")
+ARTIFACTS = ("stdout", "stderr", "sessionEvents", "raw", "normalized", "correctionPrompt")
 
 
 def plugin_roles(plugin):
@@ -168,14 +168,35 @@ def doctor(plugin, *, live=False, command=None, model=None, effort=None, cancel=
         return result
 
 
+class ReviewerStatusError(EvidenceError):
+    """A primary response needs a status correction without changing its assignment."""
+
+
+def check_reviewer_status(record, job):
+    status = record.get("status")
+    if status not in ("completed", "blocked", "degraded"):
+        raise ReviewerStatusError(
+            f"invalid reviewer status {status!r:.100}; expected completed, blocked or degraded")
+    reviewed = string_ids(record["reviewed_scope"], "reviewed_scope")
+    unreviewed = string_ids(record["unreviewed_scope"], "unreviewed_scope")
+    if set(reviewed) & set(unreviewed) or set(reviewed + unreviewed) != set(job["assignedCells"]):
+        raise ReviewerStatusError("scope arrays must partition assigned cells")
+    if status == "completed":
+        if unreviewed or record["missing_evidence"]:
+            raise ReviewerStatusError("completed reviewer has missing evidence or unreviewed scope")
+    else:
+        if not isinstance(record.get("reason"), str) or not record["reason"].strip():
+            raise ReviewerStatusError(f"{status} reviewer requires a nonempty reason")
+        if (status == "blocked") != (not reviewed):
+            raise ReviewerStatusError("use blocked for zero reviewed cells and degraded for partial inspection")
+
+
 def normalized_result(raw, job):
     record, log = normalize(raw)
     for key, value in job["expected"].items():
         if record.get(key) != value:
             raise EvidenceError(f"mismatched response identity: {key}")
     if job["resultKind"] == "primary":
-        if record.get("status") not in ("completed", "blocked", "degraded"):
-            raise EvidenceError("invalid reviewer status")
         arrays = ("findings", "reviewed_scope", "unreviewed_scope", "evidence", "missing_evidence")
     elif job["resultKind"] == "validator":
         if type(record.get("valid")) is not bool or record.get("verdict_supported") is not False:
@@ -187,6 +208,8 @@ def normalized_result(raw, job):
         arrays = ()
     if any(not isinstance(record.get(key), list) for key in arrays):
         raise EvidenceError("missing response arrays")
+    if job["resultKind"] == "primary":
+        check_reviewer_status(record, job)
     return dict(record=record, transformations=[x.replace("remove UTF-8 BOM", "strip BOM") for x in log])
 
 
@@ -265,6 +288,8 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
             if job["batchKind"] == "coverage":
                 required(expected.get("input_id"))
             batches.append(expected["batch_id"])
+        if "correctionPrompt" in job:
+            raise EvidenceError("correctionPrompt is reserved for dispatch")
         path = Path(job["promptPath"])
         store.check_path(path)
         data = path.read_bytes()
@@ -409,11 +434,15 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
                 return run / "jobs" / job["id"] / f"{n}.{suffix}"
 
             def start(job, n):
-                bind(store, journal_path(job, n, "start"),
-                     dict(**assignment(job), stageId=plan["stageId"], number=n))
+                entry = dict(**assignment(job), stageId=plan["stageId"], number=n)
+                if "correctionPrompt" in job:
+                    entry["correctionPrompt"] = job["correctionPrompt"]
+                bind(store, journal_path(job, n, "start"), entry)
 
             def finish(job, attempt):
                 attempt.update(**assignment(job), stageId=plan["stageId"])
+                if "correctionPrompt" in job:
+                    attempt["correctionPrompt"] = job["correctionPrompt"]
                 for key in ("stdout", "stderr", "sessionEvents"):
                     if key in attempt:
                         attempt[key] = store.publish(attempt[key])
@@ -427,6 +456,15 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
                         parsed = normalized_result(raw.encode(), job)
                         parsed["raw_ref"] = attempt["raw"]
                         attempt["normalized"] = store.publish(canonical_json(parsed))
+                    except ReviewerStatusError as exc:
+                        # The scheduler copies prior attempts. Track the in-stage retry on the job.
+                        retry = (attempt["number"] <= max_retries and "correctionPrompt" not in job
+                                 and not any(a.get("statusError") for a in job["attempts"]))
+                        attempt.update(status="error", error=str(exc), statusError=True, retryable=retry)
+                        if retry:
+                            # Never interpolate worker-provided status text into instructions.
+                            job["prompt"] = STATUS_CORRECTION + job["prompt"]
+                            job["correctionPrompt"] = store.publish(job["prompt"].encode())
                     except (ValueError, KeyError, TypeError, RecursionError) as exc:
                         attempt.update(status="error", error=str(exc))
                 ref = store.publish(canonical_json(attempt))

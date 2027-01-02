@@ -191,7 +191,7 @@ class ReviewPreflightTests(unittest.TestCase):
 
     def test_blocked_partial_wrong_identity_and_missing_criteria_do_not_count(self) -> None:
         cases = [
-            {"status": "blocked"}, {"snapshot_id": "foreign"}, {"packet_id": "foreign"},
+            {"status": "blocked"}, {"missing_evidence": ["caller"]}, {"snapshot_id": "foreign"}, {"packet_id": "foreign"},
             {"source_sha": "moving"}, {"skill_read": False},
             {"reviewed_scope": ["a"], "unreviewed_scope": ["b"]},
             {"reviewed_scope": ["a", "a"]}, {"reviewed_scope": ["a", "foreign"]},
