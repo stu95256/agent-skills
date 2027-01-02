@@ -170,7 +170,7 @@ Branch 測試請在第一條 Python 命令把 `staged` 換成 `branch --source <
 
 ```bash
 python3 "$dispatch" run-stage --plugin-dir "$REVIEW_PLUGIN_DIR" --plan "$plan" \
-  --timeout 600 --max-retries 2
+  --timeout 3600 --max-retries 2
 ```
 
 每個階段預設同時最多 6 個 Worker，啟動間隔 10 秒。互動審查以本輪確認值為準。查看共用偏好可執行 `python3 "$REVIEW_PLUGIN_DIR/runtime/copilot/settings.py"`。加上 `--max-concurrency 3 --launch-interval 0.5` 就會將偏好儲存到 `~/.config/agent-skills/dispatch.json`，同一使用者的 Frontend 和 Backend 共用。加上 `--reset` 可恢復預設。搬到新電腦時可重新設定。
