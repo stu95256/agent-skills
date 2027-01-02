@@ -73,6 +73,29 @@ class DispatchTests(unittest.TestCase):
                       unreviewed_scope=[], findings=[], evidence=[], missing_evidence=[])
         return {**record, **overrides}
 
+    def test_mixed_failures_retry_only_failed_job(self):
+        def invoke(job, attempt, *_):
+            n = attempt["number"]
+            if job["id"] == "one":
+                if n == 1:
+                    raise OSError("worker failed")
+                if n == 2:
+                    attempt.update(status="timeout")
+                    return
+                for index, raw in enumerate(("", "{", '{"snapshot_id":"wrong"}',
+                                              json.dumps(job["expected"])), 3):
+                    if n == index:
+                        attempt.update(status="returned", raw=raw)
+                        return
+            attempt.update(status="returned", raw=json.dumps(self.primary(job)), sessionId=job["id"])
+
+        with patch("copilot.scheduler.LaunchGate.invoke", side_effect=invoke), patch("copilot.scheduler.RETRY_DELAY", 0):
+            first, sibling = self.results(self.submit(max_retries=6))
+        self.assertEqual("returned", first["status"])
+        self.assertEqual(7, len(first["attempts"]))
+        self.assertEqual(1, len(sibling["attempts"]))
+        self.assertIn("correctionPrompt", first["attempts"][-1])
+
     def test_primary_status_contract(self):
         job = self.plan["jobs"][0]
         gap = dict(reviewed_scope=[], unreviewed_scope=["cell"])
@@ -89,7 +112,7 @@ class DispatchTests(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaises(dispatch.ReviewerStatusError):
                 dispatch.normalized_result(canonical_json(self.primary(job, **fields)), job)
 
-    def test_status_correction_keeps_claims_and_stops_after_one_retry(self):
+    def test_status_correction_keeps_claims_and_uses_configured_budget(self):
         def invoke(job, attempt, *_):
             record = self.primary(job)
             if attempt["number"] == 1 or job["id"] == "two":
@@ -103,7 +126,7 @@ class DispatchTests(unittest.TestCase):
         first, second = self.results(reply)
         self.assertEqual(["returned", "failed"], [first["status"], second["status"]])
         for row in (first, second):
-            bad, retry = row["attempts"]
+            bad, retry = row["attempts"][:2]
             self.assertIn("invalid reviewer status 'partial'", bad["error"])
             self.assertNotIn("normalized", bad)
             self.assertEqual(bad["promptSha256"], retry["promptSha256"])
@@ -114,13 +137,15 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual("partial", original["status"])
         self.assertEqual([{"finding_id": "original"}], original["findings"])
 
-        # A new stage may repair evidence but cannot replenish the format retry.
+        self.assertEqual(5, len(second["attempts"]))
+        self.assertTrue(all(a["correctionPrompt"] == retry["correctionPrompt"] for a in second["attempts"][1:]))
+        # A new stage cannot replenish the budget.
         self.plan.update(kind="repair", stageId="fix")
         with patch("copilot.scheduler.LaunchGate.invoke", side_effect=invoke):
             fixed, failed = self.results(self.submit(launch_interval=0, max_retries=4))
         self.assertTrue(fixed["reused"])
         self.assertEqual(2, len(fixed["attempts"]))
-        self.assertEqual(3, len(failed["attempts"]))
+        self.assertEqual(5, len(failed["attempts"]))
         self.assertFalse(failed["attempts"][-1]["retryable"])
 
     def test_status_correction_respects_zero_retry_budget(self):
@@ -140,16 +165,13 @@ class DispatchTests(unittest.TestCase):
         packet = json.loads(Path(job["promptPath"]).read_bytes())
         bad = self.store.publish(canonical_json({**packet, "record": {"snapshot_id": "錯誤"}}))
         job.update(promptPath=bad["path"], promptSha256=bad["sha256"])
-        out = self.submit()
+        out = self.submit(max_retries=1)
         self.assertNotIn("jobs", out)
         a, b = self.results(out)
         self.assertEqual(["returned", "failed"], [a["status"], b["status"]])
-        self.assertEqual(1, len(b["attempts"]))
+        self.assertEqual(2, len(b["attempts"]))
         self.assertIn("錯誤", self.store.verify_descriptor(b["attempts"][0]["raw"]).decode())
-        self.plan.update(stageId="fix", kind="repair", jobs=[self.job("one"), self.job("two")])
-        a, b = self.results(self.submit())
-        self.assertEqual([1, 2], [len(x["attempts"]) for x in (a, b)])
-        self.assertEqual("returned", b["status"])
+        self.assertIn("mismatched response identity", b["attempts"][-1]["error"])
 
     def test_duplicate_reservation_snapshot_and_unsettled_run(self):
         self.submit()

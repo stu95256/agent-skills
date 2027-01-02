@@ -101,7 +101,7 @@ python3 "$scripts/review_dispatch.py" run-stage --plugin-dir "$plugin" --plan "$
 - [x] 初審與驗證可分別指定模型，使用 BYOK 設定中的 `provider/id`，移除 VS Code 供應商字串。記錄要求模型與可觀測到的實際模型，無資料時註明未知。指定模型不可用時明確報錯。
 - [x] 互動審查由頂層 Coordinator 顯示上次設定，確認沿用或逐項修改。透過本機 Copilot ACP 取得 BYOK 模型和各模型的 effort 選項。選擇隨本輪計畫傳至初審和驗證，不依賴跨終端機變數。只有 Coordinator 可用 `ask_user`，Worker 維持停用工具。CLI 也可透過 `models --pick` 在終端機選擇。
 - [x] 保留每次嘗試的 CLI 事件、診斷、結束碼和時間。從 JSONL 依實測事件格式取出唯一完整最終回覆，另存為協定的 `raw`，再產生 `normalized`。進度、工具輸出和最後一行都不能直接當作審查結果。缺失、截斷或歧義都要報錯。只回傳小型 manifest 參照。
-- [x] 支援並行上限、啟動間隔、逾時、取消程序群組和有限重試。建議初始值為同時 2 個工作、每次 10 分鐘、暫時性失敗最多重試 2 次，Ubuntu 實測後調整。登入、權限、模型及格式錯誤不盲目重送。無法確認程序已結束時保留鎖並記為 `unknown`。
+- [x] 支援並行上限、啟動間隔、逾時、取消程序群組和有限重試。建議初始值為同時 2 個工作、每次 10 分鐘、每個工作預設最多重試 2 次。可在模型設定中調整執行失敗與回覆格式錯誤共用的重試次數。無法確認程序已結束時保留鎖並記為 `unknown`。
 - [x] 同一 run 的成功結果僅在工作身分、原始 prompt、角色、契約、模型和規則版本一致時重用。修復不得重設預算或降級，沿用 [修復規則](../skills/staged-review-workflow/references/recovery.md)。證據目錄限執行帳號存取，不保存憑證或完整環境變數。
 
 **驗收**　從離線測試與 Ubuntu 真實輸出各走過一遍 `run-stage → prepare → validation → finalize`。程序成功退出只代表呼叫完成，最終狀態依報告的 `verdict` 判讀。

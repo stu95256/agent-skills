@@ -369,7 +369,8 @@ def complete_review(store, plugin, draft, *, command=None, cancel=None, automati
             or read_record(store, draft["stage_manifests"][-1])["state"] != "settled"):
         raise EvidenceError("expected a collected primary draft")
     first = read_record(store, draft["stage_manifests"][0])["execution"]
-    draft["scheduling"] = dict(max_concurrency=first["maxConcurrency"], launch_interval=first["launchInterval"])
+    draft["scheduling"] = dict(max_concurrency=first["maxConcurrency"], launch_interval=first["launchInterval"],
+                               max_retries=first["maxRetries"])
     result = dict(draft=freeze(store, draft))
     try:
         check = validation_plan(store, plugin, draft)
@@ -400,7 +401,8 @@ def run_review(store, plugin, snapshot, routes, selection, *, command=None, canc
         review_preferences.validate(selection, byok_choices(command, store))
         routes.update({key: selection[key] for key in ("profile", "models", "efforts")})
         limits = dict(max_concurrency=selection["max_concurrency"] or "unlimited",
-                      launch_interval=selection["launch_interval"])
+                      launch_interval=selection["launch_interval"],
+                      max_retries=selection.get("max_retries", review_preferences.DEFAULT_RETRIES))
     draft, primary = build_plan(store, plugin, snapshot, routes)
     draft["scheduling"] = limits
     checkpoint = freeze(store, draft)

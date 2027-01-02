@@ -14,7 +14,12 @@ from review_preflight import SEATS, load_object, normalize, preflight, profile_n
 from review_snapshot import recheck, verify_snapshot
 
 
-# Only this fixed prefix may supplement a frozen packet during a status correction.
+# Only trusted, fixed instructions may supplement a frozen packet.
+RESPONSE_CORRECTION = (
+    "Return one complete JSON object following the original response contract. Copy the expected "
+    "identities exactly, include all required arrays and use the specified types and flags. "
+    "Do not invent evidence or change the assignment.\n"
+)
 STATUS_CORRECTION = (
     "Correct the reviewer status error. Use exactly completed for full coverage without missing "
     "evidence, degraded for limited inspection with reviewed cells, or blocked for no reviewed "
@@ -92,8 +97,8 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
                     if "correctionPrompt" in prior:
                         prompt = store.verify_descriptor(prior["correctionPrompt"])
                         original = store.get("sha256:" + prior["promptSha256"])
-                        if prompt != STATUS_CORRECTION.encode() + original:
-                            raise EvidenceError("status correction changed the frozen assignment")
+                        if prompt not in (STATUS_CORRECTION.encode() + original, RESPONSE_CORRECTION.encode() + original):
+                            raise EvidenceError("response correction changed the frozen assignment")
                     for field in ("stdout", "stderr", "sessionEvents", "raw", "normalized"):
                         if field in prior:
                             store.verify_descriptor(prior[field])

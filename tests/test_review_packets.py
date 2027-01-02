@@ -124,7 +124,7 @@ class PacketTests(unittest.TestCase):
 
     def test_automated_review_pins_settings_and_finishes(self):
         self.fixture()
-        selection = dict(profile="4", max_concurrency=0, launch_interval=0,
+        selection = dict(profile="4", max_retries=0, max_concurrency=0, launch_interval=0,
                          models=dict(primary="local/chosen-a", validator="local/chosen-b"),
                          efforts=dict(primary="default", validator="default"))
         routes = dict(scopes=[dict(skill=packets.BASELINE, paths=[self.file.name])])
@@ -135,12 +135,36 @@ class PacketTests(unittest.TestCase):
         stages = [read_record(self.store, ref) for ref in draft["stage_manifests"]]
         self.assertEqual(["primary", "validation"], [x["kind"] for x in stages])
         for stage in stages:
+            self.assertEqual(0, stage["execution"]["maxRetries"])
             self.assertEqual("unlimited", stage["execution"]["maxConcurrency"])
             self.assertEqual(0, stage["execution"]["launchInterval"])
 
         duplicate = packets.run_review(self.store, self.plugin, self.ref, routes, selection, command=FAKE)
         self.assertEqual("blocked", duplicate["state"])
         self.assertIn("already reserved", duplicate["error"])
+
+    def test_invalid_validator_flags_retried_by_dispatch(self):
+        from copilot.scheduler import LaunchGate
+        self.fixture()
+        invoke = LaunchGate.invoke
+
+        def invalid_once(gate, job, attempt, *args):
+            invoke(gate, job, attempt, *args)
+            if job["resultKind"] == "validator" and attempt["number"] == 1:
+                record = json.loads(attempt["raw"])
+                attempt["raw"] = json.dumps(dict(record, valid="true"))
+
+        routes = dict(scopes=[dict(skill=packets.BASELINE, paths=[self.file.name])])
+        with patch.object(LaunchGate, "invoke", invalid_once), patch("copilot.scheduler.RETRY_DELAY", 0):
+            result = packets.run_review(self.store, self.plugin, self.ref, routes, None, command=FAKE)
+        self.assertEqual("Approve", result["verdict"], result)
+        draft = read_record(self.store, result["draft"])
+        validation = read_record(self.store, draft["stage_manifests"][-1])
+        self.assertEqual("validation", validation["kind"])
+        for row in validation["jobs"]:
+            bad, retry = read_record(self.store, row["result"])["attempts"]
+            self.assertEqual("invalid validator flags", bad["error"])
+            self.assertIn("correctionPrompt", retry)
 
     def test_inspection_pause_and_resume_without_extra_workers(self):
         self.fixture()

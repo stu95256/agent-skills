@@ -26,7 +26,7 @@ from copilot import settings
 from copilot.diagnostics import event, logged
 from copilot.worker import mount_worker
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
-from review_finalize import STATUS_CORRECTION, auxiliary_findings, check_primary_policy, content_id, read_record
+from review_finalize import RESPONSE_CORRECTION, STATUS_CORRECTION, auxiliary_findings, check_primary_policy, content_id, read_record
 from review_preflight import SEATS, IDENTITY_FIELDS, load_object, normalize, string_ids
 from review_snapshot import verify_snapshot
 
@@ -371,7 +371,7 @@ def past_attempts(store, run, job):
 
 
 def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_concurrency=None,
-              timeout=3600, max_retries=2, launch_interval=None, cancel=None):
+              timeout=3600, max_retries=preferences.DEFAULT_RETRIES, launch_interval=None, cancel=None):
     limits = settings.resolve(max_concurrency, launch_interval)
     max_concurrency, launch_interval = limits["max_concurrency"], limits["launch_interval"]
     if (type(max_retries) is not int
@@ -455,18 +455,23 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
                             raise EvidenceError("empty CLI response")
                         parsed = normalized_result(raw.encode(), job)
                         parsed["raw_ref"] = attempt["raw"]
-                        attempt["normalized"] = store.publish(canonical_json(parsed))
-                    except ReviewerStatusError as exc:
-                        # The scheduler copies prior attempts. Track the in-stage retry on the job.
-                        retry = (attempt["number"] <= max_retries and "correctionPrompt" not in job
-                                 and not any(a.get("statusError") for a in job["attempts"]))
-                        attempt.update(status="error", error=str(exc), statusError=True, retryable=retry)
-                        if retry:
-                            # Never interpolate worker-provided status text into instructions.
-                            job["prompt"] = STATUS_CORRECTION + job["prompt"]
-                            job["correctionPrompt"] = store.publish(job["prompt"].encode())
+                        normalized = canonical_json(parsed)
                     except (ValueError, KeyError, TypeError, RecursionError) as exc:
                         attempt.update(status="error", error=str(exc))
+                        prefix = RESPONSE_CORRECTION
+                        if isinstance(exc, ReviewerStatusError):
+                            attempt["statusError"] = True
+                            prefix = STATUS_CORRECTION
+                        if attempt["number"] <= max_retries:
+                            # Always start from the frozen packet. Never quote untrusted output.
+                            original = store.get("sha256:" + job["promptSha256"])
+                            job["prompt"] = prefix + original.decode()
+                            job["correctionPrompt"] = store.publish(job["prompt"].encode())
+                    else:
+                        attempt["normalized"] = store.publish(normalized)
+                # Only settled failures can be rescheduled. Preserve rate-limit backoff.
+                attempt["retryable"] = (attempt["status"] in ("error", "timeout")
+                                        and attempt["number"] <= max_retries)
                 ref = store.publish(canonical_json(attempt))
                 bind(store, journal_path(job, attempt["number"], "result"), ref)
 
@@ -535,7 +540,7 @@ def main(argv=None):
     run.add_argument("--plan", type=Path, required=True)
     settings.add_options(run)
     run.add_argument("--timeout", type=float, default=3600)
-    run.add_argument("--max-retries", type=int, default=2)
+    run.add_argument("--max-retries", type=int, default=preferences.DEFAULT_RETRIES)
     for sub in (check, run):
         sub.add_argument("--plugin-dir", type=Path, required=True)
         sub.add_argument("--model")
@@ -553,6 +558,7 @@ def main(argv=None):
                 result = preferences.last(MODEL_VARS, EFFORT_VARS)
                 if args["last"]:
                     result["options"] = dict(profiles={**SEATS, "quick": "單人快看"},
+                                             max_retries=dict(minimum=0, default=preferences.DEFAULT_RETRIES),
                                              max_concurrency=preferences.COUNTS,
                                              launch_interval=preferences.INTERVALS)
                 if args["interactive"]:
