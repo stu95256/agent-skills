@@ -1,6 +1,0 @@
-{
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "backend-skill",
-  "version": "0.1.0",
-  "description": "Backend skills, Copilot CLI agents and instructions for staged and branch review."
-}
