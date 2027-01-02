@@ -377,8 +377,10 @@ def validate_review_runtime(output: Path, config: dict, agents: dict) -> list[st
             if (data.get("disable-model-invocation") is not True
                     or "review_dispatch.py" not in text or "REVIEW_PLUGIN_DIR" not in text):
                 errors.append(f"Missing top-level CLI review dispatch: {name}")
-        elif f'role_probe set to "{agent_id}"' not in text:
-            errors.append(f"Missing CLI role probe for {name}")
+        else:
+            keys.add("user-invocable")
+            if f'role_probe set to "{agent_id}"' not in text:
+                errors.append(f"Missing CLI role probe for {name}")
         if set(data) != keys or data.get("tools") != tools:
             errors.append(f"Invalid CLI frontmatter or tools: {name}")
         if "runSubagent" in text or "review-dispatcher" in text:
@@ -492,7 +494,8 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
             errors.append(f"Invalid agent frontmatter: {name}")
     names = set(parsed)
     workers = set(expected.get("workers", []))
-    for missing in (workers | set(expected.get("coordinators", []))) - names:
+    coordinators = set(expected.get("coordinators", []))
+    for missing in (workers | coordinators) - names:
         errors.append(f"Missing expected agent: {missing}")
     referenced = set()
     review_agents = set()
@@ -526,6 +529,9 @@ def validate_catalog(output: Path, config: dict, domain_root: Path) -> list[str]
         review_agents = {f"{title} {role}" for role in REVIEW_TOOLS}
         referenced.update(review_agents - {f"{title} Review"})
     for name, (path, data) in parsed.items():
+        # Only coordinators belong in the picker, including for CLI-backed workflows.
+        if data.get("user-invocable", True) is not (name in coordinators):
+            errors.append(f"Invalid agent picker visibility: {name}")
         if name in review_agents:
             continue
         tools, roster = data.get("tools"), data.get("agents", [])

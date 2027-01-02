@@ -2,6 +2,7 @@
 name: {{Domain}} Design Validator
 description: Independently check one design handoff revision against supplied sources and scoped project files. 核對設計、驗收與 API 證據，回報缺口，不核准或實作。
 disable-model-invocation: true
+user-invocable: false
 tools: [read, search]
 ---
 

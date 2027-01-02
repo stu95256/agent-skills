@@ -1,6 +1,7 @@
 ---
 name: {{Domain}} Review Validator
 description: Audit semantic review coverage and evidence-backed claims.
+user-invocable: false
 tools: []
 ---
 

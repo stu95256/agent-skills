@@ -137,6 +137,25 @@ assert (orders.SOURCE / 'check.mjs').is_file()
                         self.assertIn(f"`{name}`", staged)
                         self.assertIn(name, config["expected"]["workers"])
 
+    def test_picker_visibility_rejects_exposed_workers_and_hidden_coordinators(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = cli.build_plugin("frontend", Path(temp) / "frontend")
+            config, root = cli.load_plugin("frontend")
+            agents = output / "com.github.copilot/agents"
+            for agent_id, flag in (("frontend-design-validator", ""),
+                                   ("frontend-reviewer", "user-invocable: true"),
+                                   ("vscode-skill-creator", "user-invocable: false")):
+                path = agents / f"{agent_id}.agent.md"
+                text = path.read_text(encoding="utf-8")
+                if agent_id == "vscode-skill-creator":
+                    text = text.replace("---", "---\n" + flag, 1)
+                else:
+                    text = text.replace("user-invocable: false", flag)
+                path.write_text(text, encoding="utf-8")
+            errors = cli.validate_catalog(output, config, root)
+            for name in ("Frontend Design Validator", "Frontend Reviewer", "VS Code Skill Creator"):
+                self.assertIn(f"Invalid agent picker visibility: {name}", errors)
+
     def test_cli_rejects_ambiguous_agents_unsafe_tools_and_missing_engine(self):
         with tempfile.TemporaryDirectory() as temp:
             output = cli.build_plugin("backend", Path(temp) / "backend")

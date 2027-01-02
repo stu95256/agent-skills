@@ -1,6 +1,7 @@
 ---
 name: {{Domain}} Security Reviewer
 description: Review {{domain}} diffs for security and privacy regressions.
+user-invocable: false
 tools: []
 ---
 

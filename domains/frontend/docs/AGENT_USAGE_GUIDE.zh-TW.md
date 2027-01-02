@@ -17,7 +17,7 @@ Staged、Branch Review 與 Frontend Implementation 共用獨立 Copilot CLI（Ub
 
 Review 與 Implementation 均透過獨立 Copilot CLI 與套件內 Python 程式在受控目錄派工，不使用 `agent/runSubagent` 或直接修改受審／目標工作目錄。僅技能建立流程（`VS Code Skill Creator`）使用 Local 的 `agent/runSubagent`，傳入精確的 `agentName`、完整 `prompt` 和 `description`。獨立的 Staged 與 Branch Review 遵守凍結證據、覆蓋及驗證規則。詳見[角色分工](AGENTS.md)。
 
-設計流程不會自動派工。需要獨立查證時，在新會話手動選 **Frontend Design Validator**，操作見[驗證指南](../../../workflows/design/docs/FRONTEND_DESIGN.zh-TW.md#選用獨立查核)。
+設計流程不會自動派工。需要獨立查證時，請向 **Frontend Design** 提出要求，確認證據範圍與 BYOK 端點後，由 `design_dispatch.py` 啟動 **Frontend Design Validator**。操作見[驗證指南](../../../workflows/design/docs/FRONTEND_DESIGN.zh-TW.md#選用獨立查核)。
 
 ## 如何提供 Markdown
 

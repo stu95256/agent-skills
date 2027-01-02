@@ -30,10 +30,12 @@ class TransferTests(unittest.TestCase):
             self.put(base + "plugin.json", json.dumps({"name": domain, "version": "1.0.0"}))
             for mode in ("staged", "branch"):
                 self.put(base + f"skills/{mode}-review-workflow/SKILL.md")
-            for script in ("snapshot", "evidence", "preflight", "finalize", "dispatch", "packets", "copilot"):
+            for script in ("snapshot", "evidence", "preflight", "finalize", "dispatch", "packets", "copilot", "preferences"):
                 self.put(base + f"skills/staged-review-workflow/scripts/review_{script}.py")
             for role in ("review", "reviewer", "security-reviewer", "review-validator"):
-                self.put(base + f"com.github.copilot/agents/{domain}-{role}.agent.md")
+                flag = "" if role == "review" else "user-invocable: false\n"
+                self.put(base + f"com.github.copilot/agents/{domain}-{role}.agent.md",
+                         f"---\nname: {domain}-{role}\n{flag}---\n")
 
     def put(self, rel, data="fixture\n"):
         path = self.root / rel
@@ -64,6 +66,8 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(set(json.loads(files["VERSION.json"])["plugins"]), {"frontend", "backend"})
         for domain in ("frontend", "backend"):
             self.assertIn(f"plugins/{domain}/skills/staged-review-workflow/scripts/review_dispatch.py", files)
+            reviewer = f"plugins/{domain}/com.github.copilot/agents/{domain}-reviewer.agent.md"
+            self.assertIn(b"user-invocable: false\n", files[reviewer])
         sums = files.pop("SHA256SUMS").decode().splitlines()
         self.assertEqual(sums, [f"{hashlib.sha256(files[p]).hexdigest()}  {p}" for p in sorted(files)])
         self.guide.write_bytes("部署\n".encode())

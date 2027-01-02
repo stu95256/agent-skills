@@ -1,6 +1,7 @@
 ---
 name: {{Domain}} Reviewer
 description: Review an assigned {{domain}} diff using one specified perspective.
+user-invocable: false
 tools: [read, search]
 ---
 

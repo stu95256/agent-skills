@@ -4,7 +4,7 @@
 
 ## 決策
 
-保留 **Frontend Design** 作為唯一主持討論的 Agent。另提供 **Frontend Design Validator**，需要獨立查核時在新會話手動選用。一般看稿只需一個會話。API 分析抽成可獨立呼叫的 **frontend-api-analysis** Skill。Figma 讀稿、跨來源檢索與提問是同一條決策鏈，放在 **frontend-design-workflow** 裡。沿用現有視覺與元件技能。
+保留 **Frontend Design** 作為唯一主持討論的 Agent。需要獨立查核時，由 [BYOK 驗證流程](FRONTEND_DESIGN.zh-TW.md#選用獨立查核) 在新會話啟動 **Frontend Design Validator**。一般看稿只需一個會話。API 分析抽成可獨立呼叫的 **frontend-api-analysis** Skill。Figma 讀稿、跨來源檢索與提問是同一條決策鏈，放在 **frontend-design-workflow** 裡。沿用現有視覺與元件技能。
 
 判斷順序如下。需要隔離原結論、不同工具權限或獨立責任，且能從有限輸入交付可檢查成果時，才設 Agent。跨任務可單獨完成、有自己的輸入與結果時設 Skill。只在主流程內有意義的步驟留在工作流。需要確定性判斷的格式和狀態交給 Schema。外部寫入保留給另行授權的轉接程式。
 

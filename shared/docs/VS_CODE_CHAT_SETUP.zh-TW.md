@@ -14,6 +14,12 @@ python3 scripts/validate.py --plugin all
 
 在 VS Code 選定使用環境，用 **Chat: Install Plugin from Source** 選擇 `plugins/frontend` 或 `plugins/backend`，再到 **Chat: Open Customizations** 查看來源。兩者有同名技能，單一審查工作只載入需要的領域。請確認安裝來源受信任，避免工作區或個人角色遮蔽預期的 Agent ID。詳見 [VS Code Agent Plugins](https://code.visualstudio.com/docs/agent-customization/agent-plugins) 與 [Copilot CLI Agent 來源順序](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agents-reference)。
 
+### 確認 Agent 選單
+
+前端套件提供 **Frontend Design**、**Frontend Implementation**、**Frontend Review** 和 **VS Code Skill Creator**，後端套件提供 **Backend Review**。其餘角色設定 `user-invocable: false`，仍可在自訂項目管理介面查看。若聊天選單仍列出這些角色，請在 **Chat: Open Customizations** 核對來源路徑，確認已載入重建後的套件。此原始碼專案另有 `.github/agents/frontend-implementation.agent.md` 工作區入口。
+
+Skill Creator 透過 VS Code 委派兩個子角色。設計驗證與程式碼審查由 Python 在獨立的 CLI 套件中載入指定角色，掛載時只保留角色本文並重新設定工具權限。
+
 ## 從終端機啟動
 
 以下範例適用 Ubuntu Bash。請替換已部署套件的絕對路徑，並依套件隨附的 `UBUNTU_REVIEW.zh-TW.md` 設定私人 BYOK 模型清單。
