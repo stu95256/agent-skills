@@ -85,9 +85,20 @@ def validate_git_args(args: list[str]) -> None:
         diff_object_ids(args)
 
 
+def git_prefix(repo: Path) -> list[str]:
+    return ["git", "--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-c", "submodule.recurse=false", "-c", "status.submoduleSummary=false", "-C", str(repo)]
+
+
+def git_environment() -> dict[str, str]:
+    # Inherited Git overrides could silently select a different index or repo.
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1")
+    return env
+
+
 def git_argv(repo: Path, args: list[str]) -> list[str]:
     validate_git_args(args)
-    prefix = ["git", "--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-c", "submodule.recurse=false", "-c", "status.submoduleSummary=false", "-C", str(repo)]
+    prefix = git_prefix(repo)
     if args[0] in {"diff", "show", "log"}:
         return prefix + [args[0], "--no-ext-diff", "--no-textconv", *args[1:]]
     return prefix + args
@@ -100,10 +111,7 @@ def run_git(repo: Path, args: list[str]) -> tuple[list[str], subprocess.Complete
             _, object_type = run_git(repo, ["cat-file", "-t", object_id])
             if object_type.returncode or object_type.stdout.rstrip(b"\r\n") not in {b"commit", b"tree"}:
                 raise EvidenceError("diff revisions must identify existing commit/tree objects")
-    # Inherited Git overrides could silently select a different index or repo.
-    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
-    env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1")
-    return argv, subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, check=False)
+    return argv, subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=git_environment(), check=False)
 
 
 def resolve_repo(repo: Path) -> Path:

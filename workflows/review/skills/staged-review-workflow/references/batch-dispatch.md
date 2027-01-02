@@ -1,6 +1,6 @@
 # Copilot CLI stage procedure
 
-Use one trusted, absolute `REVIEW_PLUGIN_DIR` for the requested domain. Read this file and execute scripts from that installed plugin, even when the entry skill was renamed on injection. Never infer the plugin root from the current directory, reviewed files or neighboring injected skills. Only the top-level coordinator launches stages. Workers never call tools. Keep review code, session state and evidence outside the reviewed checkout and Git directories. Require Python 3.10+, Git and a standalone Copilot CLI.
+Use one trusted, absolute `REVIEW_PLUGIN_DIR` for the requested domain. Read this file and execute scripts from that installed plugin, even when the entry skill was renamed on injection. Never infer the plugin root from the current directory, reviewed files or neighboring injected skills. Only the top-level coordinator launches stages. Only primary CLI reviewers with an exploration budget may call the private snapshot tools. Validators, probes and auxiliary jobs remain tool-free. Keep review code, session state and evidence outside the reviewed checkout and Git directories. Require Python 3.10+, Git and a standalone Copilot CLI.
 
 ## Prepare once
 
@@ -30,14 +30,14 @@ Unattended runs use `--unattended` instead of `--settings`. Set REVIEW_MODEL and
 
 ## Run review
 
-When the assigned diff suggests error handling, tests or a shared contract, the baseline worker receives optional `reviewFocus` leads. Verify lost errors against actual handling, test assertions against a plausible wrong result and impact against concrete callers. For direct review apply the same checks inline. Never add seats for these leads or report an unverified suspicion. Only frozen files in scope and explicitly supplied context can support the analysis.
+When the assigned diff suggests error handling, tests or a shared contract, the baseline worker receives optional `reviewFocus` leads. Verify lost errors against actual handling, test assertions against a plausible wrong result and impact against concrete callers. For direct review apply the same checks inline. Never add seats for these leads or report an unverified suspicion. Support the analysis with the scoped diff, pinned context and verified snapshot tool results.
 
-After [routing](skill-routing.md), save a UTF-8 object as `$store/routes.json`. Supply actual changed paths and required pinned callers. A minimal example follows.
+After [routing](skill-routing.md), save a UTF-8 object as `$store/routes.json`. Supply changed paths and a concrete review question. Let each reviewer discover supporting files. Pin shared context up front only when already known to be necessary. A minimal example follows.
 
 ```json
 {
   "scopes": [
-    {"skill":"code-review-and-quality","paths":["src/key.ts"],"context":["src/caller.ts"],"risk":"routine"},
+    {"skill":"code-review-and-quality","paths":["src/key.ts"],"question":"Can the caller restore the saved ordering after reload?","risk":"routine"},
     {"skill":"query-cache-review","paths":["src/key.ts"],"question":"Does locale still disambiguate cached labels?","risk":"routine"}
   ],
   "limits": [],
@@ -53,6 +53,13 @@ The packet builder prepends each selected Skill's required Markdown files from
 Explicit criteria cannot omit these files. Paths are relative to the Skill directory.
 Missing required files stop planning before dispatch. Domain overlays supply the manifest
 for both Staged and Branch review.
+
+To supply known version evidence up front, use a scope field such as
+`"packages":[{"path":"apps/web/package.json","name":"@dnd-kit/core","side":"new"}]`.
+Use separate queries for base and new. The helper checks the nearest ancestor npm
+lockfile (v2/v3), matching direct declaration and workspace installation before a
+hoisted entry. Unsupported or inconsistent metadata returns unknown. Preserve a
+required gap if the precise version is decisive and cannot be independently established.
 
 Use the confirmed settings file from this run. Keep credentials out of all inputs.
 
@@ -70,6 +77,36 @@ python3 "$packets" run --plugin-dir "$plugin" --repo "$repo" --store "$store" \
 ```bash
 python3 "$packets" resume --plugin-dir "$plugin" --repo "$repo" --store "$store" --draft "$draft"
 ```
+
+## On-demand snapshot access
+
+The builder reserves space for independent exploration and validator inputs. Each
+eligible primary attempt gets a private stdio MCP server with four tools. No user
+MCP configuration or persistent service is needed. Use only the installed
+[snapshot service](../scripts/review_explore.py). It reads verified Git blob IDs
+from the captured base/new inventories. Live files, symlinks, submodules,
+node_modules, .env files, common credential paths and raw JS lockfiles are excluded.
+The path filter cannot detect secrets embedded in ordinary tracked source.
+
+| Tool | Allowed operation |
+|---|---|
+| snapshot-list | Page through eligible paths under an optional prefix |
+| snapshot-search | Literal text search with line numbers, at most 2,000 paths per page |
+| snapshot-read | Up to 300 inclusive lines of a UTF-8 blob up to 2 MB |
+| snapshot-package | Direct npm version metadata as described above |
+
+Routine attempts share 8 list/search calls and 12 read/package calls, with up to
+8,000 estimated tokens. High risk gets 16, 24 and 16,000 respectively. The model
+and validator budgets may reduce these ceilings. If exploration cannot fit, the
+initial packet and bounded recovery still apply. Search skips binary, oversize
+and non-UTF-8 blobs. A search result cannot prove absence.
+
+The runtime records tool names, arguments and returned evidence IDs per attempt
+in snapshotCalls. Collection preserves the original prompt, cells and quorum.
+Preparation replays successful calls and maps the latest evidence to each seat
+for coverage validation. Claim validators get cited evidence through the normal
+finding references. A failed lookup supplies no evidence. Use bounded repair for
+decisive gaps, including unsupported file types or exhausted budgets.
 
 ## Packet size and frozen context
 
@@ -106,6 +143,10 @@ ranges inside the private store, keyed by scope ID.
 ```json
 {"scope-1":[{"path":"src/order.ts","side":"new","start":41,"end":66}]}
 ```
+
+For missing npm metadata the same array accepts
+`{"kind":"package_version","path":"apps/web/package.json","side":"new","name":"@dnd-kit/core"}`.
+Check the owning manifest and requested name before forwarding. Never request a lockfile excerpt.
 
 Use `review_packets.py repair-context --repo "$repo" --store "$store" --draft "$draft" --requests "$requests" --stage-id more-context`
 before validation. Dispatch the returned repair stage with the original settings,

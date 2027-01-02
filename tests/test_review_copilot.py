@@ -19,6 +19,30 @@ from copilot import scheduler as cli, provider as providers, runtime, worker, us
 
 
 class CopilotTests(unittest.TestCase):
+    def test_snapshot_rejects_unapproved_or_incomplete_calls(self):
+        request = dict(toolCallId="one", name="snapshot-read", mcpServerName="snapshot",
+                       mcpToolName="read", arguments=dict(path="store.ts", side="new", start=1, end=2))
+        start = dict(type="tool.execution_start", data=dict(request, toolName="snapshot-read"))
+        complete = dict(type="tool.execution_complete", data=dict(toolCallId="one", success=True,
+                        result=dict(content='{"error":"unavailable"}')))
+        def message(**changes):
+            return dict(type="assistant.message", data=dict(toolRequests=[dict(request, **changes)]))
+        for events in ([message(mcpServerName="other")], [message(mcpToolName="shell")],
+                       [message(), start], [message(), start, start], [start], [complete],
+                       [message(), start, dict(type="tool.execution_complete", data=dict(
+                           toolCallId="one", success=True, result=dict(content='{"evidence_id":"forged"}')))]):
+            with self.assertRaises(ValueError):
+                accounting.snapshot_calls(events)
+        stream = [message(), start, complete, dict(type="assistant.message", data=dict(content="done")),
+                  dict(type="result", sessionId="test", exitCode=0)]
+        attempt = dict(stdout=b"\n".join(json.dumps(e).encode() for e in stream),
+                       usage=dict.fromkeys(accounting.METRICS), actualModel=None)
+        with self.assertRaisesRegex(ValueError, "tool use"):
+            accounting._parse(attempt, self.root, "local/test-model")
+        accounting._parse(attempt, self.root, "local/test-model", snapshot=True)
+        self.assertEqual(attempt["raw"], "done")
+        self.assertNotIn("evidence_id", attempt["snapshotCalls"][0])
+
     def test_provider_binding_for_bare_usage(self):
         for selected, observed, valid in (("local/demo", "demo", True), ("other/demo", "demo", False),
                                           (None, "demo", False), ("local/demo", "other", False)):

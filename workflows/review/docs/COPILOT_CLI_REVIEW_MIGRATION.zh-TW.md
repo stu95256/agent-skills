@@ -97,7 +97,7 @@ python3 "$scripts/review_dispatch.py" run-stage --plugin-dir "$plugin" --plan "$
 - [x] `doctor` 預設只檢查實際執行檔、版本、必要旗標、Agent 檔案、角色對應及 Git／Python。列出 BYOK 模式和模型驗證狀態。另以 `--live` 對無敏感內容的測試資料驗證真實派工，清楚區分會消耗額度的操作。
 - [x] `run-stage` 先驗證整份計畫與所有 prompt 雜湊，再依允許清單把邏輯角色對應到 CLI Agent ID。保留原始 `agentName` 供 finalizer 核對，另記錄實際要求的 CLI ID。只允許 Reviewer、Security Reviewer 和 Review Validator。
 - [x] 透過 Python subprocess 直接傳入引數與 UTF-8 stdin。使用 `--plugin-dir`、`--agent`、`--model`、`--no-ask-user` 和 `--output-format=json`。stdin 模式不再傳 `-p`。不用 shell 拼接、不延續既有工作階段，也不讓 `/fleet` 自行改變席位數。[程式化輸入](https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically) · [CLI 參數](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference)
-- [x] 工作目錄與證據庫放在受審 repo 和 Git 目錄外。各工作只取得自己的凍結資料與指定規則。限制可用工具，停用不必要的指令、寫入、shell、MCP 與再次委派。禁止全面自動授權。缺少上下文時由 Coordinator 補齊再送審。
+- [x] 工作目錄與證據庫放在受審 repo 和 Git 目錄外。各工作只取得自己的凍結資料與指定規則。限制可用工具，停用不必要的指令、寫入、shell、MCP 與再次委派。禁止全面自動授權。主要審查席位可透過唯讀 snapshot MCP 查詢凍結版本。仍缺必要證據時由 Coordinator 補齊再送審。
 - [x] 初審與驗證可分別指定模型，使用 BYOK 設定中的 `provider/id`，移除 VS Code 供應商字串。記錄要求模型與可觀測到的實際模型，無資料時註明未知。指定模型不可用時明確報錯。
 - [x] 互動審查由頂層 Coordinator 顯示上次設定，確認沿用或逐項修改。透過本機 Copilot ACP 取得 BYOK 模型和各模型的 effort 選項。選擇隨本輪計畫傳至初審和驗證，不依賴跨終端機變數。只有 Coordinator 可用 `ask_user`，Worker 維持停用工具。CLI 也可透過 `models --pick` 在終端機選擇。
 - [x] 保留每次嘗試的 CLI 事件、診斷、結束碼和時間。從 JSONL 依實測事件格式取出唯一完整最終回覆，另存為協定的 `raw`，再產生 `normalized`。進度、工具輸出和最後一行都不能直接當作審查結果。缺失、截斷或歧義都要報錯。只回傳小型 manifest 參照。

@@ -12,6 +12,8 @@ from typing import Any
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest
 from review_preflight import SEATS, load_object, normalize, preflight, profile_name, string_ids
 from review_snapshot import recheck, verify_snapshot
+from review_packages import package_bytes
+from review_explore import verify_discoveries
 import review_context as context_policy
 
 
@@ -110,7 +112,7 @@ def stage_results(store: EvidenceStore, refs: list[dict[str, Any]], snapshot_id:
                             raise EvidenceError("worker session reused across attempts")
                 if outcome["status"] == "returned" and any(attempt.get(k) != job.get(k) for k in (
                         "agentId", "agentSha256", "model", "effort", "providerSha256", "criteriaId",
-                        "assignedCells", "cellInventory", "angle", "requiredIds")):
+                        "assignedCells", "cellInventory", "angle", "requiredIds", "snapshotBudget")):
                     raise EvidenceError("returned attempt has different CLI role, model, effort or packet")
             if outcome["status"] == "returned":
                 if any(attempt.get(k) != v for k, v in {
@@ -273,9 +275,16 @@ def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
     pp = plan["preflight"]
     if pp.get("snapshot_id") != snapshot["snapshot_id"] or pp.get("git_identities") != snapshot["git_identities"]:
         raise EvidenceError("preflight snapshot/Git identities differ")
-    evidence, excerpts = {}, {}
+    evidence, excerpts, access_records = {}, {}, set()
+    package_cache = {}
     for ref in plan["evidence"]:
         raw = store.verify_descriptor(ref)
+        if raw.startswith(b'{"arguments":') and b'"kind":"snapshot-access-v1"' in raw.partition(b"\n")[0]:
+            access_records.add(ref["id"])
+        if raw.startswith(b'{"declared":') or raw.startswith(b'{"kind":"review-npm-v1"'):
+            if b'"kind":"review-npm-v1"' in raw.partition(b"\n")[0]:
+                if raw != package_bytes(store, snapshot, load_object(raw.decode()), package_cache):
+                    raise EvidenceError("npm evidence differs from pinned metadata")
         if raw.startswith(b'{"end":'):
             header = raw.partition(b"\n")[0]
             if b'"kind":"review-excerpt-v1"' in header:
@@ -285,6 +294,9 @@ def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
         evidence[ref["id"]] = ref
     if set(string_ids(pp.get("evidence_ids"), "evidence_ids")) != set(evidence):
         raise EvidenceError("preflight evidence inventory differs from verified artifacts")
+    discoveries, verified_access = verify_discoveries(store, snapshot, dispatched, evidence)
+    if access_records != verified_access:
+        raise EvidenceError("snapshot evidence lacks a matching worker ledger")
     for assignment in pp["assignments"]:
         # Constrain all read paths before invoking the legacy read-only helper.
         for prefix in ("raw", "normalized"):
@@ -472,7 +484,10 @@ def _prepare(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
         raise EvidenceError("raw findings are missing candidate dispositions")
     coverage_input = {"snapshot": plan["snapshot"], "preflight": pp,
                       "records": report["records"], "evidence": plan["evidence"]}
+    if discoveries:
+        coverage_input["discovered_by_seat"] = discoveries
     return {"snapshot": snapshot, "preflight": report, "cells": cells, "accepted": accepted,
+            "discoveries": discoveries,
             "coverage_input_id": content_id(coverage_input), "bundles": bundles,
             "candidate_ids": candidate_ids, "auxiliary": auxiliary, "errors": errors, "dispatched": dispatched,
             "finding_inventory": [{"raw_id": raw_id, "finding_ids": ids} for raw_id, ids in finding_inventory.items()]}
@@ -500,6 +515,10 @@ def review_metrics(store, plan, dispatched, confirmed, rejected, duplicates):
                               skill=job["expected"].get("skill_used"), attempts=len(history),
                               status=row["status"], estimated_tokens=job.get("estimatedTokens"),
                               token_budget=job.get("tokenBudget"), **totals(history))
+        if job.get("snapshotBudget"):
+            calls = [call for a in history for call in a.get("snapshotCalls", [])]
+            by_worker[jid].update(snapshot_calls=len(calls),
+                                  snapshot_misses=sum("evidence_id" not in call for call in calls))
         for attempt in history:
             skill = attempt.get("expected", {}).get("skill_used", job["resultKind"])
             by_skill.setdefault(skill, []).append(attempt)
@@ -574,6 +593,7 @@ def _finalize(store: EvidenceStore, plan: dict[str, Any]) -> dict[str, Any]:
                 raw_required = {ready["accepted"][a["seat_id"]] for a in relevant}
                 source_required = {ref for cid in ids for ref in cells[cid]["evidence_ids"]}
                 source_required |= {a["criteria_id"] for a in relevant}
+                source_required.update(key for a in relevant for key in ready["discoveries"].get(a["seat_id"], []))
                 if record.get("finding_checks") != []:
                     raise EvidenceError("coverage cannot manufacture claim decisions")
             else:

@@ -13,6 +13,7 @@ from typing import Any
 
 from review_evidence import EvidenceError, EvidenceStore, canonical_json, digest, git_argv, run_git
 from review_preflight import load_object
+from review_packages import package_bytes
 
 
 class SnapshotError(EvidenceError):
@@ -337,7 +338,9 @@ def view(store: EvidenceStore, snapshot: dict[str, Any], paths: list[str]) -> di
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("staged", "branch", "view", "recheck"))
+    parser.add_argument("command", choices=("staged", "branch", "view", "recheck", "package"))
+    parser.add_argument("--name", help="Direct npm dependency for package")
+    parser.add_argument("--side", choices=("base", "new"))
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--store", required=True, type=Path)
     parser.add_argument("--expected-checkout", type=Path, help="required task checkout root, independent of cwd")
@@ -352,9 +355,11 @@ def main(argv: list[str] | None = None) -> int:
         if options.expected_checkout is not None and (
                 not options.expected_checkout.is_absolute() or options.expected_checkout.resolve(strict=True) != store.repo):
             raise SnapshotError("wrong checkout for requested task, cannot inspect another worktree index")
-        if options.path and options.command != "view":
-            raise SnapshotError("--path applies only to view")
-        if options.command in ("view", "recheck"):
+        if options.path and options.command not in ("view", "package"):
+            raise SnapshotError("--path applies only to view or package")
+        if options.command != "package" and (options.name or options.side):
+            raise SnapshotError("--side and --name apply only to package")
+        if options.command in ("view", "recheck", "package"):
             if options.snapshot is None:
                 raise SnapshotError("--snapshot is required")
             if options.snapshot.startswith("sha256:"):
@@ -362,7 +367,14 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 ref = load_object(Path(options.snapshot).read_text(encoding="utf-8-sig"))
             snapshot = verify_snapshot(store, ref)
-            if options.command == "view":
+            if options.command == "package":
+                if len(options.path) != 1 or not options.name or not options.side:
+                    raise SnapshotError("package requires --path package.json, --name and --side")
+                query = dict(path=options.path[0], name=options.name, side=options.side)
+                raw = package_bytes(store, snapshot, query, {})
+                result = dict(metadata=load_object(raw.decode()), evidence=store.publish(raw))
+                code = 0
+            elif options.command == "view":
                 result = view(store, snapshot, options.path)
                 code = 0
             else:

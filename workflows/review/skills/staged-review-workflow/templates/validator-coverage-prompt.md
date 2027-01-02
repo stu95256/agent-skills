@@ -5,6 +5,9 @@ Populate only for coverage:
 For every assigned cell, assess whether actual review content and supplied
 criteria/source support full inspection. Check inappropriate metadata-only
 coverage, missing relevant contracts and distinct independent assignments.
+Inspect each seat's discovered_by_seat evidence IDs when present. A snapshot-access-v1
+record binds the tool arguments to the pinned result. Count a lookup only for the
+seat that made it. Path lists and search hits alone do not establish code behavior.
 For retired parents, inspect the recorded recovery reason and active replacements
 for complete scope and independence; parent and replacement are not extra seats.
 A skill_read flag, reviewed_scope list or clean result alone is not proof.

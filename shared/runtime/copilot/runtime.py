@@ -53,7 +53,7 @@ def _package_probe(cache):
         os.close(fd)
 
 
-def cli_info(command, cwd, *, require_effort=False):
+def cli_info(command, cwd, *, require_effort=False, require_snapshot=False):
     env = _base_environment(cwd)
     env["COPILOT_OFFLINE"] = "true"
 
@@ -67,14 +67,16 @@ def cli_info(command, cwd, *, require_effort=False):
     required_flags = set(REQUIRED_FLAGS)
     if require_effort:
         required_flags.add("--reasoning-effort")
+    if require_snapshot:
+        required_flags.update(("--additional-mcp-config", "--allow-tool"))
     missing = sorted(required_flags - flags)
     if not version or missing:
         raise ValueError(f"Copilot CLI capability check failed, missing flags: {missing}")
     return dict(version=version, supportsEffort="--reasoning-effort" in flags)
 
 
-def check_cli(command, cwd, *, require_effort=False):
-    return cli_info(command, cwd, require_effort=require_effort)["version"]
+def check_cli(command, cwd, *, require_effort=False, require_snapshot=False):
+    return cli_info(command, cwd, require_effort=require_effort, require_snapshot=require_snapshot)["version"]
 
 
 @contextmanager

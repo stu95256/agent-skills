@@ -71,6 +71,27 @@ def record(packet: dict) -> dict:
             "inspections": {c: "Synthetic before and after check" for c in cells}}
 
 
+def explore_snapshot():
+    server = json.loads(option("--additional-mcp-config"))["mcpServers"]["snapshot"]
+    calls = [("list", {}), ("search", {"query": "resetOrder"}),
+             ("read", {"path": "store.ts", "start": 1, "end": 4}),
+             ("package", {"path": "package.json", "name": "lib"})]
+    assert set(option("--available-tools").split(",")) == {"snapshot-" + name for name, _ in calls}
+    requests = [dict(jsonrpc="2.0", id=i, method="tools/call", params=dict(name=name, arguments=dict(side="new", **args)))
+                for i, (name, args) in enumerate(calls)]
+    response = subprocess.run([server["command"], *server["args"]], check=True, capture_output=True,
+                              input=b"".join(json.dumps(q).encode() + b"\n" for q in requests))
+    for request, line in zip(requests, response.stdout.splitlines(), strict=True):
+        name, args = request["params"]["name"], request["params"]["arguments"]
+        data = dict(toolCallId=str(request["id"]), mcpServerName="snapshot", mcpToolName=name, arguments=args)
+        emit(dict(type="assistant.message", data=dict(content="", toolRequests=[dict(data, name="snapshot-" + name)])))
+        emit(dict(type="tool.execution_start", data=dict(data, toolName="snapshot-" + name)))
+        text = json.loads(line)["result"]["content"][0]["text"]
+        assert "evidence_id" in json.loads(text)
+        emit(dict(type="tool.execution_complete", data=dict(toolCallId=data["toolCallId"], success=True,
+                                                             result=dict(content=text))))
+
+
 def acp():
     assert "--stdio" in sys.argv and "--no-auto-login" in sys.argv
     assert os.environ["COPILOT_OFFLINE"] == "true"
@@ -122,7 +143,8 @@ def main() -> int:
         return 0
     if "--help" in sys.argv:
         print("--agent --model --reasoning-effort --plugin-dir --output-format --no-ask-user --no-custom-instructions "
-              "--sync-session --available-tools --excluded-tools --deny-tool --disable-builtin-mcps --disable-mcp-server")
+              "--sync-session --available-tools --excluded-tools --deny-tool --disable-builtin-mcps --disable-mcp-server "
+              "--additional-mcp-config --allow-tool")
         return 0
     mode = option("--fake-mode", "success")
     if mode == "hang":
@@ -170,6 +192,11 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
     session = str(uuid.uuid4())
     start = {"type": "session.start", "data": {"sessionId": session}}
     emit(start)
+    if mode == "explore":
+        if packet.get("exploration"):
+            explore_snapshot()
+        else:
+            assert not option("--additional-mcp-config")
     raw = packet["raw"] if isinstance(packet.get("raw"), str) else json.dumps(record(packet), ensure_ascii=False)
     emit({"type": "assistant.message_delta", "data": {"deltaContent": raw if mode == "delta" else "progress"}})
     if mode == "tool":

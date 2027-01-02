@@ -19,6 +19,7 @@ from review_copilot import byok_choices, provider_identity, worker_directory
 import review_preferences as preferences
 from copilot.models import valid_model_id, model_limits
 import review_context as context_policy
+import review_explore
 from copilot.picker import pick_roles
 from copilot.provider import check_effort
 from copilot.runtime import check_cli, cli_command
@@ -73,6 +74,7 @@ def plugin_roles(plugin):
                  "templates/validator-prompt.md", "templates/validator-claims-prompt.md",
                  "templates/validator-coverage-prompt.md", "scripts/review_packets.py",
                  "scripts/review_finalize.py", "scripts/review_snapshot.py", "scripts/review_dispatch.py",
+                 "scripts/review_explore.py", "scripts/review_packages.py",
                  "scripts/review_copilot.py", "scripts/review_preflight.py", "scripts/review_evidence.py",
                  "../branch-review-workflow/templates/subagent-prompt.md", "../code-review-and-quality/SKILL.md"):
         if not (workflow / path).is_file():
@@ -126,7 +128,7 @@ def doctor(plugin, *, live=False, command=None, model=None, effort=None, cancel=
     command = command or cli_command()
     with worker_directory() as root:
         needs_effort = live and any(requested_effort(role, effort) != "default" for role in MODEL_VARS)
-        version = check_cli(command, root, require_effort=needs_effort)
+        version = check_cli(command, root, require_effort=needs_effort, require_snapshot=True)
         git = subprocess.check_output(["git", "--version"], cwd=root, timeout=10).decode().strip()
         result = dict(ok=True, domain=domain, copilot=version, executable=command[0],
                       agents={k: v[0] for k, v in roles.items()}, git=git, python=sys.version.split()[0],
@@ -290,6 +292,9 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
             if job["batchKind"] == "coverage":
                 required(expected.get("input_id"))
             batches.append(expected["batch_id"])
+        if any(key in job for key in ("_snapshot", "snapshotBudget")):
+            raise EvidenceError("snapshot tools are reserved for dispatch")
+        exploration = None
         if "correctionPrompt" in job:
             raise EvidenceError("correctionPrompt is reserved for dispatch")
         path = Path(job["promptPath"])
@@ -302,6 +307,7 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
             if packet.get("expected") != expected:
                 raise EvidenceError("prompt differs from expected identities")
             if kind == "primary":
+                exploration = packet.get("exploration")
                 cells = packet["cells"]
                 if (job.get("cellInventory") != content_id(cells)
                         or job["assignedCells"] != [c["cell_id"] for c in cells]
@@ -322,6 +328,12 @@ def freeze_jobs(store, plan, roles, model, effort=None, *, command=None):
         estimate = context_policy.estimate(data)
         if estimate > budget:
             raise EvidenceError(f"{job['id']} needs ~{estimate} tokens, budget {budget}. Split before dispatch.")
+        if exploration is not None:
+            limits_by_key = dict(tokens=16000, searches=16, reads=24)
+            if (not isinstance(exploration, dict) or exploration.keys() != limits_by_key.keys()
+                    or any(type(v) is not int or not 0 < v <= limits_by_key[k] for k, v in exploration.items())):
+                raise EvidenceError("invalid exploration budget")
+            job = dict(job, snapshotBudget=dict(exploration, tokens=min(exploration["tokens"], budget - estimate)))
         frozen.append({**job, "tokenBudget": budget, "estimatedTokens": estimate, "modelLimits": limits,
                        "providerSha256": provider, "agentId": agent_id, "agentSha256": digest(content.encode()),
                        "model": selected, "effort": level, "promptPath": store.publish(data)["path"]})
@@ -347,7 +359,8 @@ def bind(store, path, value):
 def assignment(job):
     return {"jobId": job["id"], **{key: job[key] for key in (
         "agentId", "agentName", "agentSha256", "resultKind", "expected", "model", "effort",
-        "promptSha256", "providerSha256", "criteriaId", "cellInventory", "assignedCells", "requiredIds", "angle") if key in job}}
+        "promptSha256", "providerSha256", "criteriaId", "cellInventory", "assignedCells", "requiredIds", "angle",
+        "snapshotBudget") if key in job}}
 
 
 def past_attempts(store, run, job):
@@ -426,7 +439,8 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
             raise EvidenceError("stage already reserved, inspect the existing manifest")
         with worker_directory(store) as work:
             needs_effort = any(job["effort"] != "default" for job in plan["jobs"])
-            version = check_cli(command, work, require_effort=needs_effort)
+            version = check_cli(command, work, require_effort=needs_effort,
+                                require_snapshot=any(j.get("snapshotBudget") for j in plan["jobs"]))
             jobs, rows = [], {}
             for job in plan["jobs"]:
                 attempts = past_attempts(store, run, job)
@@ -434,8 +448,10 @@ def run_stage(plugin, plan_path, *, command=None, model=None, effort=None, max_c
                         attempts[-1].get(k) == v for k, v in assignment(job).items()):
                     rows[job["id"]] = dict(jobId=job["id"], status="returned", reused=True, attempts=attempts)
                 else:
-                    jobs.append({**job, "prompt": store.get("sha256:" + job["promptSha256"]).decode(),
-                                 "pluginDir": mount_worker(work, roles[job["agentName"]], job["agentName"]),
+                    factory = (review_explore.server_factory(store, plan["snapshot"], job["snapshotBudget"])
+                               if job.get("snapshotBudget") else None)
+                    jobs.append({**job, "_snapshot": factory, "prompt": store.get("sha256:" + job["promptSha256"]).decode(),
+                                 "pluginDir": mount_worker(work, roles[job["agentName"]], job["agentName"], snapshot=bool(factory)),
                                  "attempts": attempts})
 
             def journal_path(job, n, suffix):

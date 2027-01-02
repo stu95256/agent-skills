@@ -26,10 +26,10 @@ def qualified_agent(agent_id):
     return f"{WORKER_NAME}:{agent_id}"
 
 
-def mount_worker(root, role, name):
+def mount_worker(root, role, name, *, snapshot=False):
     """A private agent-only plugin avoids loading other agents, skills or hooks."""
     agent_id, content = role
-    plugin = root / agent_id
+    plugin = root / (agent_id + ("-snapshot" if snapshot else ""))
     if not plugin.exists():
         directory = plugin / "com.github.copilot/agents"
         directory.mkdir(parents=True)
@@ -37,7 +37,8 @@ def mount_worker(root, role, name):
             "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
             "name": WORKER_NAME, "version": "1.0.0", "description": name}))
         body = content.split("\n---\n", 1)[1]
-        worker = f"---\nname: {name}\ndescription: {name}\ntools: []\n---\n" + body
+        tools = "[snapshot/*]" if snapshot else "[]"
+        worker = f"---\nname: {name}\ndescription: {name}\ntools: {tools}\n---\n" + body
         (directory / (agent_id + ".agent.md")).write_bytes(worker.encode())
     return plugin
 
@@ -91,6 +92,14 @@ def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch):
         agent_id = qualified_agent(agent_id)
     argv = [*command, *FLAGS, "--agent=" + agent_id, "--model=" + job["model"],
             "--plugin-dir=" + str(job.get("pluginDir", plugin_dir))]
+    # Only the dispatcher can provide this in-process factory. Never execute plan-supplied commands.
+    snapshot = job.get("_snapshot")
+    if callable(snapshot):
+        server = snapshot(root)
+        argv.remove("--available-tools=view")
+        argv.extend(["--available-tools=" + ",".join("snapshot-" + t for t in server["tools"]),
+                     "--allow-tool=snapshot",
+                     "--additional-mcp-config=" + canonical_json({"mcpServers": {"snapshot": server}}).decode().strip()])
     if job.get("effort", "default") != "default":
         argv.append("--reasoning-effort=" + job["effort"])
     # Regular file descriptors avoid a blocked stdin write on Windows when a
@@ -130,7 +139,7 @@ def _invoke(job, attempt, command, plugin_dir, root, timeout, cancel, launch):
     if attempt["status"] in ("timeout", "cancelled", "unknown"):
         return
     try:
-        _parse(attempt, Path(env["COPILOT_HOME"]), job["model"])
+        _parse(attempt, Path(env["COPILOT_HOME"]), job["model"], snapshot=callable(snapshot))
         if process.returncode == 0:
             attempt["status"] = "returned"
             return

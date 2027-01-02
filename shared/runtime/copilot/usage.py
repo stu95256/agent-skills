@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 import re
 
-from .codec import load_object
+from .codec import canonical_json, digest, load_object
 
 
 OVERFLOW = re.compile(r"(?i)context_length_exceeded|context (?:window|length) exceeded|maximum context length|"
@@ -83,7 +83,53 @@ def _messages(rows: list[dict]) -> list:
             and e.get("data", {}).get("phase") in (None, "response", "final_answer")]
 
 
-def _parse(attempt: dict, home: Path, requested: str) -> None:
+def snapshot_calls(events):
+    """Bind each approved MCP request to its actual returned content, including parallel calls."""
+    requests, started, results = {}, set(), {}
+    for event in events:
+        data, kind = event.get("data", {}), event["type"]
+        for request in data.get("toolRequests") or []:
+            if (kind != "assistant.message" or not isinstance(request, dict)
+                    or request.get("mcpServerName") != "snapshot" or not isinstance(request.get("toolCallId"), str)
+                    or not request["toolCallId"] or not isinstance(request.get("arguments"), dict)
+                    or request["toolCallId"] in requests):
+                raise ValueError("foreign or duplicate tool request")
+            name = request.get("mcpToolName")
+            if name not in ("list", "search", "read", "package") or request.get("name") != "snapshot-" + name:
+                raise ValueError("unapproved snapshot tool")
+            requests[request["toolCallId"]] = dict(tool=name, arguments=request.get("arguments"))
+        if not kind.startswith("tool."):
+            continue
+        key = data.get("toolCallId")
+        if not isinstance(key, str) or key not in requests or key in results:
+            raise ValueError("unmatched tool event")
+        call = requests[key]
+        if kind == "tool.execution_start":
+            if (key in started or data.get("mcpServerName") != "snapshot"
+                    or data.get("toolName") != "snapshot-" + call["tool"]
+                    or data.get("arguments") != call["arguments"]):
+                raise ValueError("snapshot call differs from request")
+            started.add(key)
+        elif kind == "tool.execution_complete" and key in started and data.get("success") is True:
+            result = data.get("result")
+            if not isinstance(result, dict) or not isinstance(result.get("content"), str):
+                raise ValueError("missing snapshot tool result")
+            body = load_object(result["content"])
+            if "error" not in body:
+                record = body.get("evidence")
+                if (not isinstance(record, dict) or any(record.get(k) != v for k, v in call.items())
+                        or body.get("evidence_id") != "sha256:" + digest(canonical_json(record))):
+                    raise ValueError("snapshot result does not match request")
+                call["evidence_id"] = body["evidence_id"]
+            results[key] = call
+        else:
+            raise ValueError("unexpected tool execution")
+    if results.keys() != requests.keys():
+        raise ValueError("unfinished snapshot call")
+    return list(results.values())
+
+
+def _parse(attempt: dict, home: Path, requested: str, *, snapshot=False) -> None:
     events = _events(attempt["stdout"])
     errors = [e.get("data", {}) for e in events if e["type"] == "session.error"]
     if errors:
@@ -135,12 +181,19 @@ def _parse(attempt: dict, home: Path, requested: str) -> None:
             raise ValueError("Copilot session mismatch")
         if kind in ("session.error", "session.resume", "abort", "error") or data.get("aborted"):
             raise ValueError("Copilot session aborted or errored")
-        if (kind.startswith(("tool.", "subagent.started")) or event.get("agentId") or data.get("toolRequests")
+        if ((not snapshot and (kind.startswith("tool.") or data.get("toolRequests")))
+                or kind.startswith("subagent.started") or event.get("agentId")
                 or data.get("parentToolCallId") or kind == "permission.requested"):
             raise ValueError("worker attempted tool use or delegation")
         if kind == "assistant.usage" and (data.get("contentFilterTriggered")
-                                          or data.get("finishReason") not in (None, "stop")):
+                                          or data.get("finishReason") not in ((None, "stop", "tool_calls") if snapshot else (None, "stop"))):
             raise ValueError("incomplete Copilot response")
+    if snapshot:
+        live_calls, saved_calls = snapshot_calls(events), snapshot_calls(saved)
+        if saved_calls and live_calls and saved_calls != live_calls:
+            raise ValueError("snapshot history differs from streamed calls")
+        attempt["snapshotCalls"] = live_calls or saved_calls
+        events, saved = ([e for e in stream if not e.get("data", {}).get("toolRequests")] for stream in (events, saved))
     live, recorded = _messages(events), _messages(saved)
     if live and recorded and live != recorded:
         raise ValueError("conflicting streamed and recorded responses")

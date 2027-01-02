@@ -6,7 +6,7 @@ Coordinator procedure for both modes. Read once. The [contract](review-contract.
 
 Run the coordinator at the top level; no nested dispatch or simulated personas. A delegated coordinator returns `needs_parent_dispatch`. Use the [stage input/result contract](batch-dispatch.md) for required capabilities, model inputs and submission. Other harnesses require [compatibility guidance](vscode-copilot-compatibility.md#review-tool-boundary).
 
-Resolve repository root and select Python before evidence-store setup. Run `review_snapshot.py staged` or `branch` using [automation](automation.md). It captures identities, patch, before/after blobs and index/tree metadata, checking staged consistency itself. Capture additional pinned package/config/caller/Skill/dependency context once and reuse it. Required context must be ready for its seat. Missing required automation means `Incomplete`; do not replace program checks with a model opinion.
+Resolve repository root and select Python before evidence-store setup. Run `review_snapshot.py staged` or `branch` using [automation](automation.md). It captures identities, patch, before/after blobs and index/tree metadata, checking staged consistency itself. Freeze required Skill criteria up front. Primary workers can discover pinned callers, configuration and dependencies during review. Keep explicit context for known shared inputs. Missing required automation means `Incomplete`; do not replace program checks with a model opinion.
 
 Before dispatch, persist assignments and semantic-repair budgets. Reserve one evidence repair, one split generation per original lineage and one corrected-draft cycle per validator pass under finite total caps. These budgets govern changed review inputs and adjudication. A lower user cap never silently lowers coverage.
 
@@ -23,7 +23,7 @@ Use the returned artifact descriptors and capture receipts. Select additional co
 
 Before handoff, supply readable source/raw artifacts, receipts and provenance. A hash/ID/summary alone is insufficient. Reuse captured evidence and assess its relevance and completeness for the assigned review question.
 
-Packets bind protocol v3, packet/snapshot/scope, Git identities, seat/batch IDs, exact criteria, cells and source manifest. Each cell names its changed path and evidence IDs, including the patch and supplied pinned evidence. Retain both versions in the snapshot. Baseline cells must collectively cover every hunk, including when split across packets. Freeze actual Skill criteria and bind each assignment's `criteria_id`. Newly discovered evidence requires coordinator reacquisition/provenance verification. The program generates coverage input and claim bundle IDs. Keep repair history in coordinator records.
+Packets bind protocol v3, packet/snapshot/scope, Git identities, seat/batch IDs, exact criteria, cells and source manifest. Each cell names its changed path and evidence IDs, including the patch and supplied pinned evidence. Retain both versions in the snapshot. Baseline cells must collectively cover every hunk, including when split across packets. Freeze actual Skill criteria and bind each assignment's `criteria_id`. Dispatch records snapshotCalls per attempt. Collection adds the returned evidence IDs without changing initial cells. Finalization replays successful requests against the pinned trees and binds discoveries to coverage by seat. Preserve these records when resuming a draft. The program generates coverage input and claim bundle IDs. Keep repair history in coordinator records.
 
 ## Validate returned evidence
 

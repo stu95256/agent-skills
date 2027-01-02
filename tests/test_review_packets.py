@@ -237,6 +237,160 @@ class PacketTests(unittest.TestCase):
             with self.assertRaisesRegex(packets.EvidenceError, "example/"):
                 packets.selected_criteria(plugin, {"skill": "example"}, False)
 
+    def test_npm_workspace_packet_and_repair(self):
+        self.plugin = ROOT / "plugins/frontend"
+        name = "@dnd-kit/core"
+        query = dict(path="apps/web/package.json", name=name, side="new")
+        manifest = self.repo / query["path"]
+        manifest.parent.mkdir(parents=True)
+        owner = {"dependencies": {name: "^6.0.0"}}
+        manifest.write_text(json.dumps(owner))
+        lock = self.repo / "package-lock.json"
+        packages = {"apps/web": owner, "node_modules/" + name: {
+            "version": "6.0.0", "resolved": "https://private.invalid/never-publish"}}
+        lock.write_text(json.dumps(dict(lockfileVersion=2, packages=packages)))
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        packages["apps/web/node_modules/" + name] = {"version": "6.3.1"}
+        lock.write_text(json.dumps(dict(lockfileVersion=3, packages=packages)))
+        (self.repo / "page.ts").write_bytes(b"export const page = 1")
+        self.git("add", ".")
+        ref = packets.freeze(self.store, capture_snapshot(self.store, "staged"))
+        lock.write_text("dirty")
+        manifest.write_text("dirty")
+        scope = dict(skill=packets.BASELINE, paths=["page.ts"], packages=[query])
+        draft, primary = packets.build_plan(self.store, self.plugin, ref, dict(profile="light", scopes=[scope]))
+
+        def versions(stage):
+            job, = read_record(self.store, stage)["jobs"]
+            packet = json.loads(Path(job["promptPath"]).read_bytes().splitlines()[-1])
+            return {data["side"]: data["version"] for key, value in packet["evidence"].items()
+                    if "review-npm-v1" in value and key in packet["cells"][0]["evidence_ids"]
+                    for data in [json.loads(value)]}
+
+        self.assertEqual(versions(primary), {"new": "6.3.1"})
+        base = dict(query, side="base", kind="package_version")
+        self.stage(draft, primary)
+        repair = packets.repair_context(self.store, draft, {"scope-1": [base]}, "npm")
+        self.assertEqual(versions(repair), {"base": "6.0.0", "new": "6.3.1"})
+        self.stage(draft, repair)
+        self.assertTrue(packets.validation_plan(self.store, self.plugin, draft)["mechanically_complete"])
+        for path in (self.store.root / "objects").glob("*"):
+            self.assertNotIn(b"never-publish", path.read_bytes())
+        forged = dict(json.loads(packets.package_bytes(self.store, read_record(self.store, ref), query, {})),
+                      version="9.9.9")
+        draft["evidence"].append(packets.freeze(self.store, forged))
+        with self.assertRaisesRegex(ValueError, "npm evidence differs"):
+            packets.prepare(self.store, draft)
+
+    def test_npm_branch_cli_and_unknown(self):
+        owner = {"dependencies": {"lib": "^1"}}
+        (self.repo / "package.json").write_text(json.dumps(owner))
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.git("checkout", "-qb", "topic")
+        lock = self.repo / "package-lock.json"
+        lock.write_text(json.dumps({"lockfileVersion": 3, "packages": {
+            "": owner, "node_modules/lib": {"version": "1.2.3"}}}))
+        (self.repo / "app.js").write_text("import 'lib'")
+        self.git("add", ".")
+        self.git("commit", "-qm", "source")
+        snapshot = capture_snapshot(self.store, "branch")
+        ref = packets.freeze(self.store, snapshot)
+        self.git("checkout", "-q", "master")
+        output = subprocess.check_output([sys.executable, str(SCRIPTS / "review_snapshot.py"), "package",
+            "--repo", str(self.repo), "--store", str(self.store.root), "--snapshot", ref["id"],
+            "--side", "new", "--name", "lib", "--path", "package.json"])
+        data = json.loads(output)
+        self.assertEqual(data["metadata"]["version"], "1.2.3")
+        self.assertEqual(json.loads(self.store.verify_descriptor(data["evidence"])), data["metadata"])
+        query = dict(side="base", name="lib", path="package.json")
+        self.assertEqual(json.loads(packets.package_bytes(self.store, snapshot, query, {}))["status"], "unknown")
+        for bad in (dict(name="../lib"), dict(path="package-lock.json"), dict(side="working")):
+            with self.assertRaises(ValueError):
+                packets.package_bytes(self.store, snapshot, dict(query, **bad), {})
+
+    def test_snapshot_exploration_to_validator(self):
+        self.plugin = ROOT / "plugins/frontend"
+        owner = {"dependencies": {"lib": "^1"}}
+        (self.repo / "package.json").write_text(json.dumps(owner))
+        (self.repo / "package-lock.json").write_text(json.dumps({"lockfileVersion": 3, "packages": {
+            "": owner, "node_modules/lib": {"version": "1.2.3"}}}))
+        (self.repo / "store.ts").write_text("export function resetOrder() { from = null }")
+        for path in (".env.local", ".npmrc", "secret.key", "node_modules/a/index.js"):
+            target = self.repo / path
+            target.parent.mkdir(exist_ok=True, parents=True)
+            target.write_text("resetOrder restricted")
+        self.git("add", "-f", ".")
+        self.git("commit", "-qm", "base")
+        (self.repo / "page.ts").write_text("resetOrder()")
+        self.git("add", ".")
+        (self.repo / "store.ts").write_text("dirty")
+        snapshot = capture_snapshot(self.store, "staged")
+        ref = packets.freeze(self.store, snapshot)
+        scope = dict(skill=packets.BASELINE, paths=["page.ts"], risk="high")
+        draft, primary = packets.build_plan(self.store, self.plugin, ref, dict(scopes=[scope]))
+        for job in read_record(self.store, primary)["jobs"]:
+            self.assertNotIn(b"from = null", Path(job["promptPath"]).read_bytes())
+        manifest = self.stage(draft, primary, "--fake-mode", "explore")
+        self.assertEqual(manifest["counts"]["returned"], 2)
+        ready = packets.prepare(self.store, draft)
+        self.assertEqual(set(ready["discoveries"]), {"scope-1-a", "scope-1-b"})
+        keys = ready["discoveries"]["scope-1-a"]
+        self.assertEqual(keys, ready["discoveries"]["scope-1-b"])
+        results = {row["tool"]: row["result"] for row in (json.loads(self.store.get(k)) for k in keys)}
+        self.assertEqual(results["list"]["paths"], ["package.json", "page.ts", "store.ts"])
+        self.assertEqual([m["path"] for m in results["search"]["matches"]], ["page.ts", "store.ts"])
+        self.assertIn("from = null", results["read"]["text"])
+        self.assertEqual(results["package"]["version"], "1.2.3")
+        validation = packets.validation_plan(self.store, self.plugin, draft)
+        job, = read_record(self.store, validation["stage"])["jobs"]
+        packet = json.loads(Path(job["promptPath"]).read_bytes().splitlines()[-1])
+        self.assertEqual(packet["discovered_by_seat"], ready["discoveries"])
+        self.assertTrue(set(keys) <= set(packet["evidence_ids"]))
+        self.stage(draft, validation["stage"], "--fake-mode", "explore")
+        self.assertEqual("Approve", packets.finish(self.store, draft)["verdict"])
+        forged = copy.deepcopy(draft)
+        extra = packets.freeze(self.store, dict(json.loads(self.store.get(keys[0])), result={"text": "fake"}))
+        forged["evidence"].append(extra)
+        forged["preflight"]["evidence_ids"].append(extra["id"])
+        with self.assertRaisesRegex(ValueError, "worker ledger"):
+            packets.prepare(self.store, forged)
+        draft["evidence"] = [r for r in draft["evidence"] if r["id"] != keys[0]]
+        draft["preflight"]["evidence_ids"].remove(keys[0])
+        with self.assertRaisesRegex(ValueError, "discovered evidence"):
+            packets.prepare(self.store, draft)
+
+    def test_explorer_scope_and_budgets(self):
+        from review_explore import Explorer, Session
+        (self.repo / "x.ts").write_text("before")
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.git("checkout", "-qb", "topic")
+        (self.repo / "x.ts").write_text("after")
+        (self.repo / "large.txt").write_bytes(b"a" * 2_000_001)
+        (self.repo / "binary.dat").write_bytes(b"after\0")
+        self.git("add", ".")
+        self.git("commit", "-qm", "topic")
+        snapshot = capture_snapshot(self.store, "branch")
+        self.git("checkout", "-q", "master")
+        explorer = Explorer(self.store, snapshot)
+        result = explorer.execute("search", dict(side="new", query="after"))
+        self.assertEqual(result["skipped"], 2)
+        self.assertEqual(result["matches"], [dict(path="x.ts", lines=[1], total=1)])
+        args = dict(path="x.ts", side="new", start=1, end=1)
+        for side, expected in (("base", "before"), ("new", "after")):
+            self.assertEqual(explorer.execute("read", dict(args, side=side))["text"], expected)
+        for path in ("../x.ts", "x.ts/../x.ts", ".git/config", ".env", "package-lock.json"):
+            with self.assertRaises(ValueError):
+                explorer.execute("read", dict(args, path=path))
+        session = Session(explorer, dict(tokens=1000, searches=1, reads=1))
+        session.call("read", args)
+        with self.assertRaisesRegex(ValueError, "limit"):
+            session.call("read", args)
+        with self.assertRaisesRegex(ValueError, "budget"):
+            Session(explorer, dict(tokens=1, searches=1, reads=1)).call("list", dict(side="new"))
+
     def test_frozen_focus_without_extra_seats(self):
         self.plugin = ROOT / "plugins/frontend"
         for path, text in {"api.ts": "export const load = () => fetch('/orders')",
